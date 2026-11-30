@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Hydro Contest Better v1.0.0 办赛手册。了解如何安装升级、核对观众视角与选手视角、配对并遥控场馆大屏、使用标准或 CCPCOJ 风格滚榜、导出可编辑的颁奖 PowerPoint，以及配置答疑、气球、打印和直播。">
+  <meta name="description" content="Hydro Contest Better v1.1.0 办赛手册。了解如何安装升级、核对观众视角与选手视角、配对并遥控场馆大屏、使用原版 2D 或两代 CCPCOJ 风格滚榜、导出可编辑的颁奖 PowerPoint，以及配置答疑、气球、打印和直播。">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1b1b1f" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
@@ -25,7 +25,7 @@
         <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/main/docs/usage.md">完整文档</a>
       </nav>
       <div class="nav-tools">
-        <a class="version-pill" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.0.0" title="下载 v1.0.0">v1.0.0</a>
+        <a class="version-pill" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.1.0" title="下载 v1.1.0">v1.1.0</a>
         <button class="icon-btn theme-toggle" type="button" aria-label="切换深色模式"><svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v2M12 20.5v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1.5 12h2M20.5 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/></svg></button>
         <a class="icon-btn" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better" aria-label="GitHub 仓库" title="GitHub 仓库"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.07 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3"/></svg></a>
       </div>
@@ -81,10 +81,10 @@
     <div class="content">
     <main id="manual">
       <header class="hero">
-        <a class="hero-badge" href="#install"><span>v1.0.0</span>升级说明与下载</a>
+        <a class="hero-badge" href="#install"><span>v1.1.0</span>升级说明与下载</a>
         <h1><span class="name">Hydro Contest Better</span><br>比赛操作手册</h1>
         <p class="tagline">Hydro OJ 的 ACM 办赛插件。从安装插件、配置比赛，到现场投屏、气球配送、打印、直播、赛后滚榜和闭幕式颁奖。</p>
-        <p class="meta">适用于插件 v1.0.0 · Hydro 5.x · Node.js 22+ · 截图使用演示比赛数据，点击配图可查看原图</p>
+        <p class="meta">适用于插件 v1.1.0 · Hydro 5.x · Node.js 22+ · 截图使用演示比赛数据，点击配图可查看原图</p>
         <div class="actions">
           <a class="btn btn-brand" href="#configuration">开始配置比赛</a>
           <a class="btn btn-alt" href="#install">安装与升级</a>
@@ -118,21 +118,21 @@
       <section id="install" aria-labelledby="install-heading">
         <h2 id="install-heading">安装与升级</h2>
         <p>使用运行 Hydro 的系统账号执行命令。需要 Hydro 5.x、Node.js 22 或以上。用 PM2 管理 Hydro 时，默认进程名为 <code>hydrooj</code>。</p>
-        <p>从 v1.0.0 发布页下载 <code>hydro-scoreboard-xcpcio-plus-1.0.0.tgz</code> 和同名 <code>.sha256</code> 校验文件，放在同一个目录。<a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.0.0">v1.0.0 下载</a></p>
+        <p>从 v1.1.0 发布页下载 <code>hydro-scoreboard-xcpcio-plus-1.1.0.tgz</code> 和同名 <code>.sha256</code> 校验文件，放在同一个目录。<a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.1.0">v1.1.0 下载</a></p>
 
         <p><strong>从带获奖证书功能的早期版本升级</strong>　升级后首次启动 Hydro 时，插件会永久清除历届比赛的证书配置、签发记录和上传素材。需要留档时，请在升级前备份这三类数据。旧领取链接和验真二维码随功能移除而失效。</p>
 
         <h3>校验并解压</h3>
-        <pre><code>sha256sum -c hydro-scoreboard-xcpcio-plus-1.0.0.tgz.sha256 &amp;&amp;
-  mkdir -p xcpcio-v1.0.0 &amp;&amp;
-  tar -xzf hydro-scoreboard-xcpcio-plus-1.0.0.tgz -C xcpcio-v1.0.0</code></pre>
+        <pre><code>sha256sum -c hydro-scoreboard-xcpcio-plus-1.1.0.tgz.sha256 &amp;&amp;
+  mkdir -p xcpcio-v1.1.0 &amp;&amp;
+  tar -xzf hydro-scoreboard-xcpcio-plus-1.1.0.tgz -C xcpcio-v1.1.0</code></pre>
 
         <figure class="guide-shot">
           <a href="./images/manual/install-archive.svg"><img src="./images/manual/install-archive.svg" width="840" height="262" loading="lazy" alt="终端示例中的 SHA-256 校验显示 OK，解压后可找到 package/install.sh"></a>
           <figcaption>校验结果显示 OK 后再解压。进入新目录，确认 package 下有 install.sh。</figcaption>
         </figure>
         <h3>首次安装</h3>
-        <pre><code>bash xcpcio-v1.0.0/package/install.sh install</code></pre>
+        <pre><code>bash xcpcio-v1.1.0/package/install.sh install</code></pre>
         <p>脚本将插件复制到 <code>$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus</code>，执行 <code>hydrooj addon add</code>，然后重启 Hydro。</p>
         <figure class="guide-shot">
           <a href="./images/manual/install-choice.svg"><img src="./images/manual/install-choice.svg" width="840" height="298" loading="lazy" alt="首次安装选 install，已有安装从新包执行 upgrade，两种方式都要验证比赛入口"></a>
@@ -142,7 +142,7 @@
           <summary>手动安装到新目录</summary>
           <pre><code>addon_dir="$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
 mkdir -p "$addon_dir"
-tar -xzf hydro-scoreboard-xcpcio-plus-1.0.0.tgz -C "$addon_dir" --strip-components=1
+tar -xzf hydro-scoreboard-xcpcio-plus-1.1.0.tgz -C "$addon_dir" --strip-components=1
 hydrooj addon add "$addon_dir"
 pm2 restart hydrooj</code></pre>
           <figure class="guide-shot">
@@ -152,7 +152,7 @@ pm2 restart hydrooj</code></pre>
         </details>
 
         <h3>已有安装时升级</h3>
-        <pre><code>bash xcpcio-v1.0.0/package/install.sh upgrade
+        <pre><code>bash xcpcio-v1.1.0/package/install.sh upgrade
 pm2 status hydrooj</code></pre>
         <p>在浏览器打开 Hydro 首页和一场 ACM 比赛，确认榜单、滚榜和大屏入口可用。自定义目录用 <code>--dir</code> 指向原安装位置，非默认 PM2 进程用 <code>--service</code>。容器部署用 <code>--no-restart</code>，然后通过容器管理方式重启 Hydro。</p>
         <figure class="guide-shot">
@@ -257,33 +257,33 @@ pm2 status hydrooj</code></pre>
         <h2 id="screens-heading">现场大屏</h2>
         <p>在比赛侧边栏打开「大屏画面与链接」。选画面并调整分榜、样式或轮播间隔，设置自动保存，点「预览」查看。确认后复制链接，在投屏电脑的浏览器打开。点击画面或按 <kbd>F</kbd> 进入全屏，按 <kbd>Esc</kbd> 退出。</p>
         <h3 id="screen-devices">按设备管理场馆屏幕</h3>
-        <p>在投影电脑打开 <code>/xcpcio-screen</code>，在管理页点「连接大屏」，输入屏上显示的六位配对码、名称、画面和分榜。配对码 10 分钟有效。设备行会显示在线状态、分辨率、全屏状态和这块屏当前画面的缩略图。可以远程切换画面、调整缩放，或点「识别」在对应屏上显示名称 5 秒。横屏和竖屏按可用空间排版。放大文字和图形后，列表和卡片会重新分页。</p>
+        <p>在投影电脑打开 <code>/xcpcio-screen</code>，在管理页点「连接大屏」，输入屏上显示的六位配对码、名称、画面和分榜。配对码 10 分钟有效。设备行会显示在线状态、分辨率、全屏状态和这块屏当前画面的缩略图。可以远程切换画面、调整缩放，或点「识别」在对应屏上显示名称 5 秒。缩放可放大场馆座位图的文字，以及减少实时榜单和滚榜观众屏的每屏行数。</p>
         <p>点「遥控」后可向这块屏发送按键：<kbd>←</kbd> / <kbd>→</kbd> 翻页，<kbd>空格</kbd> 暂停轮播，<kbd>F</kbd> 请求全屏，<kbd>Esc</kbd> 退出全屏。大屏执行后会回执，例如「→ 已执行 · 第 2 / 5 页」。浏览器不允许远程进入全屏，需要无人值守时请以 kiosk 模式打开启动链接。</p>
         <p>同一浏览器下次会自动重连。无人值守的屏幕可用「复制启动链接」，清空浏览器数据后可在原设备行「重新配对」。删除设备只断开该屏，比赛的「全部更换」会作废设备凭据和固定画面链接。</p>
         <figure class="guide-shot">
-          <a href="./images/manual/screen-device-controls.jpg"><img src="./images/manual/screen-device-controls.jpg" width="840" height="204" loading="lazy" alt="大屏设备行左侧是主会场投影的实时榜单缩略图，右侧可选择画面、分榜和缩放，遥控按键下方显示暂停已执行的回执"></a>
+          <a href="./images/manual/screen-device-controls.jpg"><img src="./images/manual/screen-device-controls.jpg" width="580" height="404" loading="lazy" alt="已配对设备显示题目通过统计缩略图、在线状态和遥控按键，回执显示「暂停 已执行」"></a>
           <figcaption>不确定现场哪块屏对应这行设备时，点「识别」，在场馆内查看哪块屏幕显示设备名。</figcaption>
         </figure>
         <figure class="guide-shot">
-          <a href="./images/manual/screens-message-settings.jpg"><img src="./images/manual/screens-message-settings.jpg" width="1360" height="970" loading="lazy" alt="大屏管理中已选文字公告，可编辑投屏内容"></a>
+          <a href="./images/manual/screens-message-settings.jpg"><img src="./images/manual/screens-message-settings.jpg" width="1432" height="806" loading="lazy" alt="大屏管理中已选文字公告，可编辑投屏内容"></a>
           <figcaption>在右侧画面列表选「文字公告」，在左侧输入比赛通知后预览。</figcaption>
         </figure>
         <dl class="entries">
           <div><dt>常用画面</dt><dd>实时榜单、领先队伍榜、方块榜、首解列表、判题队列、比赛时钟、倒计时、文字公告、滚榜观众画面。</dd></div>
           <div><dt>统计图表</dt><dd>题目通过统计、排名走势图、评测结果分布。</dd></div>
-          <div><dt>榜单与展示</dt><dd>分组排行轮播、学校 Logo 墙、队伍巡礼、题目与气球颜色。</dd></div>
+          <div><dt>榜单与展示</dt><dd>分组排行轮播、学校 Logo 墙、队伍巡礼、反应视频轮播。</dd></div>
           <div><dt>场馆与现场</dt><dd>赛场平面图、气球配送图、通过播报、评测机状态。</dd></div>
           <div><dt>信息与编排</dt><dd>图片海报、比赛公告滚动、题目列表。海报按上传顺序播放，支持 PNG、JPEG、WebP，每张最大 2 MiB，最多 20 张。</dd></div>
         </dl>
         <p>大屏管理页右侧的画面列表较长时在列表内滚动，切换画面不会移动页面。赛场平面图按座位前缀分区，座位格按屏幕大小铺满，题目较多时自动缩小文字，保证每个座位完整显示。比赛公告滚动读取裁判向所有选手发布的比赛公告。气球配送图的用法见下一节。</p>
-        <p>CCPC 赛制开启封榜前隐藏题号时，大屏与公开榜一致：未公开的列没有题号，也不标一血；首解列表、题目通过统计和按题目的评测结果分布只包含已公开的题，通过播报不显示未公开题的题号和气球。题目与气球颜色、题目列表在开启气球配送时使用气球配送的颜色；每队各自配色时不显示题目与气球颜色，题目列表也不显示颜色。</p>
+        <p>CCPC 赛制开启封榜前隐藏题号时，大屏与公开榜一致：未公开的列没有题号，也不标一血；首解列表、题目通过统计和按题目的评测结果分布只包含已公开的题，通过播报不显示未公开题的题号和气球。题目列表使用比赛的气球颜色，每队各自配色时隐藏颜色。</p>
         <figure class="guide-shot">
-          <a href="./images/manual/screen-problem-stats.jpg"><img src="./images/manual/screen-problem-stats.jpg" width="1600" height="900" loading="lazy" alt="题目通过统计投屏以柱状图并列展示各题的提交与通过情况"></a>
+          <a href="./images/manual/screen-problem-stats.jpg"><img src="./images/manual/screen-problem-stats.jpg" width="1440" height="810" loading="lazy" alt="题目通过统计投屏以柱状图并列展示各题的提交与通过情况"></a>
           <figcaption>投屏效果示例。用题目通过统计查看哪道题提交多、通过少。</figcaption>
         </figure>
         <figure class="guide-shot">
-          <a href="./images/manual/screen-school-logos.jpg"><img src="./images/manual/screen-school-logos.jpg" width="1600" height="900" loading="lazy" alt="场馆大屏按参赛学校展示校徽和校名"></a>
-          <figcaption>学校 Logo 墙按参赛名单显示学校标志，缺少校徽时保留校名。</figcaption>
+          <a href="./images/manual/screen-school-logos.jpg"><img src="./images/manual/screen-school-logos.jpg" width="1440" height="810" loading="lazy" alt="学校 Logo 墙平铺参赛学校的校徽，缺少校徽时使用赛事标志"></a>
+          <figcaption>学校 Logo 墙可平铺、逐个淡入或横向滚动。</figcaption>
         </figure>
         <div class="callout"><strong>投屏前核对观众范围</strong><p>榜单类大屏遵守公开榜的开赛和封榜规则。赛况总览与评测监控面向管理员，可能显示封榜后的实时结果。座位图和滚榜观众画面也应在指定场馆使用。发现链接外传，可在大屏管理页作废全部旧链接并更换投屏地址。</p></div>
       </section>
@@ -440,8 +440,8 @@ submit print a.cpp</code></pre>
 
       <section id="resolver" aria-labelledby="resolver-heading">
         <h2 id="resolver-heading">赛后滚榜</h2>
-        <p>新会话默认使用标准画面，支持长队名、26 道题和竖屏。升级后，旧 2D 会话和投屏设置自动使用标准样式。旧格式会话按保存的比赛快照恢复到最接近的已揭晓提交数位置。</p>
-        <p>主持端先聚焦题目，再揭晓判定及榜单变化。主持端与观众屏共用进度，可切换标准、CCPCOJ 一代和 CCPCOJ 二代。观众只能看到当前进度公布的结果，名单奖在对应的新画面公布，名次奖在终场公开。旧版保存的「三维 3D」按 CCPCOJ 二代播放。</p>
+        <p>默认使用原版 2D。CCPCOJ 一代在白底榜单上弹出获奖信息，二代用深色幕布开场，获奖时全屏展示队伍和奖项。主持端和观众屏可单独选择样式，共用一份进度。</p>
+        <p>打开 v1.0.0 保存的滚榜会话时，插件使用会话中的比赛快照和配置重新生成步骤，从所选起始画面的第一步播放。缺少快照或配置时，页面提示「该会话由新版样式创建，请重新创建滚榜会话」。原会话链接和已配对设备继续有效。原先显示「题目与气球颜色」的屏幕会切换到「题目通过统计」。</p>
         <p>在滚榜播放页打开「颁奖台本」，按本场会话的揭晓顺序查看候场、上台和特别奖名单。可直接打印，彩排会话的台本标有「仅供彩排」。</p>
         <ol>
           <li>在比赛侧边栏打开「滚榜预演与播放」。赛前可彩排。正式滚榜应在比赛结束、相关提交评测或重测完成之后进行。</li>
@@ -452,12 +452,12 @@ submit print a.cpp</code></pre>
           <li>滚榜结束后，在增强榜页或比赛配置与工作台点击「解除封榜」公开全部结果（比赛结束后可用，不可撤销）。已配置自动解封时，到点后会公开成绩并生成快照。</li>
         </ol>
         <figure class="guide-shot">
-          <a href="./images/manual/resolver-setup.jpg"><img src="./images/manual/resolver-setup.jpg" width="1360" height="970" loading="lazy" alt="滚榜配置显示彩排、封榜点、待揭晓提交数和奖牌名额"></a>
+          <a href="./images/manual/resolver-setup.jpg"><img src="./images/manual/resolver-setup.jpg" width="1432" height="806" loading="lazy" alt="滚榜配置显示奖牌名额、每屏行数、原版 2D 样式和榜单预览"></a>
           <figcaption>先彩排并核对封榜点、待揭晓数量和奖牌范围，再启动本次滚榜。</figcaption>
         </figure>
         <p>每次开始会固定当时的参赛名单、成绩和配置。遇到补评或重测，确认新结果后另建会话。各管理员的会话独立，刷新后按已保存进度恢复并暂停。<a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/main/docs/usage.md#resolver-滚榜">滚榜详细说明</a></p>
         <figure class="guide-shot">
-          <a href="./images/manual/resolver-audience.jpg"><img src="./images/manual/resolver-audience.jpg" width="1600" height="900" loading="lazy" alt="滚榜观众画面高亮显示当前揭晓的队伍和题目格"></a>
+          <a href="./images/manual/resolver-audience.jpg"><img src="./images/manual/resolver-audience.jpg" width="1440" height="810" loading="lazy" alt="滚榜观众画面高亮显示当前揭晓的队伍和题目格"></a>
           <figcaption>投影电脑打开观众画面。主持人在控制端推进时，这里的高亮队伍随之变化。</figcaption>
         </figure>
       </section>
@@ -657,8 +657,8 @@ submit print a.cpp</code></pre>
       <footer class="manual-footer">
         <nav aria-label="更多资料">
           <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/main/docs/usage.md">完整使用文档</a>
-          <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.0.0/docs/verification.md">验证记录</a>
-          <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.0.0/NOTICE">来源与许可</a>
+          <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.1.0/docs/verification.md">验证记录</a>
+          <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.1.0/NOTICE">来源与许可</a>
           <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/issues">报告问题</a>
         </nav>
         <p>自研代码以 MIT 许可发布，第三方组件、字体与标识保留各自许可。</p>

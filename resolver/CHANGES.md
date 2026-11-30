@@ -11,11 +11,11 @@
 - `public/js/logos.js`、`public/js/render/resolver-view.js`、`public/js/render/text.js` 替换本地资源前缀。预加载本地 Noto Sans SC，并将其加入既有系统中文字体链末尾。保留原绘图布局和动画。
 - `public/js/display-preferences.js` 按会话路径隔离显示设置。
 - `public/js/display-settings.js` 将显示区域几何限制在当前 Hydro 播放容器中，面板使用 Hydro 表单。全屏只作用于播放容器，ResizeObserver 同步容器尺寸。
-- 新增 `public/js/hydro-config.js`、`public/hydro-config.css`、`public/hydro-play.css` 与插件配置模板。按用户最新要求，配置和播放均嵌入 Hydro 原生页面，复用 Hydro 表单、按钮、导航和明暗主题。预览复用上游 ResolverView。
+- 新增 `public/js/hydro-config.js`、`public/hydro-config.css`、`public/hydro-play.css` 与插件配置模板。配置和播放均嵌入 Hydro 原生页面，复用 Hydro 表单、按钮、导航和明暗主题。预览复用上游 ResolverView。
 - 新增 `lib/resolver-*.ts` 完成 Hydro 原始数据、分榜、权限、配置、MongoDB 分块快照和进度对接。`frontend/resolver*.js` 处理 Hydro 页脚脚本入口、CCS 延迟注入和 PJAX。
 - 新增类型声明供插件类型检查使用。`resolver/package.json` 声明上游 ES Module 代码格式。
 
-## 早期版本的调整
+## 封榜配置与观众屏同步
 
 - `public/js/hydro-config.js` 与配置模板：封榜点改为填写“比赛最后多少分钟”，由页面换算为秒；新增“选手名后显示学校”；显示会话保留天数。
 - 适配层：普通分榜滚法跟随比赛的“允许打星选手参与奖项”设置；会话闲置超过保留期后自动删除。
@@ -26,7 +26,7 @@
 
 原文件的许可证见包内 `licenses/`，各组件适用范围见根目录 `NOTICE`。原始目录范围包括上游引擎内部的数据解析辅助函数，插件开放的接口仅接受当前比赛与本次滚榜配置。
 
-## 早期版本的调整
+## 分榜奖项与会话保留
 
 - 每个榜单独立配置完整奖项规则，榜单与滚榜复用设置。配置页展示共享规则并链接到统一设置入口，预览及创建快照重新读取配置。
 - `server/lib/engine.js` 保存一血开关和打星一血资格，统一奖项与单元格高亮，支持同一时间的一血并列。打星身份保持独立，奖牌和前三名只授予正式选手。
@@ -36,28 +36,28 @@
 
 - `public/js/standings.js` 使用原始选手名稳定处理同成绩的展示顺序，学校显示开关不影响授奖顺序。增强榜复用同一比较函数。
 
-## 早期版本的调整
+## 场馆大屏接入
 
 - 大屏接入 ICPC Tools 展示端的画布、计分板、图表、时钟和校徽墙。中文字体在后台加载，系统字体可用于首帧。
 - 新增 `public/js/hydro-screen.js`（大屏显示页，绘制逻辑沿用上游 `frontend/src/Stage.tsx` 的 `PresentationView.render()` 调用，观众跟随沿用 `public/js/watch.js` 的快照与逐步推进）、`public/js/hydro-screens.js`（大屏管理页）、`public/hydro-screen.css`、`public/hydro-screens.css`。
 - 新增 `lib/screens-data.ts`：按上游 `server/platform/model.js` 的 `publicContest()` 与 `presentationStats()` 生成展示数据，数据源换成插件已按封榜规则处理的公开榜；打星选手名次显示为 `*`。`lib/resolver-sessions.ts` 新增按上游 `sessions.js` `snapshot()` 规则生成的只读观众快照。
 - 未引入上游的屏幕配对、节目单、PresentationAdmin（React）与 Live 部分。
 
-## 早期版本的调整
+## 判题队列
 
 - 大屏新增判题队列（上游 `queue` 节目项的 `queue` 与 `teams` 两种样式），沿用已引入的渲染模块，未改动其绘制逻辑。
 
-## 早期版本的调整
+## 首解资格与观众快照缓存
 
 - 大屏展示数据把所选分榜的一血规则（`firstSolveEnabled`、`unofficialFirstSolve`）传给引擎，与榜单高亮一致；首解列表按同一资格筛选。
 - 同一会话同一进度的滚榜观众数据只生成一次，供所有大屏共用。上游文件未改动。
 
-## 早期版本的调整
+## 场馆身份显示与多日比赛
 
 - 滚榜观众画面按场馆使用需求不再脱敏，与主持端显示相同的身份。
 - `public/js/render/presentation-view.js` 的 `formatClock()` 与 `public/js/render/java-contest.js` 的 `formatTime()` 去掉按 48 小时取余，多日比赛的时钟、倒计时和榜单顶部时间显示完整小时数。新增 `java-contest.d.ts` 类型声明供插件测试使用。
 
-## 早期版本的调整
+## 颁奖页的队员姓名
 
 - `server/lib/engine.js` 的 `normalizeContest()` 保留队伍的 `members`（最多 10 个名字，各不超过 64 个字符），`publicContest()` 随队伍一起输出。
 - `public/js/render/resolver-view.js` 的 `_renderTeamAward()` 在队名下方以小号灰字显示队员（仅当队伍有队员时），其余绘制不变。
@@ -66,7 +66,6 @@
 
 - 题目统计和学校 Logo 墙使用现有 ICPC Tools 画面。`pres-charts.js` 和 `presentation-locale.js` 增加题目统计图的中英文标题、纵轴与图例文字，保留原图形布局。
 - `hydro-screen-extras.js` 使用同一套本地字体与 ICPC Tools 配色绘制 Hydro 大屏，数据读取公开榜结果、已配置分榜、onsite-toolkit 座位和比赛公告。
-
 
 ## 同分规则与判题队列的调整
 
@@ -105,39 +104,39 @@
 ## 奖区边界、按队跳转与大屏缩放
 
 - `server/lib/engine.js` 在逐行选中和获奖高亮的 `selectTeam` 步骤上记录光标所在行 `row`。
-- `public/js/playback-model.js` 按行号定位奖区：取该奖级各队获奖高亮中最低的一行，停在光标第一次到达这一行之前，也就是奖区前一名的边界。没有行号的旧会话沿用 早期版本的规则。新增 `teamJump()`，从光标所在行前进或后退 10 行；前进最多停在榜首一行之前。
+- `public/js/playback-model.js` 按行号定位奖区：取该奖级各队获奖高亮中最低的一行，停在光标第一次到达这一行之前，也就是奖区前一名的边界。没有行号的旧会话沿用早期版本的规则。新增 `teamJump()`，从光标所在行前进或后退 10 行；前进最多停在榜首一行之前。
 - `public/js/play.js` 与 `templates/xcpcio_resolver_play.html` 增加 G、I：1.5 秒内双按前进或回退 10 队，前进时快速揭晓（再按 J 直接抵达，Esc 停止），回退立即生效。双按判定按键分别计时。
 - `public/js/render/presentation-ports.js` 与 `presentation-view.js` 接收大屏设备的缩放倍数：榜单类画面（带 `teamsPerScreen` 的 ICPC Tools 画面）按倍数减少每屏行数，缓存键包含倍数。其余画布画面不受缩放影响。
 
-## 早期版本的调整
+## 早期版本的三维滚榜
 
 - 滚榜会话记录显示样式和封榜前可见提交的时间、队伍、题目与结果。三维版共用原版的步骤、名次和进度，主持端与观众端均可切换显示样式。
 - 冠亚季军名单随最后一步揭示。三维舞台在本地加载 Three.js，WebGL 不可用时回退到原版。
 
-## 早期版本的调整
+## 早期版本的三维揭晓动画
 
 - `public/js/render3d/` 拆为 `graphics.js`（二维计分板与文字绘制）、`scene.js`（正交机位下的立体道具与背景）和 `resolver-view-3d.js`（揭晓节奏与状态）。计分板始终正面绘制，机位只改变道具角度。
 - 揭晓分三段：题牌先翻出判定，再更新过题数与罚时，最后队伍移到新名次。回退或跳转时立即落到目标状态。旧会话没有提交流时，提交回放使用封榜前公开的格子记录。
 - `public/js/render/renderer.js` 从三维切回原版时清除画布上的揭晓阶段与无障碍描述。
 
-## 早期版本的调整
+## 两代 CCPCOJ 滚榜
 
 - 三维滚榜改为两种 Canvas 2D 样式：`public/js/ccpcoj/gen1.js`（CCPCOJ 一代，白底整屏榜单与获奖对话框）和 `gen2.js`（CCPCOJ 二代，深色开场幕布、双语表头、奖区名次块与全屏获奖页），共用 `draw.js` 的绘图工具和 `resolver-view-ccpcoj.js` 的揭晓节奏：先改变题目格和分数，再按 cubic-bezier(1, 0, 1, 1) 移到新名次，移动时长随距离增加。两种样式只参照 CCPCOJ 的版式，不含其代码或图片。删除 `public/js/render3d/`、Three.js 模块及其许可文件，机位选项随之移除。
-- 样式值为 `2d`、`ccpcoj`、`ccpcoj2`。引擎、滚榜配置和大屏设置把 早期版本的旧值 `3d` 读作 `ccpcoj2`。
+- 样式值为 `2d`、`ccpcoj`、`ccpcoj2`。引擎、滚榜配置和大屏设置把早期版本的旧值 `3d` 读作 `ccpcoj2`。
 - `public/js/render/renderer.js` 不再监听 WebGL 断连。CCPCOJ 样式模块加载或创建失败时回到原版 2D。缩略图上报不再需要先重绘 WebGL 缓冲区。
 
-## 早期版本的调整
+## CCPCOJ 二代榜单与颁奖页
 
 - `public/js/ccpcoj/gen2.js` 按 CCPCOJ-2 截图重做二代榜单细节：名次、题数、罚时、题号与分钟改用等宽字体；名次块加奖区深色描边，题数罚时改为浅底小格；校徽框在行内垂直居中；题目格按题目数平分整行，宽格把分钟居中；首解金星放大到格子右上角。获奖页的奖章改挂在标题牌下方，奖项牌匾两端加菱形线饰，右栏补充本队各题的解题格。`draw.js` 的 `text()` 增加字体族参数。
 
-## 早期版本的调整
+## CCPCOJ 连续揭晓与排行榜行高
 
 - `public/js/ccpcoj/resolver-view-ccpcoj.js` 为每支队伍和榜单滚动分别记录「从当前绘制位置到目标位置」的移动。新步骤只改目标，正在进行的移动接着走完，快速推进、自动滚榜和观众端一次追上多步时不再先跳回旧位置。揭晓阶段（题目格变色与旧分数）与名次移动分开计时。
 - `gen1.js`、`gen2.js` 的行高只按每屏行数计算，参赛队伍少于每屏行数时不再拉伸行高。
-
 
 ## v1.1.0
 
 - 原版 2D、两代 CCPCOJ 和大屏恢复使用上述移植模块。开场页使用赛事标志和 Resolver 标题，移除工具标志、版本字样和作者栏。
 - 西文字体改用 Contest Heros。字体源于 TeX Gyre Heros，只更改名称和垂直度量（上升 750、下降 170、行距 30）。字形、度量和字宽表使用同一字体生成。许可见 `licenses/GUST-FONT-LICENSE.txt`。
 - 移除地图、依赖气球图片的移植画面和题目气球颜色画面。保留 Hydro 自绘的赛场平面图和气球配送图。
+- 题目统计卡片在竖屏按画面比例分行，图例跟随画面语言。颁奖幻灯片的离线网页内嵌 Contest Heros 与 GUST 字体许可。

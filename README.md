@@ -1,31 +1,31 @@
 # Hydro Contest Better
 
-[![GitHub Release](https://img.shields.io/github/v/release/Albert-Li-Sz/Hydro-Contest-Better?label=release)](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/latest)
+[![GitHub Release](https://img.shields.io/github/v/release/Albert-Li-Sz/Hydro-Contest-Better?label=release)](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.1.0)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Hydro OJ 的 ACM 办赛插件。工作人员可以在 Hydro 内配置赛制与奖项、运行答疑和气球配送、录制选手机位、向大屏和 OBS 播出比赛。赛后可滚榜、核查诚信并导出成绩。
 
-[快速安装](#快速安装) · [比赛操作手册](https://albert-li-sz.github.io/Hydro-Contest-Better/) · [媒体机安装教程](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html) · [版本下载](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/latest)
+[快速安装](#快速安装) · [比赛操作手册](https://albert-li-sz.github.io/Hydro-Contest-Better/) · [媒体机安装教程](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html) · [版本下载](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.1.0)
 
 ## 办赛功能
 
 - **赛前准备与交题**　批量粘贴座位/IP，按比赛核对缺失机位，允许选手在指定网段自行登记。管理员可用本机 CSV/TSV 打印 A4 密码条。选手在已绑定的比赛机运行 `submit a.cpp`、`submit status` 或 `submit print a.cpp`。[座位与 IP](docs/usage.md#座位与-ip) · [选手命令行](docs/usage.md#选手命令行-submit)
 - **榜单与奖项**　金银铜可混用固定队数和比例，打星队可按分榜规则领取奖牌。优胜奖可设最低过题数，CCPC 题号可按队数和比例中较小的门槛公开。可预约赛后自动解封，观众可切换女队榜、用正则置顶队伍或回放指定时点。[奖项规则](docs/usage.md#规则)
 - **现场与直播**　气球台可按队伍和题目定位待送气球。导播可识别和刷新在线 OBS 浏览器来源，也可为每队榜单行开启提交时间轴。[直播操作](docs/usage.md#直播)
-- **滚榜与颁奖**　标准样式适配 26 题、4K 和竖屏。主持页与观众大屏可切换标准、CCPCOJ 一代和 CCPCOJ 二代。颁奖页可将当前名单和版式导出为可编辑的 PowerPoint。[颁奖幻灯片](docs/usage.md#颁奖幻灯片)
+- **滚榜与颁奖**　主持页与观众大屏可切换原版 2D、CCPCOJ 一代和 CCPCOJ 二代，共用揭晓步骤和颁奖进度。颁奖页可将当前名单和版式导出为可编辑的 PowerPoint。[颁奖幻灯片](docs/usage.md#颁奖幻灯片)
 
 ## 快速安装
 
-滚榜和十二种场馆画面均为本项目独立实现。早期版本保存的 2D 样式会自动切换到标准样式，会话按已揭晓的提交数恢复进度。配对设备沿用画面、分榜和缩放设置。[滚榜与升级使用说明](docs/usage.md#resolver-滚榜)
+打开 v1.0.0 保存的滚榜会话时，插件使用会话中的比赛快照和配置重新生成步骤，从所选起始画面的第一步播放。缺少快照或配置时，页面提示「该会话由新版样式创建，请重新创建滚榜会话」。原会话链接继续有效。原先使用「题目与气球颜色」的投屏链接和设备会显示「题目通过统计」。[滚榜与升级使用说明](docs/usage.md#resolver-滚榜)
 
 **从带获奖证书功能的早期版本升级**　升级后首次启动 Hydro 时，插件会永久清除历届比赛的证书配置、签发记录和上传素材。旧领取链接和验真二维码随之失效。需要留档时，请在升级前备份证书数据。[备份范围](docs/usage.md#升级前备份证书数据)
 
-需要 Hydro 5.x 和 Node.js 22 或更高版本。用运行 Hydro 的系统账号下载并校验 v1.0.0 安装包。使用自定义 profile、容器或其他进程管理器时，请按部署方式选择安装步骤。[安装与升级图解](https://albert-li-sz.github.io/Hydro-Contest-Better/#install)
+需要 Hydro 5.x 和 Node.js 22 或更高版本。用运行 Hydro 的系统账号下载并校验 v1.1.0 安装包。使用自定义 profile、容器或其他进程管理器时，请按部署方式选择安装步骤。[安装与升级图解](https://albert-li-sz.github.io/Hydro-Contest-Better/#install)
 
 ```sh
-release=https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/download/v1.0.0
-package=hydro-scoreboard-xcpcio-plus-1.0.0.tgz
-mkdir -p hydro-contest-1.0.0 && cd hydro-contest-1.0.0
+release=https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/download/v1.1.0
+package=hydro-scoreboard-xcpcio-plus-1.1.0.tgz
+mkdir -p hydro-contest-1.1.0 && cd hydro-contest-1.1.0
 curl -fLO "$release/$package" && curl -fLO "$release/$package.sha256"
 sha256sum -c "$package.sha256" && tar -xzf "$package"
 ```
@@ -48,7 +48,7 @@ sha256sum -c "$package.sha256" && tar -xzf "$package"
 | 制作颁奖台本、播放离线幻灯片或导出 PowerPoint | [赛后滚榜](https://albert-li-sz.github.io/Hydro-Contest-Better/#resolver) · [颁奖幻灯片](https://albert-li-sz.github.io/Hydro-Contest-Better/#ceremony) |
 | 复核重测结果、导出获奖名单或对接 CCS | [赛后滚榜](https://albert-li-sz.github.io/Hydro-Contest-Better/#resolver) · [成绩与导出](https://albert-li-sz.github.io/Hydro-Contest-Better/#results) · [CCS API](https://albert-li-sz.github.io/Hydro-Contest-Better/#integration) |
 
-媒体机是可选组件。在 **采集与播出 → 媒体机连接** 创建连接，将复制的 `HYDRO_MEDIA_CONNECTION` 写入媒体机的 `.env`，再用 Docker Compose 启动。插件 v1.0.0 配用媒体机镜像 `ghcr.io/albert-li-sz/reactions-generator-hydro:1.0.0`，支持 Linux amd64 和 arm64。[Compose 配置](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.compose.yaml)
+媒体机是可选组件。在 **采集与播出 → 媒体机连接** 创建连接，将复制的 `HYDRO_MEDIA_CONNECTION` 写入媒体机的 `.env`，再用 Docker Compose 启动。插件 v1.1.0 配用媒体机镜像 `ghcr.io/albert-li-sz/reactions-generator-hydro:1.0.0`，支持 Linux amd64 和 arm64。[Compose 配置](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.compose.yaml)
 
 ## 开发与许可
 
@@ -57,6 +57,6 @@ sha256sum -c "$package.sha256" && tar -xzf "$package"
 本项目自研代码采用 MIT 许可证。第三方集成组件、字体、标识及参考素材分别保留各自原有许可与权利归属，不适用本项目的 MIT 许可：
 
 - **Hydro 适配与第三方开源组件**　XCPCIO、Resolver-Web、ICPC Live、reactions-generator、fix-webm-duration 均保留各自上游许可。早期源自 Hydro `scoreboard-xcpcio` 的集成代码保留其来源声明。
-- **滚榜与大屏**　独立实现的引擎和画面采用 MIT。保留的 Resolver-Web 组件附带 Apache-2.0 和原 MIT 声明。Inter 与 Noto Sans SC 采用 SIL Open Font License 1.1。
+- **滚榜与大屏**　源自 ICPC Tools 的滚榜引擎及移植画面适用 ICPC Software License。商业或创收用途须取得 ICPC Foundation 的书面许可，基金会可书面撤销授权。使用者须公开源码，并在分发版本中附上许可。Resolver-Web 保留 Apache-2.0 与原 MIT 声明。Contest Heros 使用 GUST 字体许可，Noto Sans SC 使用 SIL OFL 1.1。
 
 [项目许可证（MIT）](LICENSE) · [第三方与合规声明](NOTICE) · [许可证目录](licenses/)
