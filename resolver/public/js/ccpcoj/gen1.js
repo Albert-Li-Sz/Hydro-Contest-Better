@@ -216,9 +216,15 @@ export function teamListCard(ctx, L, heading, entries, enter, page) {
 }
 
 /** The opening dialog over the frozen board. */
-export function openingCard(ctx, L, summary, enter) {
+export function openingCard(ctx, L, summary, enter, _leave, photo) {
     ctx.save();
     const body = dialog(ctx, L, '滚榜', enter, { width: 1280, height: 480 });
+    if (photo) {
+        const width = body.w * .4;
+        cropImage(ctx, photo, body.x, body.y, width, body.h, false, 6);
+        body.x += width + 24;
+        body.w -= width + 24;
+    }
     text(ctx, summary.title, body.x + body.w / 2, body.y + 120, body.w, 72, { align: 'center', weight: 800, squeeze: .5 });
     text(ctx, summary.teams + ' 支队伍 · ' + summary.problems + ' 道题目', body.x + body.w / 2, body.y + 236, body.w, 34, { align: 'center', color: colors.muted });
     ctx.restore();

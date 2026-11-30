@@ -26,6 +26,7 @@ export interface ResolverContest {
     contestId: string;
     name: string;
     logo?: string;
+    banner?: string;
     startTime: string;
     durationMs: number;
     freezeDurationMs: number;

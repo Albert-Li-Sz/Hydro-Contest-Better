@@ -345,6 +345,34 @@ requestAnimationFrame(frame);
 import { matchPhoto } from './photo-matching.js';
 import { cropBox, imageData, photoFocus, printableImage } from './image-upload.js';
 
+import { venueImage } from './venue-image.js';
+
+const openingFile = document.getElementById('opening-file');
+const openingClear = document.getElementById('opening-clear');
+const openingThumb = document.getElementById('opening-thumb');
+const openingStatus = document.getElementById('opening-status');
+function showOpening(url) {
+    openingClear.hidden = openingThumb.hidden = !url;
+    if (url) openingThumb.src = url;
+    else openingThumb.removeAttribute('src');
+}
+async function saveOpening(file) {
+    openingFile.disabled = openingClear.disabled = true;
+    try {
+        openingStatus.textContent = '正在保存…';
+        const image = file ? await venueImage(file, 1600, 'image/jpeg', 1024 ** 2) : undefined;
+        const result = await request(runtime.base + '/opening', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image }) });
+        showOpening(result.url);
+        openingStatus.textContent = file ? '开场照片已更新' : '已恢复默认开场';
+        await refreshPreview();
+        if (view && game && actions.length) { position = 0; view.seek(game.steps, actions[0]); showPreviewPosition(); }
+    } catch (error) { openingStatus.textContent = error.message; }
+    finally { openingFile.disabled = openingClear.disabled = false; openingFile.value = ''; }
+}
+showOpening(runtime.opening);
+openingFile.onchange = () => { if (openingFile.files[0]) saveOpening(openingFile.files[0]); };
+openingClear.onclick = () => saveOpening(null);
+
 const photos = runtime.photos || {};
 const photoTeams = document.getElementById('photo-teams');
 const photoProgress = document.getElementById('photo-progress');

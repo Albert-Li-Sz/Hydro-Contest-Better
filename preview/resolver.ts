@@ -1,3 +1,4 @@
+import { ResolverOpenings } from '../lib/resolver-opening';
 import { imageBytes } from '../lib/screens-data';
 import type { ContestLinks } from '../lib/links';
 import { ResolverPhotos, photoUrl } from '../lib/resolver-photos';
@@ -15,6 +16,7 @@ import { previewDatabase } from './resolver-memory-db';
 export function createResolverPreview(env: Environment, logoNames: Record<string, string>, version: string, db = previewDatabase().db, links?: ContestLinks) {
     const codeBase = resolverCodeBase(version);
     const photos = new ResolverPhotos(db);
+    const openings = new ResolverOpenings(db);
     const photoBase = '/d/system/contest/demo/resolver';
     const key = 'system/demo';
     links?.add({ id: 'resolver-photos', label: '滚榜队伍照片', status: () => photos.status(key), revoke: () => photos.rotate(key) });
@@ -22,6 +24,12 @@ export function createResolverPreview(env: Environment, logoNames: Record<string
     const base = '/contest/demo/resolver';
     const scope = { domainId: 'system', contestId: 'demo', ownerId: 1 };
     return async (request: IncomingMessage, response: ServerResponse, url: URL, data: BoardData, settings: BoardSettings) => {
+        if (url.pathname.startsWith(photoBase + '/opening/')) {
+            const photo = await openings.get(key, url.pathname.slice((photoBase + '/opening/').length));
+            if (photo) response.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(imageBytes(photo.data));
+            else response.writeHead(404).end();
+            return true;
+        }
         if (url.pathname.startsWith(photoBase + '/photos/')) {
             const id = url.pathname.split('/').pop()?.match(/^([0-9a-f]{32})\.jpg$/)?.[1];
             if (url.searchParams.get('check') === '1') {
@@ -46,11 +54,13 @@ export function createResolverPreview(env: Environment, logoNames: Record<string
                 let text = '';
                 for await (const chunk of request) {
                     text += chunk;
-                    if (text.length > (url.pathname === base + '/photos' ? 1500000 : 16000)) throw new ResolverError('请求内容过大');
+                    if (text.length > (['/photos', '/opening'].includes(url.pathname.slice(base.length)) ? 1500000 : 16000)) throw new ResolverError('请求内容过大');
                 }
                 body = JSON.parse(text || '{}');
             }
-            if (url.pathname === base + '/photos' && request.method === 'POST') {
+            if (url.pathname === base + '/opening' && request.method === 'POST') {
+                json({ url: await openings.save(key, photoBase, body.image) });
+            } else if (url.pathname === base + '/photos' && request.method === 'POST') {
                 const uid = String(body.uid);
                 if (!data.teams.some(t => t.team_id === uid)) throw new ResolverError('未知队伍');
                 if (body.image) json({ url: photoUrl(photoBase, await photos.put(key, uid, body.image, 1)) });
@@ -65,7 +75,7 @@ export function createResolverPreview(env: Environment, logoNames: Record<string
                             officialCount: data.teams.filter((team) => !team.group.includes('unofficial')).length,
                             problemCount: data.contest.problem_quantity,
                         },
-                        photos: await photos.urls(key, photoBase), teams: data.teams.map(t => ({ uid: t.team_id, name: t.name, account: `team${t.team_id}` })),
+                        opening: await openings.url(key, photoBase), photos: await photos.urls(key, photoBase), teams: data.teams.map(t => ({ uid: t.team_id, name: t.name, account: `team${t.team_id}` })),
                         boards, ended, config: defaults, sessionDays: 0, durationSeconds: data.contest.end_time - data.contest.start_time,
                         contestFreezeAtSeconds: Number(data.contest.frozen_time) > 0
                             ? data.contest.end_time - data.contest.start_time - Number(data.contest.frozen_time) : null,
@@ -78,7 +88,7 @@ export function createResolverPreview(env: Environment, logoNames: Record<string
                 const board = boards.find((item) => item.id === input?.boardId);
                 const config = parseResolverConfig(input, defaultResolverConfig({ ...settings, medals: board?.medals || settings.medals }, ended));
                 const payload = prepareResolver(data, boards, config, {
-                    contestId: 'demo', photos: await photos.urls(key, photoBase), ended, capturedAt: new Date(), logoNames, special: specialAwardResults(enhanceBoard(data, settings), settings),
+                    contestId: 'demo', opening: await openings.url(key, photoBase), photos: await photos.urls(key, photoBase), ended, capturedAt: new Date(), logoNames, special: specialAwardResults(enhanceBoard(data, settings), settings),
                 });
                 if (url.pathname.endsWith('/preview')) json({ game: payload.game, config: payload.config, overview: payload.overview });
                 else {

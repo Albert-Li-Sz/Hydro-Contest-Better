@@ -242,7 +242,7 @@ function parseTimestamp(value) {
 /** Only keep logos/photos the browser can actually load (data: or http(s):). */
 export function usableAsset(value) {
   if (typeof value === 'string' && value.startsWith('/d/')) {
-    const photo = /^\/d\/([^/?#\\]+)\/contest\/(?:[\da-f]{24}|demo)\/resolver\/photos\/[\da-f]{32}\.jpg$/.exec(value);
+    const photo = /^\/d\/([^/?#\\]+)\/contest\/(?:[\da-f]{24}|demo)\/resolver\/(?:photos\/[\da-f]{32}|opening\/[\da-f]{64})\.jpg$/.exec(value);
     if (!photo) return null;
     try {
       const domain = decodeURIComponent(photo[1]);
@@ -1150,6 +1150,7 @@ function publicContest(contest) {
     freezeDurationMs: contest.freezeDurationMs,
     penaltyMinutes: contest.penaltyMinutes,
     logo: contest.logo,
+    ...(contest.banner ? { banner: contest.banner } : {}),
     problems: contest.problems.map((p) => ({
       id: p.id,
       label: p.label,

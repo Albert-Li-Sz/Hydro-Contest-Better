@@ -1,3 +1,4 @@
+import { ResolverOpenings } from './resolver-opening';
 import { schoolLogos } from './school-logos';
 import { imageBytes } from './screens-data';
 import fs from 'node:fs';
@@ -24,12 +25,14 @@ export function applyResolver(ctx: Context, dependencies: {
     loadData: (tdoc: Tdoc, realtime: boolean, identity: boolean, staffResults: boolean) => Promise<BoardData>;
 }) {
     const photos = new ResolverPhotos(ctx.db);
+    const openings = new ResolverOpenings(ctx.db);
     const key = (tdoc: Tdoc) => `${tdoc.domainId}/${tdoc.docId}`;
     const photoBase = (tdoc: Tdoc) => `/d/${encodeURIComponent(tdoc.domainId)}/contest/${tdoc.docId}/resolver`;
     dependencies.links.add({ id: 'resolver-photos', label: '滚榜队伍照片',
         status: tdoc => photos.status(key(tdoc)), revoke: tdoc => photos.rotate(key(tdoc)) });
-    ctx.on('contest/del', (domain, tid) => { void photos.remove(`${domain}/${tid}`).catch(() => null); });
-    ctx.on('domain/delete', (domain) => { void photos.remove(new RegExp(`^${domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`)).catch(() => null); });
+    const removeImages = (scope: string | RegExp) => Promise.all([photos.remove(scope), openings.remove(scope)]);
+    ctx.on('contest/del', (domain, tid) => { void removeImages(`${domain}/${tid}`).catch(() => null); });
+    ctx.on('domain/delete', (domain) => { void removeImages(new RegExp(`^${domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`)).catch(() => null); });
     const sessions = new ResolverSessions(ctx.db);
     const logos = schoolLogos(ctx.db);
     const codeBase = resolverCodeBase(JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8')).version);
@@ -53,7 +56,7 @@ export function applyResolver(ctx: Context, dependencies: {
         const config = parseResolverConfig(input, defaults);
         try {
             return prepareResolver(data, boards, config, {
-                contestId: String(tdoc.docId), ended, capturedAt: new Date(), logoNames: (await logos.registry()).names, photos: await photos.urls(key(tdoc), photoBase(tdoc)),
+                contestId: String(tdoc.docId), ended, capturedAt: new Date(), logoNames: (await logos.registry()).names, photos: await photos.urls(key(tdoc), photoBase(tdoc)), opening: await openings.url(key(tdoc), photoBase(tdoc)),
                 special: specialAwardResults(enhanceBoard(data, settings, { identity: true }), settings),
             });
         } catch (error) {
@@ -130,7 +133,7 @@ export function applyResolver(ctx: Context, dependencies: {
                 tdoc: this.tdoc, assetBase: resolverAssetBase, codeBase, settingsUrl: `${this.base.slice(0, -'/resolver'.length)}/xcpcio-settings`, contestUrl: this.base.slice(0, -'/resolver'.length),
                 runtimeJson: toScriptJson({
                     base: this.base, contestUrl: this.base.slice(0, -'/resolver'.length),
-                    title: data.contest.contest_name, boards, ended, photos: await photos.urls(key(this.tdoc), this.base),
+                    title: data.contest.contest_name, boards, ended, opening: await openings.url(key(this.tdoc), this.base), photos: await photos.urls(key(this.tdoc), this.base),
                     teams: data.teams.map(team => ({ uid: team.team_id, account: users[Number(team.team_id)]?.uname, name: team.name })),
                     initialStats: {
                         teamCount: data.teams.length,
@@ -143,6 +146,23 @@ export function applyResolver(ctx: Context, dependencies: {
                     config: defaultResolverConfig(settings, ended), sessionDays: dependencies.sessionDays,
                 }),
             };
+        }
+    }
+
+    class OpeningEditHandler extends ResolverHandler {
+        @param('image', Types.String, true)
+        async post(_domain: string, image?: string) { this.response.body = { url: await openings.save(key(this.tdoc), this.base, image) }; }
+    }
+    class OpeningViewHandler extends Handler {
+        noCheckPermView = true;
+        @param('tid', Types.ObjectId)
+        @param('file', Types.String)
+        async get(domain: string, tid: ObjectId, file: string) {
+            const photo = await openings.get(domain + '/' + tid, file);
+            if (!photo) throw new NotFoundError('开场照片不存在');
+            this.response.addHeader('Cache-Control', 'private, max-age=86400');
+            this.response.type = 'image/jpeg';
+            this.response.body = imageBytes(photo.data);
         }
     }
 
@@ -264,6 +284,8 @@ export function applyResolver(ctx: Context, dependencies: {
     }
 
     ctx.Route('contest_resolver', '/contest/:tid/resolver', ResolverConfigHandler);
+    ctx.Route('contest_resolver_opening_edit', '/contest/:tid/resolver/opening', OpeningEditHandler);
+    ctx.Route('contest_resolver_opening', '/contest/:tid/resolver/opening/:file', OpeningViewHandler);
     ctx.Route('contest_resolver_photos', '/contest/:tid/resolver/photos', PhotoEditHandler);
     ctx.Route('contest_resolver_photo', '/contest/:tid/resolver/photos/:file', PhotoViewHandler);
     ctx.Route('contest_resolver_preview', '/contest/:tid/resolver/preview', ResolverPreviewHandler);

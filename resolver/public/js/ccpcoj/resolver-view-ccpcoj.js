@@ -432,9 +432,9 @@ export class ResolverViewCcpcoj {
         ctx.setTransform(this.canvas.width / L.width, 0, 0, this.canvas.height / HEIGHT, 0, 0);
         ctx.globalAlpha = 1;
         board(ctx, L, frame, this.teamOf, this.problems, team => this.logo(team), fx);
-        if (this.act === 1) openingCard(ctx, L, this.summary, dialog);
+        if (this.act === 1) openingCard(ctx, L, this.summary, dialog, 0, this.image(this.game.contest.banner));
         // The generation 2 curtain lifts off the board as the session leaves the opening.
-        if (this.act === 2 && this.generation === 2 && !this.reduced && this.elapsed < 700) openingCard(ctx, L, this.summary, 1, ease(unit(this.elapsed / 700)));
+        if (this.act === 2 && this.generation === 2 && !this.reduced && this.elapsed < 700) openingCard(ctx, L, this.summary, 1, ease(unit(this.elapsed / 700)), this.image(this.game.contest.banner));
         if (this.act === 3 && state.screen === 'teamAward') {
             const info = this.awardInfo(state);
             awardCard(ctx, L, info, dialog, this.image(info.team?.photo), this.logo(info.team), this.summary);

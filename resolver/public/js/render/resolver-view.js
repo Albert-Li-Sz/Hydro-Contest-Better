@@ -339,7 +339,7 @@ export class ResolverView {
   // ---------------------------------------------------------------- images
 
   _preloadImages() {
-    const urls = [DEFAULT_SCHOOL_LOGO, '/hydro-resolver/assets/img/id.png', this.contest.logo];
+    const urls = [DEFAULT_SCHOOL_LOGO, '/hydro-resolver/assets/img/id.png', this.contest.logo, this.contest.banner];
     for (const org of this.organizations) urls.push(org.logo);
     for (const team of this.teams) {
       // Photos are only needed on that team's award page. Loading the entire
@@ -1054,8 +1054,8 @@ export class ResolverView {
     const gap = attrLineH / 3;
     const hAttr = this.height - border - attrLineH * 5.5 - gap * 2;
 
-    // Contest logo.
-    const img = this._contestLogo();
+    // Per-contest opening photo, with the original artwork as the default.
+    const img = this._image(this.contest.banner) || this._contestLogo();
     if (img) {
       const top = tt + 10;
       const bottom = hAttr - attrSize - gap * 2;

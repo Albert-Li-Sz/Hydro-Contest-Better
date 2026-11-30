@@ -102,7 +102,7 @@ export function parseResolverConfig(raw: unknown, defaults: ResolverConfig): Res
 
 export function prepareResolver(
     data: BoardData, boards: ResolverBoard[], config: ResolverConfig,
-    context: { contestId: string; ended: boolean; capturedAt: Date; logoNames: Record<string, string>; photos?: Record<string, string>; special?: SpecialResult[] },
+    context: { contestId: string; ended: boolean; capturedAt: Date; logoNames: Record<string, string>; photos?: Record<string, string>; opening?: string; special?: SpecialResult[] },
 ): ResolverPayload {
     const board = boards.find((item) => item.id === config.boardId);
     if (!board) throw new ResolverError('所选分榜已不存在，请刷新配置页');
@@ -149,7 +149,7 @@ export function prepareResolver(
     const unjudgedCount = submissions.filter((record) => record.status === 'pending').length;
     if (!rehearsal && unjudgedCount) throw new ResolverError(`还有 ${unjudgedCount} 条提交未完成评测，请等待评测完成或选择彩排`);
     const snapshot: ResolverContest = {
-        contestId: context.contestId, name: data.contest.contest_name,
+        contestId: context.contestId, name: data.contest.contest_name, ...(context.opening ? { banner: context.opening } : {}),
         startTime: new Date(data.contest.start_time * 1000).toISOString(), durationMs,
         freezeDurationMs: durationMs - freezeAtSeconds * 1000, scoringMode: 'hydro', tieBreak: board.awards.tieBreak ?? 'hydro', penaltyMinutes: 20,
         unofficialFirstSolve: board.awards.unofficialFirstSolve, firstSolveEnabled: config.firstSolve,

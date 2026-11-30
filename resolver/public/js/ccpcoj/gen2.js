@@ -219,7 +219,7 @@ export function board(ctx, L, data, teamOf, problems, logoOf, fx) {
 }
 
 /** The dark curtain that opens the session; `leave` lifts it off the board. */
-export function openingCard(ctx, L, summary, enter, leave = 0) {
+export function openingCard(ctx, L, summary, enter, leave = 0, photo) {
     if (leave >= 1) return;
     ctx.save();
     ctx.translate(0, -HEIGHT * leave * leave);
@@ -227,6 +227,10 @@ export function openingCard(ctx, L, summary, enter, leave = 0) {
     g.addColorStop(0, '#0b1220');
     g.addColorStop(1, '#16213a');
     box(ctx, g, 0, 0, L.width, HEIGHT);
+    if (photo) {
+        cropImage(ctx, photo, 0, 0, L.width, HEIGHT, true);
+        box(ctx, 'rgba(8,16,32,.72)', 0, 0, L.width, HEIGHT);
+    }
     box(ctx, colors.accent, 0, HEIGHT - 6, L.width, 6);
     ctx.globalAlpha *= unit(enter);
     const cx = L.width / 2, span = Math.min(L.inner, 1600);
