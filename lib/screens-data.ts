@@ -1,3 +1,4 @@
+import { schoolLogoUrl } from './school-logo-url';
 // Big-screen data for the ICPC Tools presentation ports bundled from Resolver-Web v1.4.0.
 // The projection below follows Resolver-Web server/platform/model.js publicContest() and
 // presentationStats() (Apache-2.0 / ICPC Software License, see licenses/), adapted to read the
@@ -261,7 +262,7 @@ export function screenData(data: BoardData, members: Set<string> | null, context
         return {
             id: team.team_id, name: team.name, displayName: team.name, organizationName: school,
             unrank: team.group.includes('unofficial'),
-            logo: logoId && /^[a-f\d]{12}$/.test(logoId) ? `${resolverAssetBase}/logos/${logoId}.webp` : `${resolverAssetBase}/assets/img/icpc-logo.png`,
+            logo: schoolLogoUrl(logoId) || `${resolverAssetBase}/assets/img/icpc-logo.png`,
             hasLogo: !!logoId && /^[a-f\d]{12}$/.test(logoId),
             ...school ? { organizationId: `org:${school}` } : {},
             ...team.members?.length ? { members: team.members } : {},

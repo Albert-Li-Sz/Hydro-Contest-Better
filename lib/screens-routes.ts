@@ -1,3 +1,4 @@
+import { schoolLogos } from './school-logos';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -61,7 +62,7 @@ export function applyScreens(ctx: Context, dependencies: {
     const collection = ctx.db.collection('xcpcio.screens');
     const media = ctx.db.collection('xcpcio.screens.media');
     const sessions = new ResolverSessions(ctx.db);
-    const logoNames = JSON.parse(fs.readFileSync(path.join(__dirname, '../logos/index.json'), 'utf8')).names;
+    const logos = schoolLogos(ctx.db);
     const codeBase = resolverCodeBase(JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8')).version);
     const key = (tdoc: Tdoc) => `${tdoc.domainId}/${tdoc.docId}`;
     const contestBase = (tdoc: Tdoc) => `/d/${encodeURIComponent(tdoc.domainId)}/contest/${tdoc.docId}`;
@@ -375,7 +376,7 @@ export function applyScreens(ctx: Context, dependencies: {
                 const [machines, count] = await Promise.all([dependencies.machines(now), TaskModel.count({ type: 'judge' })]);
                 return judgeScreen(judgeHealth(now, machines, count), count);
             });
-            else if (!standingsTypes.has(type)) payload = screenData(contest, null, { logoNames, locked: false, firstSolve: false, unofficialFirstSolve: false });
+            else if (!standingsTypes.has(type)) payload = screenData(contest, null, { logoNames: {}, locked: false, firstSolve: false, unofficialFirstSolve: false });
             else {
                 const boardId = item.boardId;
                 const locked = ContestModel.isLocked(tdoc);
@@ -389,7 +390,7 @@ export function applyScreens(ctx: Context, dependencies: {
                     if (!board) throw new ScreenError('所选分榜已不存在，请在大屏管理页重新选择', 404);
                     const rules = awardsFor(settings, boardId);
                     return screenData(data, boardId === 'all' ? null : new Set(board.teamIds), {
-                        logoNames, locked, seats, trend: type === 'rank-trend',
+                        logoNames: (await logos.registry()).names, locked, seats, trend: type === 'rank-trend',
                         groups: type === 'groups' && item.source === 'boards' ? boards.filter((group) => group.id !== 'all') : null,
                         firstSolve: rules.firstSolve, unofficialFirstSolve: rules.unofficialFirstSolve, tieBreak: rules.tieBreak,
                     });

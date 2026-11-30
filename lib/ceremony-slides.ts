@@ -1,3 +1,4 @@
+import { schoolLogoUrl } from './school-logo-url';
 import { boardOptions, resultBoard, type ResultBoard, type ResultsData } from './results';
 import { awardsFor } from './settings';
 
@@ -118,7 +119,7 @@ export function ceremonySlides(source: ResultsData, config: CeremonyConfig, logo
                 return [{
                     name: schoolFirst ? team.school || team.name : team.name, school: schoolFirst ? team.name : school,
                     members: config.showMembers ? team.members : [], rank: schoolFirst ? team.schoolRank || team.rank : team.rank,
-                    logo: /^[a-f0-9]{12}$/.test(logo || '') ? `/hydro-resolver/logos/${logo}.webp` : '',
+                    logo: schoolLogoUrl(logo),
                 }];
             }).sort((a, b) => (a.rank - b.rank) * (config.withinOrder === 'reverse' ? -1 : 1));
             const pages = paginate(winners, config.target, config.tolerance);

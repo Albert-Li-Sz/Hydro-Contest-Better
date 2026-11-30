@@ -107,7 +107,7 @@ function contain(box: Box, aspect: number): Box {
 }
 
 export async function ceremonyPptx(deck: Deck, config: CeremonyConfig, layout: ExportLayout, background?: Image,
-    loadLogo = (id: string) => readFile(path.join(__dirname, '../logos/png', id + '.png'))) {
+    loadLogo: (id: string) => Promise<Buffer> = id => readFile(path.join(__dirname, '../logos/png', id + '.png'))) {
     const entries: ZipEntry[] = [];
     const xml = (name: string, body: string) => entries.push({ name, data: Buffer.from(declaration + body) });
     const overrides: [string, string][] = [['presentation.xml','presentation.main'], ['slideMasters/slideMaster1.xml','slideMaster'],
@@ -157,7 +157,7 @@ export async function ceremonyPptx(deck: Deck, config: CeremonyConfig, layout: E
                 const rank = slots['rank' + j];
                 s.shape('名次底纹', rank, 'roundRect', fill(tier));
                 s.text('名次', String(team.rank || '*'), rank, tierInk, 'ctr', true);
-                const logo = team.logo.match(/^\/hydro-resolver\/logos\/([0-9a-f]{12})\.webp$/)?.[1];
+                const logo = team.logo.match(/^\/hydro-resolver\/logos\/([0-9a-f]{12})\.webp$/)?.[1] || team.logo.match(/^\/xcpcio-school-logos\/([0-9a-f]{64})\.png$/)?.[1];
                 const icon = slots['logo' + j];
                 if (logo && icon) {
                     if (!logoAspects.has(logo)) {

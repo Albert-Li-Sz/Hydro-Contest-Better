@@ -1,3 +1,4 @@
+import { schoolLogos } from '../school-logos';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -83,7 +84,7 @@ export function applyLive(ctx: Context, dependencies: {
 }) {
     const collection = ctx.db.collection('xcpcio.live');
     const media = ctx.db.collection('xcpcio.live.media');
-    const logoNames = JSON.parse(fs.readFileSync(path.join(pluginRoot, 'logos/index.json'), 'utf8')).names;
+    const logos = schoolLogos(ctx.db);
     const version = JSON.parse(fs.readFileSync(path.join(pluginRoot, 'package.json'), 'utf8')).version;
     const codeBase = resolverCodeBase(version);
     const key = (tdoc: Tdoc) => `${tdoc.domainId}/${tdoc.docId}`;
@@ -237,7 +238,7 @@ export function applyLive(ctx: Context, dependencies: {
                         const reactionVideos: Record<string, { type: string; url: string }[]> = Object.create(null);
                         for (const { rid, url } of publicVideos) (reactionVideos[rid] ??= []).push({ type: 'Video', url });
                         return {
-                            contest: current, data, settings, reactionVideos, identity: settings.showIdentity, logoNames, now: Date.now(),
+                            contest: current, data, settings, reactionVideos, identity: settings.showIdentity, logoNames: (await logos.registry()).names, now: Date.now(),
                             boards: resolverBoards(data, settings, settings.showIdentity),
                             hidden: !ContestModel.canShowScoreboard.call(nobody as never, current, false),
                             // 画面采集: a broken capture setup must not take the rest of the broadcast down.

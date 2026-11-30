@@ -1,3 +1,4 @@
+import { schoolLogoUrl } from './school-logo-url';
 import type { SpecialResult } from './special-awards';
 import type { BoardData } from './board';
 import { enhanceBoard, medalPool } from './board';
@@ -125,7 +126,7 @@ export function prepareResolver(
             id: team.team_id, name: team.name, displayName: config.showSchool && school ? `${team.name}（${school}）` : team.name,
             photo: context.photos?.[team.team_id], organizationName: school, unrank, unofficial: members.has(team.team_id) && team.group.includes('unofficial'), ...team.school_key ? { schoolKey: team.school_key } : {},
             ...team.members?.length ? { members: team.members } : {},
-            logo: logoId && /^[a-f\d]{12}$/.test(logoId) ? `${resolverAssetBase}/logos/${logoId}.webp` : `${resolverAssetBase}/assets/img/icpc-logo.png`,
+            logo: schoolLogoUrl(logoId) || `${resolverAssetBase}/assets/img/icpc-logo.png`,
         };
     });
     if (!teams.length) throw new ResolverError('所选榜单没有参赛成员');

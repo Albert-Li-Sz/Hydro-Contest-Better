@@ -1,3 +1,4 @@
+import type { SchoolLogos } from '../lib/school-logos';
 import { timeZone } from '../lib/time-zone';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Environment } from 'nunjucks';
@@ -24,7 +25,7 @@ interface PreviewUser extends Account { mail: string; displayName: string; schoo
  * Local preview of the /manage pages (lib/manage-routes.ts) with in-memory accounts, teams, judges
  * and records, so the pages run without Hydro or MongoDB.
  */
-export function createManagePreview(env: Environment, version: string, demoLinks?: ContestLinks) {
+export function createManagePreview(env: Environment, version: string, demoLinks?: ContestLinks, logos?: SchoolLogos, logoNames?: Record<string, string>) {
     const codeBase = resolverCodeBase(version);
     const day = 86400_000;
     const now = Date.now();
@@ -83,7 +84,7 @@ export function createManagePreview(env: Environment, version: string, demoLinks
     jobs[0].total = jobs[0].queued = items.length;
 
     const menu = [['manage_dashboard', '控制面板', '#'], ['manage_script', '脚本管理', '#'], ['manage_user_import', '导入用户', '#'],
-        ['manage_xcpcio_users', '用户配置', '/manage/xcpcio-users'], ['manage_user_priv', '用户权限', '#'], ['manage_setting', '系统设置', '#'],
+        ['manage_xcpcio_users', '用户配置', '/manage/xcpcio-users'], ['manage_xcpcio_logos', '校徽管理', '/manage/xcpcio-logos'], ['manage_user_priv', '用户权限', '#'], ['manage_setting', '系统设置', '#'],
         ['manage_config', '配置管理', '#'], ['manage_xcpcio_judges', '评测机控制', '/manage/xcpcio-judges'], ['manage_xcpcio_printers', '打印服务器管理', '/manage/xcpcio-printers'],
         ['manage_xcpcio_rejudge', '批量重测', '/manage/xcpcio-rejudge']];
 
@@ -299,6 +300,7 @@ export function createManagePreview(env: Environment, version: string, demoLinks
     }
 
     const pages: Record<string, { template: string; runtime: () => object }> = {
+        '/manage/xcpcio-logos': { template: 'xcpcio_manage_logos.html', runtime: () => ({}) },
         '/manage/xcpcio-users': { template: 'xcpcio_manage_users.html', runtime: () => ({ domainId: 'system' }) },
         '/manage/xcpcio-judges': {
             template: 'xcpcio_manage_judges.html',
@@ -308,14 +310,36 @@ export function createManagePreview(env: Environment, version: string, demoLinks
     };
 
     const handle = async (request: IncomingMessage, response: ServerResponse, url: URL) => {
+        if (logos && request.method === 'GET' && url.pathname.startsWith('/xcpcio-school-logos/')) {
+            if (url.pathname === '/xcpcio-school-logos/index.json') response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(JSON.stringify({ names: (await logos.registry()).names }));
+            else {
+                const id = /^\/xcpcio-school-logos\/([a-f0-9]{64})\.png$/.exec(url.pathname)?.[1];
+                const bytes = id && await logos.png(id).catch(() => null);
+                if (bytes) response.writeHead(200, { 'Content-Type': 'image/png' }).end(bytes);
+                else response.writeHead(404).end();
+            }
+            return true;
+        }
         if (!url.pathname.startsWith('/manage/')) return false;
         const json = (value: unknown, status = 200) => response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(value));
         try {
+            if (logos && url.pathname === '/manage/xcpcio-logos/data') {
+                json(await logos.list(url.searchParams.get('q') || '', Number(url.searchParams.get('page')))); return true;
+            }
             const pageInfo = pages[url.pathname];
             if (pageInfo && request.method === 'POST') {
                 let text = '';
-                for await (const chunk of request) text += chunk;
+                for await (const chunk of request) { text += chunk; if (text.length > 3000000) throw new ManageError('请求内容过大'); }
                 const body = JSON.parse(text || '{}');
+                if (logos && url.pathname === '/manage/xcpcio-logos') {
+                    if (!['save_logo', 'delete_logo'].includes(body.operation)) throw new ManageError('未知操作');
+                    const result = await logos.save(JSON.parse(body.payload), body.operation === 'delete_logo');
+                    if (logoNames) {
+                        for (const key of Object.keys(logoNames)) delete logoNames[key];
+                        Object.assign(logoNames, (await logos.registry()).names);
+                    }
+                    json(result); return true;
+                }
                 json(await operate(body.operation, JSON.parse(body.payload || '{}')));
                 return true;
             }

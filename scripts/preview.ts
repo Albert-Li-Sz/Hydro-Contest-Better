@@ -23,6 +23,7 @@ import { createIntegrityPreview } from '../preview/integrity';
 import { applyJury } from '../lib/jury';
 import { createCcsPreview, previewCcsId } from '../preview/ccs';
 import { createSubmitPreview } from '../preview/submit';
+import { schoolLogos } from '../lib/school-logos';
 import { createManagePreview } from '../preview/manage';
 import { createPrintersPreview } from '../preview/printers';
 import { createBalloonsPreview } from '../preview/balloons';
@@ -41,10 +42,13 @@ try { settings = normalizeSettings(JSON.parse(await fs.readFile(statePath, 'utf8
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
 }
 const env = new nunjucks.Environment(new nunjucks.FileSystemLoader([path.join(root, 'templates'), path.join(root, 'preview/templates')]), { autoescape: true });
-const logoNames = JSON.parse(await fs.readFile(path.join(root, 'logos/index.json'), 'utf8')).names;
+const logoNames: Record<string, string> = Object.create(null);
 const pluginVersion = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).version;
 // Resolver and screen previews share one in-memory store so the audience screen can follow a session.
-const previewDb = previewDatabase().db;
+const previewMemory = previewDatabase();
+const previewDb = previewMemory.db;
+const logos = schoolLogos(previewDb);
+Object.assign(logoNames, (await logos.registry()).names);
 const demoLinks = new ContestLinks();
 const resolverPreview = createResolverPreview(env, logoNames, pluginVersion, previewDb, demoLinks);
 const reactionsPreview = createReactionsPreview(env, pluginVersion);
@@ -54,8 +58,8 @@ const screensPreview = createScreensPreview(env, logoNames, pluginVersion, previ
 const monitorPreview = createMonitorPreview(env, pluginVersion, demoData);
 const overviewPreview = createOverviewPreview(env, pluginVersion);
 const resultsPreview = createResultsPreview(env, pluginVersion, previewDb);
-const ceremonyPreview = createCeremonyPreview(env, pluginVersion, logoNames, resultsPreview);
-const managePreview = createManagePreview(env, pluginVersion, demoLinks);
+const ceremonyPreview = createCeremonyPreview(env, pluginVersion, logoNames, resultsPreview, id => logos.png(id));
+const managePreview = createManagePreview(env, pluginVersion, demoLinks, logos, logoNames);
 const presencePreview = createPresencePreview(env, pluginVersion, demoData, managePreview.collect, demoLinks);
 // 气球配送 tickets print on the receipt printers of the print servers preview, which takes them from it.
 const balloonsPreview = createBalloonsPreview(env, pluginVersion, demoData, () => printersPreview.receiptPrinters());
@@ -81,7 +85,7 @@ let venue: ReturnType<typeof venueData> | undefined;
 const submitPreview = await createSubmitPreview(env, data.contest.contest_name, process.env.XCPCIO_PREVIEW_SUBMIT_IP);
 const teams = demoRoster();
 const juryPreview = createJuryPreview(env, pluginVersion, data);
-const ccsPreview = createCcsPreview(data, () => settings, juryPreview.state);
+const ccsPreview = createCcsPreview(data, () => settings, juryPreview.state, previewMemory);
 const integrityPreview = createIntegrityPreview(env, pluginVersion, () => data);
 const manifest = JSON.parse(await fs.readFile(path.join(root, 'public/hydro-xcpcio/manifest.json'), 'utf8'));
 const defaults = { process: { env: {} }, UiContext: { cdn_prefix: '/' }, assetBase: manifest.base, tdoc: { title: data.contest.contest_name } };

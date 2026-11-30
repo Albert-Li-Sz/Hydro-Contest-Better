@@ -11,7 +11,7 @@ import type { HydroApi } from '../lib/ccs/source';
 import { previewDatabase } from './resolver-memory-db';
 
 export const previewCcsId = '68ea00000000000000000000';
-export function createCcsPreview(data: BoardData, getSettings: () => BoardSettings, getJury: () => JuryState = emptyJury) {
+export function createCcsPreview(data: BoardData, getSettings: () => BoardSettings, getJury: () => JuryState = emptyJury, memory = previewDatabase()) {
     class ObjectId {
         constructor(public value = `${Math.floor(Date.now() / 1000).toString(16)}${randomBytes(8).toString('hex')}`) {}
         toString() { return this.value; }
@@ -32,7 +32,6 @@ export function createCcsPreview(data: BoardData, getSettings: () => BoardSettin
     const records = data.submissions.map((s, i) => ({ _id: new ObjectId(`${Math.floor((begin + s.timestamp) / 1000).toString(16)}${i.toString(16).padStart(16, '0')}`),
         uid: Number(s.team_id), pid: 100 + s.problem_id, lang: 'cc.cc17o2', status: 1, time: 12,
         code: 'int main() { return 0; }', judgeAt: new Date(begin + s.timestamp + 1000), testCases: [{ status: 1, time: 12 }], domainId: 'system', contest: contest.docId }));
-    const memory = previewDatabase();
     const hooks = new Map<string, ((...args: any[]) => unknown)[]>();
     const stops: (() => Promise<void>)[] = [];
     const ctx: any = { db: memory.db, Route: () => {}, on: (name: string, listener: any) => hooks.set(name, [...(hooks.get(name) || []), listener]),

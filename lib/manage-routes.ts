@@ -1,8 +1,9 @@
+import { schoolLogos } from './school-logos';
 import { timeZone } from './time-zone';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-    ContestModel, Context, DomainModel, getAlphabeticId, Handler, ObjectId, param, PRIV, ProblemModel, RecordModel, SettingModel, SystemModel,
+    ContestModel, Context, DomainModel, getAlphabeticId, Handler, NotFoundError, ObjectId, param, PRIV, ProblemModel, RecordModel, SettingModel, SystemModel,
     TaskModel, type Tdoc, TokenModel, Types, UserModel,
 } from 'hydrooj';
 import type { ContestLinks } from './links';
@@ -102,6 +103,40 @@ export function applyManage(ctx: Context, dependencies: {
                 return;
             }
             return super.onerror(error);
+        }
+    }
+
+    const logos = schoolLogos(ctx.db);
+    class LogosHandler extends ManageHandler {
+        async get() {
+            this.response.template = 'xcpcio_manage_logos.html';
+            this.response.body = { codeBase, runtimeJson: toScriptJson({ base: this.request.path, dataUrl: this.request.path + '/data' }) };
+        }
+        @param('payload', Types.String)
+        async postSaveLogo(_domain: string, payload: string) { this.response.body = await logos.save(this.payload(payload, 2900000)); }
+        @param('payload', Types.String)
+        async postDeleteLogo(_domain: string, payload: string) { this.response.body = await logos.save(this.payload(payload), true); }
+    }
+    class LogoListHandler extends ManageHandler {
+        @param('q', Types.String, true)
+        @param('page', Types.PositiveInt, true)
+        async get(_domain: string, q = '', page = 1) { this.response.body = await logos.list(q, page); }
+    }
+    class SchoolLogoHandler extends Handler {
+        noCheckPermView = true;
+        @param('file', Types.String)
+        async get(_domain: string, file: string) {
+            if (file === 'index.json') {
+                this.response.addHeader('Cache-Control', 'no-cache');
+                this.response.body = { names: (await logos.registry()).names };
+                return;
+            }
+            const id = /^([a-f0-9]{64})\.png$/.exec(file)?.[1];
+            if (!id) throw new NotFoundError('校徽不存在');
+            try { this.response.body = await logos.png(id); }
+            catch (e) { if (e instanceof ManageError) throw new NotFoundError(e.message); throw e; }
+            this.response.addHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            this.response.type = 'image/png';
         }
     }
 
@@ -905,6 +940,12 @@ export function applyManage(ctx: Context, dependencies: {
         }
     }
 
+    ctx.Route('xcpcio_school_logo', '/xcpcio-school-logos/:file', SchoolLogoHandler);
+    ctx.Route('manage_xcpcio_logos', '/manage/xcpcio-logos', LogosHandler);
+    ctx.Route('manage_xcpcio_logos_data', '/manage/xcpcio-logos/data', LogoListHandler);
+    ctx.injectUI('ControlPanel', 'manage_xcpcio_logos', {}, PRIV.PRIV_EDIT_SYSTEM);
+    ctx.i18n.load('zh', { manage_xcpcio_logos: '校徽管理' });
+    ctx.i18n.load('en', { manage_xcpcio_logos: 'School logos' });
     ctx.Route('manage_xcpcio_users', '/manage/xcpcio-users', UsersHandler);
     ctx.Route('manage_xcpcio_users_data', '/manage/xcpcio-users/data', UsersDataHandler);
     ctx.Route('manage_xcpcio_judges', '/manage/xcpcio-judges', JudgesHandler);

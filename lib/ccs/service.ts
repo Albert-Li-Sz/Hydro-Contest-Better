@@ -1,3 +1,4 @@
+import { schoolLogos } from '../school-logos';
 /**
  * The CCS Contest API over HTTP, at `/d/<domain>/ccsapi/` (Hydro's own `/api/:op` is a different
  * thing). Authentication: HTTP Basic with a Hydro account, or a Hydro login session; without one,
@@ -13,7 +14,7 @@ import { accessObject, accountProperties, type AccessContext, endpointProperties
 import {
     buildObjects, buildScoreboard, type CcsObjects, type CcsSource, contestTimes, mimeOf, type View,
 } from './model';
-import { createCcsSourceLoader, logoRegistry, type SourceDependencies, type HydroApi } from './source';
+import { createCcsSourceLoader, type SourceDependencies, type HydroApi } from './source';
 import { ccsStore, contestKey } from './store';
 import {
     abstime, reltime, CcsError, type Endpoint, ENDPOINTS, isId, languageId, parseAbstime, parseReltime, type Role, SPEC_URL, SPEC_VERSION, teamId, uidOfTeam,
@@ -715,13 +716,12 @@ const objectIdAt = (ms: number) => new ObjectId(Math.floor(ms / 1000).toString(1
             if (endpoint === 'organizations' && file === 'logo' && !name) {
                 const organization = objects.organizations.find((item) => item.id === id);
                 if (!organization?.logo) throw new CcsError(404, '没有校徽');
-                const registry = logoRegistry();
+                const logos = schoolLogos(ctx.db);
+                const registry = await logos.registry();
                 const logoId = registry.names[logoKey(schoolName(organization.name))];
-                const pngPath = logoId && /^[a-f\d]{12}$/.test(logoId) ? path.join(__dirname, '../../logos/png', `${logoId}.png`) : null;
-                if (!pngPath) throw new CcsError(404, '没有校徽');
                 let png: Buffer;
-                try { png = await fs.promises.readFile(pngPath); } catch { throw new CcsError(404, '没有校徽'); }
-                this.header('Cache-Control', 'public, max-age=86400');
+                try { png = await logos.png(logoId || ''); } catch { throw new CcsError(404, '没有校徽'); }
+                this.header('Cache-Control', 'no-cache');
                 this.response.type = 'image/png';
                 this.response.body = png;
                 return;

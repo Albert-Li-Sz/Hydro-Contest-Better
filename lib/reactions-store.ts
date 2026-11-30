@@ -1,5 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { schoolLogos } from './school-logos';
 import { type Context, type Tdoc } from 'hydrooj';
 import type { BoardData } from './board';
 import type { Clip as ReactionClip, Segment } from './recording-store';
@@ -122,7 +121,7 @@ export function createReactionStore(ctx: Context, deps: ReactionDependencies) {
     const assets = ctx.db.collection('xcpcio.reactions.assets');
     const clips = ctx.db.collection('xcpcio.recording.clips' as never);
     const segments = ctx.db.collection('xcpcio.recording.segments' as never);
-    const logoNames = JSON.parse(fs.readFileSync(path.join(__dirname, '../logos/index.json'), 'utf8')).names;
+    const logos = schoolLogos(ctx.db);
     const cfg = async (key: string) => (await configs.findOne({ _id: key })) || ({ _id: key } as ConfigDoc);
     const policy = (doc: ConfigDoc) => ({ ...defaultReactionPublic, ...doc.public });
     async function versions(key: string) {
@@ -132,7 +131,7 @@ export function createReactionStore(ctx: Context, deps: ReactionDependencies) {
     const latest = (docs: { layout: ReactionLayout }[]) => [...new Map(docs.filter(d => d.layout.template).map(d => [d.layout.id, d.layout])).values()];
     async function loadContest(tdoc: Tdoc) {
         const [data, settings] = await Promise.all([deps.loadData(tdoc, true, true, 'live'), deps.loadSettings(tdoc)]);
-        const source = { data, settings, contest: tdoc, identity: true, boards: [], logoNames, now: Date.now() };
+        const source = { data, settings, contest: tdoc, identity: true, boards: [], logoNames: (await logos.registry()).names, now: Date.now() };
         const info = buildContestInfo(source, { fallbackOrganizationLogo: false });
         return { info, runs: buildRuns(source, info) };
     }

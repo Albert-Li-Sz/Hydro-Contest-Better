@@ -3,8 +3,7 @@
  * problems, languages, records with their judging history, clarifications, people and what the
  * plugin stored itself.
  */
-import fs from 'node:fs';
-import path from 'node:path';
+import { schoolLogos } from '../school-logos';
 import type { Context, Tdoc } from 'hydrooj';
 export type HydroApi = typeof import('hydrooj');
 import { type BoardData, problemColorOrNull } from '../board';
@@ -22,16 +21,6 @@ export interface SourceDependencies {
     loadData: (tdoc: Tdoc, realtime: boolean, identity: boolean, staffResults: boolean) => Promise<BoardData>;
     loadJury: (tdoc: Tdoc) => Promise<JuryState>;
     loadSettings: (tdoc: Tdoc) => Promise<BoardSettings>;
-}
-
-const pluginRoot = path.join(__dirname, '../..');
-const readJson = (file: string, fallback: unknown) => {
-    try { return JSON.parse(fs.readFileSync(path.join(pluginRoot, file), 'utf8')); } catch { return fallback; }
-};
-let logos: { names: Record<string, string>; png: Record<string, { width: number; height: number; md5: string }> } | null = null;
-export function logoRegistry() {
-    logos ||= { names: readJson('logos/index.json', { names: {} }).names || {}, png: readJson('logos/png/index.json', {}) };
-    return logos;
 }
 
 /** The public board's rule for a guest (as the live module and screens use it). */
@@ -265,7 +254,7 @@ async function loadCcsSource(ctx: Context, store: CcsStore, dependencies: Source
         })),
     }));
 
-    const registry = logoRegistry();
+    const registry = await schoolLogos(ctx.db).registry();
     const [problems, languages, awardOverrides, comments] = await Promise.all([
         contestProblems(tdoc), contestLanguages(tdoc), store.awardOverrides(key), store.comments(key),
     ]);

@@ -1,5 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { schoolLogos } from './school-logos';
 import { ContestModel, Context, Handler, NotFoundError, ObjectId, param, PERM, PRIV, Tdoc, Types, ValidationError } from 'hydrooj';
 import { ceremonyConfig, ceremonyDefaults, ceremonySlides, ceremonyThemes, type CeremonyConfig } from './ceremony-slides';
 import { ceremonyKey, ceremonyPptx, parseCeremonyLayout, pptxType } from './ceremony-pptx';
@@ -15,7 +14,7 @@ declare module 'hydrooj' { interface Collections { 'xcpcio.ceremony': CeremonyDo
 
 export function applyCeremony(ctx: Context, results: { readSource(tdoc: Tdoc, id: string): Promise<ResultsData>; sources(tdoc: Tdoc): Promise<ResultOption[]> }) {
     const collection = ctx.db.collection('xcpcio.ceremony');
-    const logos = JSON.parse(fs.readFileSync(path.join(__dirname, '../logos/index.json'), 'utf8')).names;
+    const logos = schoolLogos(ctx.db);
     ctx.on('contest/del', (domain, tid) => { void collection.deleteOne({ _id: `${domain}/${tid}` }).catch(() => null); });
     ctx.on('domain/delete', domain => { void collection.deleteMany({ _id: new RegExp('^' + domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/') }).catch(() => null); });
     function readConfig(raw: string) {
@@ -52,7 +51,7 @@ export function applyCeremony(ctx: Context, results: { readSource(tdoc: Tdoc, id
         @param('save', (v: unknown) => Types.Boolean[0](v), true)
         async post(_domain: string, raw: string, save = false) {
             const config = readConfig(raw);
-            const deck = ceremonySlides(await results.readSource(this.tdoc, config.source), config, logos);
+            const deck = ceremonySlides(await results.readSource(this.tdoc, config.source), config, (await logos.registry()).names);
             if (save) await collection.updateOne({ _id: this.key }, { $set: { config } }, { upsert: true });
             this.response.body = { ...deck, key: ceremonyKey(deck) };
         }
@@ -64,7 +63,7 @@ export function applyCeremony(ctx: Context, results: { readSource(tdoc: Tdoc, id
         async post(_domain: string, raw: string, layout: string, fallback?: string) {
             const config = readConfig(raw);
             const [source, doc] = await Promise.all([results.readSource(this.tdoc, config.source), collection.findOne({ _id: this.key })]);
-            const deck = ceremonySlides(source, config, logos);
+            const deck = ceremonySlides(source, config, (await logos.registry()).names);
             let measured;
             try { measured = parseCeremonyLayout(layout, deck, doc?.backgroundAt || 0); }
             catch (error) { throw new ValidationError('layout', (error as Error).message); }
@@ -72,7 +71,7 @@ export function applyCeremony(ctx: Context, results: { readSource(tdoc: Tdoc, id
             if (bg?.mime === 'image/webp' && fallback) {
                 try { bg = decodePoster(fallback, 6 * 1024 ** 2); } catch { throw new ValidationError('fallback', '背景图片无效'); }
             }
-            this.binary(await ceremonyPptx(deck, config, measured, bg));
+            this.binary(await ceremonyPptx(deck, config, measured, bg, id => logos.png(id)));
             this.response.type = pptxType;
             this.response.disposition = 'attachment; filename="awards.pptx"';
         }

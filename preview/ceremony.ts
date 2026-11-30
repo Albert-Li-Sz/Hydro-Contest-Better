@@ -8,7 +8,7 @@ import { decodePoster } from '../lib/screens-data';
 import { toScriptJson, type BoardSettings } from '../lib/settings';
 import type { createResultsPreview } from './results';
 
-export function createCeremonyPreview(env: Environment, version: string, logos: Record<string, string>, results: ReturnType<typeof createResultsPreview>) {
+export function createCeremonyPreview(env: Environment, version: string, logos: Record<string, string>, results: ReturnType<typeof createResultsPreview>, png?: (id: string) => Promise<Buffer>) {
     const base = '/contest/demo/ceremony';
     let saved = ceremonyDefaults;
     let background: ReturnType<typeof decodePoster> | null = null;
@@ -41,7 +41,7 @@ export function createCeremonyPreview(env: Environment, version: string, logos: 
                 if (url.pathname.endsWith('/pptx')) {
                     const layout = parseCeremonyLayout(body.layout, deck, background ? backgroundAt : 0);
                     const bg = background?.mime === 'image/webp' && body.fallback ? decodePoster(body.fallback, 6 * 1024 ** 2) : background;
-                    const file = await ceremonyPptx(deck, config, layout, bg || undefined);
+                    const file = await ceremonyPptx(deck, config, layout, bg || undefined, png);
                     res.writeHead(200, { 'Content-Type': pptxType, 'Content-Disposition': 'attachment; filename="awards.pptx"' }).end(file);
                 } else {
                     if (body.save) saved = config;

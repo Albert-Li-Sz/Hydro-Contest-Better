@@ -1,3 +1,4 @@
+import { schoolLogoUrl } from '../school-logo-url';
 import type { BoardData } from '../board';
 import { balloonUnset, identityBoard, medalPool, problemColorOrNull, schoolGroup, schoolName } from '../board';
 import type { BoardSettings } from '../settings';
@@ -155,10 +156,8 @@ export function buildContestInfo(source: LiveSource, { fallbackOrganizationLogo 
             organizationId = schoolGroup(school);
             if (!organizations.has(organizationId)) {
                 const logoId = team.organization ? source.logoNames[logoKey(team.organization)] : undefined;
-                const realLogo = !!(logoId && /^[a-f\d]{12}$/.test(logoId));
-                const url = realLogo
-                    ? `${resolverAssetBase}/logos/${logoId}.webp`
-                    : fallbackOrganizationLogo ? `${resolverAssetBase}/assets/img/icpc-logo.png` : null;
+                const realLogo = schoolLogoUrl(logoId);
+                const url = realLogo || (fallbackOrganizationLogo ? `${resolverAssetBase}/assets/img/icpc-logo.png` : null);
                 organizations.set(organizationId, {
                     id: organizationId, displayName: school, fullName: school,
                     logo: url ? [{ type: 'Image', url }] : [],

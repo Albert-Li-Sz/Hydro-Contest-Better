@@ -1,3 +1,4 @@
+import { schoolLogos } from './school-logos';
 import { imageBytes } from './screens-data';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,7 +31,7 @@ export function applyResolver(ctx: Context, dependencies: {
     ctx.on('contest/del', (domain, tid) => { void photos.remove(`${domain}/${tid}`).catch(() => null); });
     ctx.on('domain/delete', (domain) => { void photos.remove(new RegExp(`^${domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`)).catch(() => null); });
     const sessions = new ResolverSessions(ctx.db);
-    const logoNames = JSON.parse(fs.readFileSync(path.join(__dirname, '../logos/index.json'), 'utf8')).names;
+    const logos = schoolLogos(ctx.db);
     const codeBase = resolverCodeBase(JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8')).version);
     const sessionTtl = dependencies.sessionDays * 24 * 3600 * 1000;
     ctx.on('app/started', () => Promise.all([photos.ensureIndexes(), sessions.ensureIndexes(), sessions.prune(sessionTtl)]).catch((error) => console.warn('[xcpcio] 滚榜索引或清理失败', error)));
@@ -52,7 +53,7 @@ export function applyResolver(ctx: Context, dependencies: {
         const config = parseResolverConfig(input, defaults);
         try {
             return prepareResolver(data, boards, config, {
-                contestId: String(tdoc.docId), ended, capturedAt: new Date(), logoNames, photos: await photos.urls(key(tdoc), photoBase(tdoc)),
+                contestId: String(tdoc.docId), ended, capturedAt: new Date(), logoNames: (await logos.registry()).names, photos: await photos.urls(key(tdoc), photoBase(tdoc)),
                 special: specialAwardResults(enhanceBoard(data, settings, { identity: true }), settings),
             });
         } catch (error) {

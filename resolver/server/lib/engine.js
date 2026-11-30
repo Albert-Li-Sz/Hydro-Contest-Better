@@ -249,6 +249,7 @@ export function usableAsset(value) {
       return /^[\p{L}\p{N}._-]+$/u.test(domain) && domain !== '.' && domain !== '..' ? value : null;
     } catch { return null; }
   }
+  if (typeof value === 'string' && /^\/xcpcio-school-logos\/[a-f0-9]{64}\.png$/.test(value)) return value;
   // HydroXCPCIO: bundled logos and icons are served under the plugin prefix.
   if (typeof value === 'string' && /^\/hydro-resolver\/(?:logos\/[a-f\d]{12}\.webp|assets\/img\/[a-z-]+\.png)$/.test(value)) return value;
   if (value == null) return null;

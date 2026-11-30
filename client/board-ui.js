@@ -58,7 +58,8 @@ if (app) {
     // every pass sets or clears it for whatever school the row shows now.
     function setLogo(row, name) {
         const id = name === '未填写学校' ? 'icpc' : logoNames?.[schoolKey(name)];
-        const src = id ? new URL(`${id}.webp`, logoBase).href : '';
+        const src = /^[a-f0-9]{64}$/.test(id) ? `/xcpcio-school-logos/${id}.png`
+            : id === 'icpc' || /^[a-f0-9]{12}$/.test(id) ? new URL(`${id}.webp`, logoBase).href : '';
         if (row.dataset.xpLogo === src) return;
         row.dataset.xpLogo = src;
         row.classList.toggle('xp-has-logo', !!src);
@@ -442,6 +443,7 @@ if (app) {
                 })))) decorate();
             }).catch(() => {});
     }
-    fetch(new URL('index.json', logoBase)).then((response) => (response.ok ? response.json() : null))
+    fetch('/xcpcio-school-logos/index.json').then(response => { if (!response.ok) throw new Error(); return response.json(); })
+        .catch(() => fetch(new URL('index.json', logoBase)).then(response => response.json()))
         .then((index) => { if (index?.names) { logoNames = index.names; decorate(); } }).catch(() => {});
 }

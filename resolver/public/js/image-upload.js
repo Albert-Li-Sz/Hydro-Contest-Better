@@ -23,7 +23,7 @@ export async function photoFocus(bitmap) {
 
 // Canvas decoding applies EXIF orientation and converts the source colour space to sRGB.
 // `crop` ({ aspect, focus }) cuts the picture to that shape first; focus 'auto' looks for faces.
-export async function printableImage(blob, longest, type = 'image/png', byteLimit = Infinity, crop = null) {
+export async function printableImage(blob, longest, type = 'image/png', byteLimit = Infinity, crop = null, forceType = false) {
     const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
     try {
         if (bitmap.width * bitmap.height > 40_000_000) throw new Error('图片超过 4000 万像素，请缩小后再上传');
@@ -33,7 +33,7 @@ export async function printableImage(blob, longest, type = 'image/png', byteLimi
         const scale = Math.min(1, longest / Math.max(box.width, box.height));
         canvas.width = Math.max(1, Math.round(box.width * scale));
         canvas.height = Math.max(1, Math.round(box.height * scale));
-        const output = blob.type === 'image/jpeg' ? 'image/jpeg' : type;
+        const output = !forceType && blob.type === 'image/jpeg' ? 'image/jpeg' : type;
         const context = canvas.getContext('2d', { colorSpace: 'srgb' });
         if (output === 'image/jpeg') {
             context.fillStyle = '#fff';
