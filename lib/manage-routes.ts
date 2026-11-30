@@ -1,3 +1,6 @@
+import { importOnsite } from './manage/onsite-import';
+import { onsiteHydro } from './manage/onsite-hydro';
+import { IP_LOGIN } from './onsite';
 import { schoolLogos } from './school-logos';
 import { timeZone } from './time-zone';
 import fs from 'node:fs';
@@ -107,6 +110,36 @@ export function applyManage(ctx: Context, dependencies: {
     }
 
     const logos = schoolLogos(ctx.db);
+    class OnsiteHandler extends ManageHandler {
+        async get() {
+            this.response.template = 'xcpcio_manage_onsite.html';
+            this.response.body = { codeBase, runtimeJson: toScriptJson({ base: this.request.path, dataUrl: this.request.path + '/data', domainId: this.domain._id }) };
+        }
+        @param('payload', Types.String)
+        async postPreviewOnsite(domainId: string, payload: string) {
+            this.response.body = await importOnsite(this.payload(payload, 2000000), onsiteHydro(ctx, domainId).adapter, false);
+        }
+        @param('payload', Types.String)
+        async postImportOnsite(domainId: string, payload: string) {
+            this.response.body = await importOnsite(this.payload(payload, 2000000), onsiteHydro(ctx, domainId).adapter, true);
+        }
+        @param('payload', Types.String)
+        async postDeleteOnsite(_domain: string, payload: string) {
+            const { uid, id, password } = this.payload(payload);
+            await this.verifyAdmin(password);
+            const user = await UserModel.coll.findOne({ _id: Number(uid) });
+            if (!user || user.mail.toLowerCase() !== String(id).toLowerCase() + '@onsite.local') throw new ManageError('Onsite 账号已变更', 409);
+            const reason = protectedReason(user, this.user._id, 'delete');
+            if (reason || (user.priv & PRIV_JUDGE)) throw new ManageError(reason || '评测机账号不能删除', 403);
+            await deleteAccount(user, false);
+            this.response.body = { deleted: true };
+        }
+    }
+    class OnsiteDataHandler extends ManageHandler {
+        @param('q', Types.String, true)
+        @param('page', Types.PositiveInt, true)
+        async get(domainId: string, q = '', page = 1) { this.response.body = await onsiteHydro(ctx, domainId).list(q, page); }
+    }
     class LogosHandler extends ManageHandler {
         async get() {
             this.response.template = 'xcpcio_manage_logos.html';
@@ -143,6 +176,7 @@ export function applyManage(ctx: Context, dependencies: {
     /** Removes an account: profile, domain memberships, sessions, groups and team memberships. */
     async function deleteAccount(udoc: Account & { mail?: string }, purge: boolean) {
         const uid = udoc._id;
+        await raw(IP_LOGIN).deleteMany({ uid });
         await Promise.all([
             UserModel.coll.deleteOne({ _id: uid }),
             raw('domain.user').deleteMany({ uid }),
@@ -940,6 +974,11 @@ export function applyManage(ctx: Context, dependencies: {
         }
     }
 
+    ctx.Route('manage_xcpcio_onsite', '/manage/xcpcio-onsite', OnsiteHandler);
+    ctx.Route('manage_xcpcio_onsite_data', '/manage/xcpcio-onsite/data', OnsiteDataHandler);
+    ctx.injectUI('ControlPanel', 'manage_xcpcio_onsite', { after: 'manage_xcpcio_users' }, PRIV.PRIV_EDIT_SYSTEM);
+    ctx.i18n.load('zh', { manage_xcpcio_onsite: 'Onsite 名单管理' });
+    ctx.i18n.load('en', { manage_xcpcio_onsite: 'Onsite roster' });
     ctx.Route('xcpcio_school_logo', '/xcpcio-school-logos/:file', SchoolLogoHandler);
     ctx.Route('manage_xcpcio_logos', '/manage/xcpcio-logos', LogosHandler);
     ctx.Route('manage_xcpcio_logos_data', '/manage/xcpcio-logos/data', LogoListHandler);

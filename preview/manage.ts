@@ -1,3 +1,4 @@
+import { importOnsite, onsiteMailKey, type OnsiteContext } from '../lib/manage/onsite-import';
 import type { SchoolLogos } from '../lib/school-logos';
 import { timeZone } from '../lib/time-zone';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -19,7 +20,7 @@ import { createSeatsPreview } from './seats';
 /** The preview administrator's password for delete confirmations (local preview only). */
 export const previewAdminPassword = 'preview-admin';
 
-interface PreviewUser extends Account { mail: string; displayName: string; school: string; studentId: string; regat: Date; loginat: Date }
+interface PreviewUser extends Account { mail: string; displayName: string; school: string; studentId: string; regat: Date; loginat: Date; coach?: string; members?: string[] }
 
 /**
  * Local preview of the /manage pages (lib/manage-routes.ts) with in-memory accounts, teams, judges
@@ -84,7 +85,7 @@ export function createManagePreview(env: Environment, version: string, demoLinks
     jobs[0].total = jobs[0].queued = items.length;
 
     const menu = [['manage_dashboard', '控制面板', '#'], ['manage_script', '脚本管理', '#'], ['manage_user_import', '导入用户', '#'],
-        ['manage_xcpcio_users', '用户配置', '/manage/xcpcio-users'], ['manage_xcpcio_logos', '校徽管理', '/manage/xcpcio-logos'], ['manage_user_priv', '用户权限', '#'], ['manage_setting', '系统设置', '#'],
+        ['manage_xcpcio_users', '用户配置', '/manage/xcpcio-users'], ['manage_xcpcio_onsite', 'Onsite 名单管理', '/manage/xcpcio-onsite'], ['manage_xcpcio_logos', '校徽管理', '/manage/xcpcio-logos'], ['manage_user_priv', '用户权限', '#'], ['manage_setting', '系统设置', '#'],
         ['manage_config', '配置管理', '#'], ['manage_xcpcio_judges', '评测机控制', '/manage/xcpcio-judges'], ['manage_xcpcio_printers', '打印服务器管理', '/manage/xcpcio-printers'],
         ['manage_xcpcio_rejudge', '批量重测', '/manage/xcpcio-rejudge']];
 
@@ -124,6 +125,39 @@ export function createManagePreview(env: Environment, version: string, demoLinks
 
     const seatsPreview = createSeatsPreview(users, teams, contests, (password) => verify(password), demoLinks);
 
+    const onsiteRanks = new Map<string, boolean>();
+    const onsiteAdapter: OnsiteContext = {
+        username(value) {
+            const name = value.trim().normalize('NFKC');
+            if (!/^(?:.{3,31}|[\u4E00-\u9FA5]{2})$/.test(name)) throw new ManageError('登录名不符合 Hydro 的用户名规则');
+            return name;
+        },
+        async account(mail) {
+            const doc = users.find(u => u.mail.endsWith('@onsite.local') && onsiteMailKey(u.mail.split('@')[0]) === onsiteMailKey(mail.split('@')[0]));
+            return doc && { uid: doc._id, mail: doc.mail, locked: !!(doc.priv & (PRIV_EDIT_SYSTEM | PRIV_JUDGE)) };
+        },
+        async named(name) { return [...users, ...teams].find(u => u.uname.toLowerCase() === name.toLowerCase())?._id; },
+        async owner(ip) { return seatsPreview.ips.get(ip); },
+        async contests(ids) { return ids.every(id => contests.some(c => c.id === id)); },
+        async write(row, account, ids, ips) {
+            let user = account && users.find(u => u._id === account.uid);
+            if (!user) {
+                user = { _id: Math.max(...users.map(u => u._id)) + 1, mail: row.id + '@onsite.local', uname: row.name, priv: 0, displayName: '', school: '', studentId: '', regat: new Date(), loginat: new Date(0) };
+                users.push(user);
+            }
+            const uid = user._id;
+            user.uname = row.name;
+            for (const field of ['displayName','school','coach'] as const) if (row[field] !== undefined) user[field] = row[field]!;
+            if (row.members !== undefined) user.members = row.members;
+            if (row.seat !== undefined) seatsPreview.seats.set(uid, row.seat);
+            for (const ip of ips ?? (row.ip ? [row.ip] : [])) seatsPreview.setManual(ip, uid);
+            if (ips) for (const [ip, owner] of seatsPreview.ips) if (owner === uid && !ips.includes(ip)) seatsPreview.forgetIp(ip);
+            for (const id of ids) {
+                if (!seatsPreview.participants[id].includes(uid)) seatsPreview.participants[id].push(uid);
+                if (row.rank !== undefined) onsiteRanks.set(id + '/' + uid, row.rank);
+            }
+        },
+    };
     async function operate(name: string, payload: any) {
         const seatResult = seatsPreview.operate(name, payload);
         if (seatResult !== undefined) return seatResult;
@@ -300,6 +334,7 @@ export function createManagePreview(env: Environment, version: string, demoLinks
     }
 
     const pages: Record<string, { template: string; runtime: () => object }> = {
+        '/manage/xcpcio-onsite': { template: 'xcpcio_manage_onsite.html', runtime: () => ({ domainId: 'system' }) },
         '/manage/xcpcio-logos': { template: 'xcpcio_manage_logos.html', runtime: () => ({}) },
         '/manage/xcpcio-users': { template: 'xcpcio_manage_users.html', runtime: () => ({ domainId: 'system' }) },
         '/manage/xcpcio-judges': {
@@ -323,6 +358,17 @@ export function createManagePreview(env: Environment, version: string, demoLinks
         if (!url.pathname.startsWith('/manage/')) return false;
         const json = (value: unknown, status = 200) => response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(value));
         try {
+            if (url.pathname === '/manage/xcpcio-onsite/data') {
+                const q = (url.searchParams.get('q') || '').toLowerCase();
+                const rows = users.filter(u => u.mail.endsWith('@onsite.local')).map(u => ({
+                    id: u.mail.split('@')[0], uid: u._id, name: u.uname, displayName: u.displayName, school: u.school, coach: u.coach || '',
+                    members: u.members || [], seat: seatsPreview.seats.get(u._id) || '', locked: !!(u.priv & (PRIV_EDIT_SYSTEM | PRIV_JUDGE)),
+                    ips: [...seatsPreview.ips].filter(([, uid]) => uid === u._id).map(([ip]) => ip),
+                    registrations: contests.filter(c => seatsPreview.participants[c.id].includes(u._id)).map(c => ({ id: c.id, title: c.title, rank: onsiteRanks.get(c.id + '/' + u._id) !== false })),
+                })).filter(r => [r.id, r.name, r.displayName, r.school, r.seat, r.coach, ...r.members, ...r.ips].some(v => v.toLowerCase().includes(q)));
+                const pages = Math.max(1, Math.ceil(rows.length / 50)), current = Math.min(pages, Math.max(1, Number(url.searchParams.get('page')) || 1));
+                json({ total: rows.length, page: current, pages, rows: page(rows, current), contests }); return true;
+            }
             if (logos && url.pathname === '/manage/xcpcio-logos/data') {
                 json(await logos.list(url.searchParams.get('q') || '', Number(url.searchParams.get('page')))); return true;
             }
@@ -331,6 +377,19 @@ export function createManagePreview(env: Environment, version: string, demoLinks
                 let text = '';
                 for await (const chunk of request) { text += chunk; if (text.length > 3000000) throw new ManageError('请求内容过大'); }
                 const body = JSON.parse(text || '{}');
+                if (url.pathname === '/manage/xcpcio-onsite') {
+                    const payload = JSON.parse(body.payload);
+                    if (body.operation === 'delete_onsite') {
+                        verify(payload.password);
+                        const user = users.find(u => u._id === payload.uid && u.mail === payload.id + '@onsite.local');
+                        if (!user || user.priv & (PRIV_EDIT_SYSTEM | PRIV_JUDGE)) throw new ManageError('不能删除此账号');
+                        for (const [ip, uid] of seatsPreview.ips) if (uid === user._id) seatsPreview.forgetIp(ip);
+                        users.splice(users.indexOf(user), 1);
+                        json({ deleted: true }); return true;
+                    }
+                    if (!['preview_onsite','import_onsite'].includes(body.operation)) throw new ManageError('未知操作');
+                    json(await importOnsite(payload, onsiteAdapter, body.operation === 'import_onsite')); return true;
+                }
                 if (logos && url.pathname === '/manage/xcpcio-logos') {
                     if (!['save_logo', 'delete_logo'].includes(body.operation)) throw new ManageError('未知操作');
                     const result = await logos.save(JSON.parse(body.payload), body.operation === 'delete_logo');

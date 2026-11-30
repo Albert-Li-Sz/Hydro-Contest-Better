@@ -226,5 +226,5 @@ export function createSeatsPreview(users: PreviewAccount[], teams: PreviewTeam[]
         await bindCollectedIp(bindings, contestKey(contests[0]), ip, user._id);
         return { name: user.displayName, account: user.uname, ip };
     }
-    return { data, operate, collect };
+    return { data, operate, collect, seats, ips, participants, setManual, forgetIp };
 }
