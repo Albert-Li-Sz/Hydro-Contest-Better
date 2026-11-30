@@ -336,6 +336,24 @@ pm2 status hydrooj</code></pre>
           <figcaption>在 OBS 中添加浏览器来源后，把宽高填为 1920 × 1080，再按需复制自定义 CSS。</figcaption>
         </figure>
         <p>字幕页的 <strong>Title</strong> 点「+」先新建一条空字幕，再点编辑选择 SVG 模板（内置 ICPC 下三分之一条模板，也可在「媒体文件」上传）并填写数据，保存后即可显示；未选模板时点显示会提示原因。<strong>Picture</strong> 和滚动条中的图片可填写完整网址、以 <code>/</code> 开头的站内路径，或直接填写「媒体文件」里的文件名，保存后自动换成文件地址。</p>
+        <h3 id="stun">部署和验证 STUN</h3>
+        <p>STUN 用于发现选手机和导播机的网络地址。以下示例假定场馆网段为 <code>192.168.10.0/24</code>，服务器为 <code>192.168.10.20</code>，部署时请替换成实际地址。</p>
+        <ol>
+          <li>在 Hydro 插件配置启用直播和画面采集，设置 <code>liveCaptureStunPort</code>（默认 <code>3478</code>，设为 <code>0</code> 可关闭）。重启对应 Hydro 进程后，在服务器上用 <code>ss -lunp 'sport = :3478'</code> 检查 UDP 监听和进程名。使用容器时，在 Hydro 服务的 <code>ports</code> 中发布 <code>3478:3478/udp</code>。</li>
+          <li>在主机防火墙、安全组和经过的网关上放行选手机、导播机到该端口的 UDP 流量。UFW 示例为 <code>sudo ufw allow from 192.168.10.0/24 to any port 3478 proto udp</code>。内置模式使用浏览器地址栏中的站点主机名，HTTPS 反向代理或 CDN 只转发网页时，需单独配置 UDP 转发，或使用下一段的独立服务器。</li>
+          <li>从选手机和导播机所在网络分别运行 <code>turnutils_stunclient -p 3478 192.168.10.20</code>（Debian/Ubuntu 的 <code>coturn</code> 软件包提供此命令），确认返回映射地址和端口。再用 HTTPS 打开比赛，选手机开始采集，导播台预览实际画面。在浏览器的 WebRTC 诊断页可查看 <code>srflx</code> 候选地址和实际选用的候选对。</li>
+        </ol>
+        <details><summary>使用独立的 coturn 服务器</summary>
+          <p>在可从两端访问的 Linux 主机安装 <code>sudo apt install coturn</code>，在 <code>/etc/turnserver.conf</code> 配置以下内容。示例提供 UDP STUN 地址发现服务。</p>
+          <pre><code>listening-ip=192.168.10.20
+listening-port=3478
+stun-only
+no-tcp
+no-tls
+no-dtls</code></pre>
+          <p>执行 <code>sudo systemctl enable --now coturn</code>，修改已有配置后执行 <code>sudo systemctl restart coturn</code>。按上面的步骤开放和验证 UDP。将 Hydro 的内置 STUN 端口设为 0 后，在本场「采集设备与录像」的「STUN / TURN（每行一个）」填入 <code>stun:192.168.10.20:3478</code>，重新建立预览连接。</p>
+        </details>
+        <p>如果收不到映射地址，核对域名解析、UDP 端口映射、监听进程和防火墙。如果已有映射地址而视频仍无法直连，检查两端之间的网络隔离；需要中继时配置已启用认证的 TURN 服务，在同一设置中另起一行填写 <code>turn:主机:端口 用户名 密码</code>。<a href="https://github.com/coturn/coturn/blob/master/examples/etc/turnserver.conf">coturn 官方配置</a> · <a href="https://www.rfc-editor.org/rfc/rfc8489.html">STUN 协议</a></p>
         <h3>查看和遥控 OBS 来源</h3>
         <p>「直播画面客户端」列出每块在线画面的编号、尺寸、像素比和当前场景。用「识别」让画面显示编号，用「刷新」重新载入，随后在本行核对回执。在导播台的「榜单」勾选「每行提交时间轴」，可以在各队下方同时查看通过、首解、错误与封榜区间。</p>
         <h3 id="single-team-bottom-bar">单队底部栏</h3>

@@ -913,6 +913,8 @@ Windows 可在 Docker Desktop 中运行同一 Compose 配置。赛场无法访�
 
 导播台的「榜单」可勾选「每行提交时间轴」，默认关闭。开启后每队榜单行会显示一条细时间轴，区分通过、首解、错误和封榜区间。一血标记遵循本场奖项设置，封榜期间的标记遵循观众可见范围。
 
+场馆使用 WebRTC 采集时，可在 Hydro 插件配置中启用内置 UDP STUN（默认 3478），或在比赛采集设备设置中填写独立服务器。教程含容器端口映射、场馆防火墙、coturn 配置和双端连通性检查。[STUN 部署教程](https://albert-li-sz.github.io/Hydro-Contest-Better/#stun)
+
 直播移植自 [ICPC Live v3.5.1](https://github.com/icpc/live-v3)（MIT）。原版是独立的 Java 服务，这里把后端改写为 Node.js，直接运行在 Hydro 进程中，读取 Hydro 的比赛数据，不需要另装 Java 或配置 CDS 数据源。前端（OBS 画面与导播台）沿用 ICPC Live 原版界面。
 
 比赛所有者和有“编辑比赛”权限的管理员可在比赛侧边栏的“直播导播与 OBS”进入设置页（`/contest/<比赛ID>/live`），页面上有两个入口：
