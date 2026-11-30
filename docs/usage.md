@@ -116,12 +116,14 @@ Schema 测试固定使用官方 2026-01 分支文件；上游 schema 对 runs �
 
 ### 手动安装
 
-从 v1.1.0 发布页下载 `hydro-scoreboard-xcpcio-plus-1.1.0.tgz` 和同名 `.sha256` 文件，放入同一个目录。首次安装按以下步骤校验、解压、注册 addon 并重启服务。[v1.1.0 发布页](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.1.0)
+本次重新发布使用相同的包名。已安装首次发布包时，请重新下载插件包和校验文件，在新目录解压，执行下方的 `upgrade` 并刷新主持端及大屏。
+
+从 v1.0.0 发布页下载 `hydro-scoreboard-xcpcio-plus-1.0.0.tgz` 和同名 `.sha256` 文件，放入同一个目录。首次安装按以下步骤校验、解压、注册 addon 并重启服务。[v1.0.0 发布页](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.0.0)
 
 ```bash
-sha256sum -c hydro-scoreboard-xcpcio-plus-1.1.0.tgz.sha256
+sha256sum -c hydro-scoreboard-xcpcio-plus-1.0.0.tgz.sha256
 mkdir -p "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
-tar -xzf hydro-scoreboard-xcpcio-plus-1.1.0.tgz \
+tar -xzf hydro-scoreboard-xcpcio-plus-1.0.0.tgz \
   -C "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus" --strip-components=1
 hydrooj addon add "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
 pm2 restart hydrooj
@@ -134,12 +136,12 @@ pm2 restart hydrooj
 在新的临时目录中校验并解压安装包。
 
 ```bash
-sha256sum -c hydro-scoreboard-xcpcio-plus-1.1.0.tgz.sha256
-mkdir -p xcpcio-update
-tar -xzf hydro-scoreboard-xcpcio-plus-1.1.0.tgz -C xcpcio-update
+sha256sum -c hydro-scoreboard-xcpcio-plus-1.0.0.tgz.sha256
+mkdir -p xcpcio-update-r2
+tar -xzf hydro-scoreboard-xcpcio-plus-1.0.0.tgz -C xcpcio-update-r2
 ```
 
-首次安装运行 `bash xcpcio-update/package/install.sh install`。升级已有安装运行 `bash xcpcio-update/package/install.sh upgrade`。
+首次安装运行 `bash xcpcio-update-r2/package/install.sh install`。升级已有安装运行 `bash xcpcio-update-r2/package/install.sh upgrade`。
 
 脚本先检查完整资源并准备新目录，再备份旧目录和 addon 列表、注册新路径，最后重启 Hydro。旧版通过 `yarn global add` 安装时，脚本会将包名注册迁移到目录注册；也会解除同名插件旧目录的注册。原来由包管理器安装的文件仍由该包管理器管理。
 
@@ -436,11 +438,11 @@ pnpm preview
 
 ## 验证范围
 
-v1.1.0 在本机浏览器中检查了三种滚榜样式、场馆大屏的横屏和竖屏，以及 v1.0.0 保存数据的升级。
+v1.0.0 在本机浏览器中检查了三种滚榜样式、场馆大屏的横屏和竖屏，以及首次发布包保存数据的升级。
 
 自动测试覆盖样式隔离、主题选择、动画与伪元素，以及总榜奖牌、各榜一血资格、独立奖项与名额递补、学校/资格/手动分榜、组内一血、并列、零过题、重判、封榜边界、非法配置、成员检查、脚本内容转义、修改权限、实时榜权限、跨域隔离及重新加载后的设置保留，以及组合筛选、批量选择、匿名公开访问和默认榜单提前跳转。奖项测试执行与前端相同扩展的实际 XCPCIO 引擎；构建时校验上游入口，避免升级后静默失效。
 
-单元测试使用 Hydro 宿主与数据库替身。v1.1.0 类型检查使用 Hydro 5.1.0 接口。CCS API 测试使用 ICPC CCS Contest API 2026-01 的官方 JSON Schema。[本版验证记录](verification.md)
+单元测试使用 Hydro 宿主与数据库替身。v1.0.0 类型检查使用 Hydro 5.1.0 接口。CCS API 测试使用 ICPC CCS Contest API 2026-01 的官方 JSON Schema。[本版验证记录](verification.md)
 
 ## 组件与许可
 
@@ -449,7 +451,7 @@ v1.1.0 在本机浏览器中检查了三种滚榜样式、场馆大屏的横屏�
 
 ## Resolver 滚榜
 
-打开 v1.0.0 保存的滚榜会话时，插件使用会话中的比赛快照和配置重新生成步骤，从所选起始画面的第一步播放。缺少快照或配置时，页面提示「该会话由新版样式创建，请重新创建滚榜会话」。原会话地址、控制令牌及投屏绑定继续有效。此前保存的 `standard` 对应原版 2D。
+打开首次发布包保存的滚榜会话时，插件使用会话中的比赛快照和配置重新生成步骤，从所选起始画面的第一步播放。缺少快照或配置时，页面提示「该会话由新版样式创建，请重新创建滚榜会话」。原会话地址、控制令牌及投屏绑定继续有效。此前保存的 `standard` 对应原版 2D。
 
 比赛页右侧的「滚榜预演与播放」位于「(CCS) 重置比赛」或「比赛管理」之后。ACM 比赛的所有者和有「编辑比赛」权限的账号可使用。
 
@@ -744,7 +746,7 @@ Hydro 的系统管理员（`PRIV_EDIT_SYSTEM`）可在控制面板（`/manage`�
 
 在比赛题目页打开「选手命令行 submit」，选择 Linux、macOS 或 Windows 的 amd64 / arm64 安装包。解压到同一目录，运行 `./submit install`，Windows 使用 `.\submit.exe install`。安装包包含本比赛站点的域地址。命令通过 onsite-toolkit 的机位 IP 绑定识别选手。
 
-管理员也可在发布页下载六个平台的独立程序和 SHA-256 清单。分发独立程序时，在 `install --server` 后填写比赛域的完整地址，例如 `https://oj.example.edu/d/contest`。从比赛题目页下载的 ZIP 已带该地址。[v1.1.0 发布附件](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.1.0)
+管理员也可在发布页下载六个平台的独立程序和 SHA-256 清单。分发独立程序时，在 `install --server` 后填写比赛域的完整地址，例如 `https://oj.example.edu/d/contest`。从比赛题目页下载的 ZIP 已带该地址。[v1.0.0 发布附件](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.0.0)
 
 ```sh
 submit info
