@@ -14,7 +14,7 @@
       "source": "THIRD_PARTY_NOTICES.md",
       "destination": "licenses/Resolver-Web-THIRD-PARTY-NOTICES.md",
       "sha256": "cb0371bb9a253d73dce1639a14407e2156683643cb68b8d2df2bad7536e2c5a1",
-      "modifiedSha256": "ef21d3ff0aa2c846ad35708b45227244d343ce681fb5bf5683188c9ac77a0833"
+      "modifiedSha256": "1d7dc9b00509a985d42e1e4c71c9f296df96968f378656a79eff912408dcb57c"
     },
     {
       "source": "licenses/Resolver-original-MIT.txt",
