@@ -72,7 +72,12 @@ export class ProblemSummaryPresentation extends JavaPresentation {
       this.probs = null;
       return;
     }
-    const rows = numProblems >= 12 ? 4 : numProblems >= 9 ? 3 : numProblems >= 4 ? 2 : 1;
+    let rows = numProblems >= 12 ? 4 : numProblems >= 9 ? 3 : numProblems >= 4 ? 2 : 1;
+    if (w < h) {
+      // The original cards size their text from their height. Keep them landscape on a portrait display.
+      const columns = Math.max(1, Math.round(Math.sqrt(((numProblems + 1) * w) / (h * (16 / 9)))));
+      rows = Math.ceil((numProblems + 1) / columns);
+    }
     const numPerRow = Math.ceil((numProblems + 1) / rows), wid = trunc((w - MARGIN * 2 - GAP * (numPerRow - 1)) / numPerRow),
       hei = trunc((h - MARGIN * 2 - GAP * (rows - 1)) / rows);
     this.probs = Array.from({ length: numProblems + 1 }, (_, i) => new ProblemSummary(

@@ -368,6 +368,19 @@ describe('配对大屏', () => {
         expect(() => screenThumb({ ...html('<p>x</p>'), type: 'nope' }, now)).toThrow();
         expect(() => screenThumb({ ...html('<p>x</p>'), width: 0 }, now)).toThrow();
     });
+    it('keeps the original landscape grid and fits problem cards and their legend on portrait screens', () => {
+        const host = new PortHost(() => null);
+        const problems = ['A', 'B', 'C'].map(label => ({ label }));
+        const cards = (width: number, height: number) => {
+            host.render({} as CanvasRenderingContext2D, { contest: { problems } }, { type: 'problems' }, 'summary',
+                { width, height, now: 0, elapsed: 0, words: {} });
+            return (host as unknown as { instance: { probs: { r: DOMRectReadOnly }[] } }).instance.probs.map(card => card.r);
+        };
+        expect(new Set(cards(1440, 810).map(r => r.y)).size).toBe(1);
+        const portrait = cards(810, 1440);
+        expect(new Set(portrait.map(r => r.y)).size).toBe(4);
+        expect(portrait.every(r => r.width > r.height && r.y + r.height <= 1440)).toBe(true);
+    });
     it('zooms the ICPC scoreboard family by showing fewer rows and leaves other canvas screens alone', () => {
         expect([...scalableTypes].every(type => screenTypes.includes(type))).toBe(true);
         for (const type of ['clock', 'countdown', 'tiles', 'message', 'logo-wall']) expect(scalableTypes.has(type as never)).toBe(false);

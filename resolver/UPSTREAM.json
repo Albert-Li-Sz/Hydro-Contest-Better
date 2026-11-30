@@ -224,7 +224,7 @@
       "source": "public/js/render/pres-problems.js",
       "destination": "resolver/public/js/render/pres-problems.js",
       "sha256": "a1b8aa7b9a7916e3901fbc09594f137aae26ea978f2d09dab7f1bd7f08ed7bb1",
-      "modifiedSha256": "6ed4339b8aa551175e17ba05af6f64f7bae1e16493d2e1cdb11df10a56582a65"
+      "modifiedSha256": "27731f803128e281c4017304d5c4a13566123c6568f6387cbc8e9031b8a5a72d"
     },
     {
       "source": "public/js/render/pres-scoreboard.js",
@@ -254,7 +254,7 @@
       "source": "public/js/render/presentation-locale.js",
       "destination": "resolver/public/js/render/presentation-locale.js",
       "sha256": "7eef7eed896a42d446db1d33cd042cb62ac09633e51388ec958bb12d49725777",
-      "modifiedSha256": "0a2e20d32a2f89a93ae3881fbb9bdb06887813aaf9a5c41b2cd15e8a0e0b1db4"
+      "modifiedSha256": "9387da981cc8a776bdfb256e438ff12df505223bde7f3d2c05c2270cb28ad2d0"
     },
     {
       "source": "public/js/render/presentation-metrics.js",
