@@ -81,6 +81,7 @@ export class SchoolLogos {
     async save(input: { id?: string; names?: string[]; image?: string; revision: number }, remove = false) {
         const doc = await this.current();
         const conflict = () => new ManageError('校徽库已更新，请刷新后重试', 409);
+        if (!input || typeof input !== 'object') throw new ManageError('请求格式无效');
         if (input.revision !== doc.revision) throw conflict();
         const { schools } = this.merge(doc);
         const old = input.id ? schools.get(input.id) : undefined;

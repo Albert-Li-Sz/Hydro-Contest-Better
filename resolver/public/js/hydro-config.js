@@ -286,6 +286,7 @@ updateFreeze();
 updateStats(runtime.initialStats || {});
 updateSelectedAwards();
 form.addEventListener('input', (event) => {
+    if (event.target.id === 'opening-file') return;
     if (event.target.name === 'boardId') updateSelectedAwards();
     updateFreeze();
     clearTimeout(debounceTimer);

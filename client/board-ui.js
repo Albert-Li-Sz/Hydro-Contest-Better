@@ -49,7 +49,7 @@ if (app) {
     const modalFocus = new Map();
     const hideSubmissions = !!app.closest('.xp-no-submissions');
     const isSubmissions = (element) => ['提交', 'Submissions'].includes(element.textContent.trim());
-    // School logos are bundled next to this script (scripts/fetch-logos.mjs); nothing is loaded from other hosts.
+    // Built-in thumbnails live next to this script. Uploaded school logos use the same-origin image endpoint.
     const logoBase = new URL('./logos/', import.meta.url);
     let logoNames = null;
     const schoolKey = (name) => String(name).normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();

@@ -37,6 +37,18 @@ it('packages editable PowerPoint text, a 16:9 master, shared PNG crests and a cr
     }
 });
 
+it('embeds one copy of an uploaded school logo for multiple award recipients', async () => {
+    const id = 'ad'.repeat(32);
+    const uploaded = { ...row, logo: '/xcpcio-school-logos/' + id + '.png' };
+    const custom = { ...deck, slides: deck.slides.map(slide => slide.kind === 'award' ? { ...slide, teams: [uploaded, uploaded] } : slide) };
+    const fit = parseCeremonyLayout(JSON.stringify({ ...measured(), key: ceremonyKey(custom) }), custom, 13);
+    const loaded: string[] = [];
+    const file = await ceremonyPptx(custom, ceremonyDefaults, fit, undefined, async (key) => { loaded.push(key); return png; });
+    const media = readZip(file, { maxFiles: 40, maxBytes: 80000 }).filter(entry => entry.name.startsWith('ppt/media/'));
+    expect(loaded).toEqual([id]);
+    expect(media.map(({ name, data }) => ({ name, data }))).toEqual([{ name: 'ppt/media/' + id + '.png', data: png }]);
+});
+
 it('requires a current deck and background and finite, measured positions', () => {
     const fit = measured();
     expect(() => parseCeremonyLayout(JSON.stringify(fit), deck, 14)).toThrow('背景已更新');

@@ -2,7 +2,7 @@ import { $, adminPassword, el, field, get, input, notify, openDialog, post, runt
 
 const button = (text, click, primary = false) => el('button', { type: 'button', class: 'button' + (primary ? ' primary' : ''), text, onclick: click });
 const search = input({ type: 'search', placeholder: '搜索编号、队名、学校、座位或 IP', 'aria-label': '搜索名单' });
-const status = el('p', { role: 'status', hidden: true }), table = el('div', { class: 'manage-table-wrap' }), pager = el('div', { class: 'resolver-actions' });
+const status = el('p', { role: 'status', hidden: true }), table = el('div', { class: 'manage-scroll' }), pager = el('div', { class: 'resolver-actions' });
 let contests = [], page = 1, sequence = 0;
 const lines = value => value.split('\n').map(v => v.trim()).filter(Boolean);
 function contestPicker() {
@@ -11,7 +11,7 @@ function contestPicker() {
     return { node: field('同时报名比赛（可留空或多选）', select), value: () => [...select.selectedOptions].map(o => o.value) };
 }
 function report(result) {
-    return el('div', { class: 'manage-table-wrap' }, el('table', { class: 'data-table' },
+    return el('div', { class: 'manage-scroll' }, el('table', { class: 'data-table' },
         el('thead', {}, el('tr', {}, ...['行', '名单编号', '登录名', '结果'].map(text => el('th', { text })))),
         el('tbody', {}, ...result.rows.map(r => el('tr', {}, el('td', { text: r.line }), el('td', { text: r.id || '—' }),
             el('td', { text: r.name || '—' }), el('td', { text: r.error || r.action, class: r.error ? 'manage-error' : '' }))))));
@@ -114,6 +114,6 @@ async function refresh() {
 }
 let timer;
 search.oninput = () => { page = 1; clearTimeout(timer); timer = setTimeout(refresh, 180); };
-$('manage-root').replaceChildren(el('div', { class: 'resolver-actions' }, search, button('导入名单', bulk, true), button('添加账号', () => edit()),
+$('manage-root').replaceChildren(el('div', { class: 'manage-toolbar' }, search, button('导入名单', bulk, true), button('添加账号', () => edit()),
     el('a', { class: 'button', href: runtime.base.replace(/xcpcio-onsite$/, 'xcpcio-users') + '#seats', text: '座位与 IP' })), status, table, pager);
 refresh();

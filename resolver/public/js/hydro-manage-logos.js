@@ -44,5 +44,5 @@ async function refresh() {
 }
 let timer;
 search.oninput = () => { page = 1; clearTimeout(timer); timer = setTimeout(refresh, 180); };
-$('manage-root').replaceChildren(el('div', { class: 'resolver-actions' }, search, button('添加校徽', () => { if (state) edit(); })), status, table, pager);
+$('manage-root').replaceChildren(el('div', { class: 'manage-toolbar' }, search, button('添加校徽', () => { if (state) edit(); })), status, table, pager);
 refresh();

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { previewDatabase } from '../preview/resolver-memory-db';
 import { SchoolLogos } from '../lib/school-logos';
 import { schoolLogoUrl } from '../lib/school-logo-url';
-import { usableAsset } from '../resolver/server/lib/engine.js';
+import { normalizeContest, usableAsset } from '../resolver/server/lib/engine.js';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jBZkAAAAASUVORK5CYII=';
 
@@ -15,6 +15,9 @@ describe('校徽库', () => {
         await writer.save({ id: original.id, revision: 0, names: ['南京晓庄学院', '校徽测试'], image: png });
         const registry = await reader.registry(), id = registry.names['校徽测试'];
         expect(usableAsset(schoolLogoUrl(id))).toBe(schoolLogoUrl(id));
+        const url = schoolLogoUrl(id);
+        const contest = normalizeContest({ name: '校赛', problems: [], teams: [{ id: '1', name: '一队', logo: url }], submissions: [] });
+        expect(contest.teams[0].logo).toBe(url);
         expect(registry.png[id].width).toBe(1);
         expect((await reader.png(id)).toString('base64')).toBe(png);
         await expect(writer.save({ revision: 1, names: ['校徽测试'], image: png })).rejects.toThrow('已被使用');

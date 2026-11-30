@@ -140,7 +140,7 @@
       "source": "public/js/school-logos.js",
       "destination": "resolver/public/js/school-logos.js",
       "sha256": "69193eae8dd00e0434541b2646c97681c627859cf51ecf525b3ab1a4f0d75b8e",
-      "modifiedSha256": "1947549835eb58433a85abfd2f2825a14cbd2def38afc1eb44ba2f6e712c6cbf"
+      "modifiedSha256": "28973d1070bc103a030c2ec20ddc7a164b88c8c6b6b88d48bdaff419884283d6"
     },
     {
       "source": "public/js/standings.js",

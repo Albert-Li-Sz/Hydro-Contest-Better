@@ -157,8 +157,8 @@ export function applyResolver(ctx: Context, dependencies: {
         noCheckPermView = true;
         @param('tid', Types.ObjectId)
         @param('file', Types.String)
-        async get(domain: string, tid: ObjectId, file: string) {
-            const photo = await openings.get(domain + '/' + tid, file);
+        async get(domainId: string, tid: ObjectId, file: string) {
+            const photo = await openings.get(domainId + '/' + tid, file);
             if (!photo) throw new NotFoundError('开场照片不存在');
             this.response.addHeader('Cache-Control', 'private, max-age=86400');
             this.response.type = 'image/jpeg';

@@ -2,7 +2,7 @@
 // dense board where every row carries its school mark, the "school：team" line, a strip of
 // problem chips (attempts, label, last minute), solved count and penalty, with dialogs for awards.
 // Drawn with this plugin's own code; logical pixels, 1080 high and L.width wide.
-import { HEIGHT, balloon, box, cropImage, identicon, path, rosette, star, stroke, teamName, text, unit } from './draw.js';
+import { HEIGHT, balloon, box, cropImage, identicon, path, rosette, sans, star, stroke, teamName, text, unit } from './draw.js';
 
 export const colors = {
     ink: '#212529', muted: '#6c757d', page: '#ffffff', odd: '#f8f9fa', even: '#dee2e6',
@@ -225,7 +225,13 @@ export function openingCard(ctx, L, summary, enter, _leave, photo) {
         body.x += width + 24;
         body.w -= width + 24;
     }
-    text(ctx, summary.title, body.x + body.w / 2, body.y + 120, body.w, 72, { align: 'center', weight: 800, squeeze: .5 });
+    const titleSize = photo ? 52 : 72;
+    ctx.font = '800 ' + titleSize + 'px ' + sans;
+    const chars = Array.from(summary.title);
+    const split = photo && ctx.measureText(summary.title).width > body.w * 1.25;
+    const middle = Math.ceil(chars.length / 2);
+    const lines = split ? [chars.slice(0, middle).join('').trim(), chars.slice(middle).join('').trim()] : [summary.title];
+    lines.forEach((line, i) => text(ctx, line, body.x + body.w / 2, body.y + 120 + (i - (lines.length - 1) / 2) * 66, body.w, titleSize, { align: 'center', weight: 800, squeeze: .5 }));
     text(ctx, summary.teams + ' 支队伍 · ' + summary.problems + ' 道题目', body.x + body.w / 2, body.y + 236, body.w, 34, { align: 'center', color: colors.muted });
     ctx.restore();
 }

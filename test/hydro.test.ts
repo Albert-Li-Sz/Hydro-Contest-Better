@@ -284,6 +284,7 @@ describe('Hydro 数据与权限', () => {
     it('系统管理：用户配置排在“导入用户”下方，评测机控制与批量重测追加到控制面板', async () => {
         const app = setup(); await app.init();
         expect(app.routeNames()).toEqual(expect.arrayContaining([
+            'manage_xcpcio_onsite', 'manage_xcpcio_onsite_data', 'manage_xcpcio_logos', 'manage_xcpcio_logos_data', 'xcpcio_school_logo',
             'manage_xcpcio_users', 'manage_xcpcio_users_data', 'manage_xcpcio_judges', 'manage_xcpcio_judges_data', 'manage_xcpcio_rejudge', 'manage_xcpcio_rejudge_data', 'manage_xcpcio_rejudge_history', 'manage_xcpcio_printers', 'manage_xcpcio_printers_data', 'xcpcio_print_heartbeat', 'xcpcio_print_next', 'xcpcio_print_report',
         ]));
         const calls = app.injectUI.mock.calls;
@@ -668,6 +669,21 @@ describe('Hydro 数据与权限', () => {
 describe('Hydro Resolver routes', () => {
     const tid = () => state.contest.docId;
     const config = JSON.stringify({ freezeMode: 'custom', freezeAtSeconds: 3000 });
+    it('serves a saved cover only from its contest, including after restoring the default', async () => {
+        const app = setup(); await app.init();
+        const upload = app.resolver('_opening_edit');
+        upload.user.own = () => true;
+        await upload.prepare('system', tid());
+        const file = fs.readFileSync(path.join(__dirname, '../resolver/public/assets/reaction-template/landscape-demo.jpg'));
+        await upload.post('system', file.toString('base64'));
+        const id = upload.response.body.url.split('/').pop();
+        await upload.post('system');
+        expect(upload.response.body.url).toBeNull();
+        const view = app.resolver('_opening');
+        await view.get('system', tid(), id);
+        expect(view.response.body).toEqual(file);
+        await expect(view.get('other', tid(), id)).rejects.toThrow();
+    });
     it('requires login and current ownership or edit permission, even with hidden-scoreboard permission', async () => {
         const app = setup(); await app.init();
         const anonymous = app.resolver(); anonymous.user._id = 0; anonymous.user.own = () => true;

@@ -2,12 +2,12 @@
 
 固定 commit 为 `d4a1a80fa1c0a7b0013f941256004ba5f63c6773`。（v1.4.0 是附注标签，标签对象为 `1d9788e1430c4898e463d99f52aab6c400399328`，早期记录曾把它误写为 commit。）`UPSTREAM.json` 中 `sha256` 为该 commit 的源文件哈希，`modifiedSha256` 为本包文件哈希。替换的素材单列在清单中。
 
-- `server/lib/engine.js` 统一使用 Hydro 封榜判断，并允许插件本地 Logo 路径通过资源校验。
+- `server/lib/engine.js` 统一使用 Hydro 封榜判断，并按路径校验插件校徽和比赛开场照片。会话保存开场图片地址，原版 2D 和两代 CCPCOJ 的开场可读取同一张图。
 - `public/js/freeze.js` 保留封榜点当秒可见，封榜之后包括不计罚时结果也隐藏。Hydro 数据缺少封榜点时报错，彩排沿用上游忽略未评测提交行为。
 - `public/js/medals.js` 正式且有过题的选手参与金银铜与前三名。一血资格由所选榜单的共享设置决定。
 - `public/js/play.js` 使用 Hydro 独立会话接口与控制令牌，保存步骤采用版本条件更新，冲突、断线暂停并恢复数据库进度。移除观众分享操作，修订对应提示，将播放状态 CSS 类和全屏目标限定在 Hydro 播放容器内。
 - `templates/xcpcio_resolver_play.html` 源自上游 `public/play.html`，接入 Hydro 的 layout/basic.html，替换资源路径与配置返回链接，嵌入会话信息及彩排提示，使用 Hydro 按钮，移除观众分享控件。
-- `public/js/school-logos.js` 使用已打包的本地 Logo 与赛事方提供的默认标志。
+- `public/js/school-logos.js` 识别随包提供的校徽、站点管理的校徽与赛事方提供的默认标志。
 - `public/js/logos.js`、`public/js/render/resolver-view.js`、`public/js/render/text.js` 替换本地资源前缀。预加载本地 Noto Sans SC，并将其加入既有系统中文字体链末尾。保留原绘图布局和动画。
 - `public/js/display-preferences.js` 按会话路径隔离显示设置。
 - `public/js/display-settings.js` 将显示区域几何限制在当前 Hydro 播放容器中，面板使用 Hydro 表单。全屏只作用于播放容器，ResizeObserver 同步容器尺寸。
