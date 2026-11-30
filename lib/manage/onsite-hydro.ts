@@ -7,14 +7,14 @@ import { ManageError, PRIV_EDIT_SYSTEM, PRIV_JUDGE, searchPattern } from './user
 export function onsiteHydro(ctx: Context, domainId: string) {
     const raw = (name: string): any => ctx.db.collection(name as never);
     const accounts = raw('user'), addresses = raw(IP_LOGIN), memberships = raw('domain.user');
-    const locked = (doc: { _id: number; priv: number }) => doc._id < 2 || doc.priv === -1 || !!(doc.priv & (PRIV_EDIT_SYSTEM | PRIV_JUDGE));
+    const locked = (doc: { _id: number; priv: number; xcpcioRetiring?: boolean }) => !!doc.xcpcioRetiring || doc._id < 2 || doc.priv === -1 || !!(doc.priv & (PRIV_EDIT_SYSTEM | PRIV_JUDGE));
     const adapter: OnsiteContext = {
         username(value) {
             if (!Types.Username[1](value)) throw new ManageError('登录名不符合 Hydro 的用户名规则');
             return Types.Username[0](value);
         },
         async account(mail) {
-            const doc = await accounts.findOne({ mailLower: UserModel._handleMailLower(mail) }, { projection: { priv: 1, mail: 1 } });
+            const doc = await accounts.findOne({ mailLower: UserModel._handleMailLower(mail) }, { projection: { priv: 1, mail: 1, xcpcioRetiring: 1 } });
             return doc ? { uid: doc._id, mail: doc.mail, locked: locked(doc) } : undefined;
         },
         async named(name) {

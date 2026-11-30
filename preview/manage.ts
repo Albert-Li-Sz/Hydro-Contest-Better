@@ -125,6 +125,7 @@ export function createManagePreview(env: Environment, version: string, demoLinks
 
     const seatsPreview = createSeatsPreview(users, teams, contests, (password) => verify(password), demoLinks);
 
+    let nextOnsiteUid = Math.max(...users.map(u => u._id)) + 1;
     const onsiteRanks = new Map<string, boolean>();
     const onsiteAdapter: OnsiteContext = {
         username(value) {
@@ -142,7 +143,8 @@ export function createManagePreview(env: Environment, version: string, demoLinks
         async write(row, account, ids, ips) {
             let user = account && users.find(u => u._id === account.uid);
             if (!user) {
-                user = { _id: Math.max(...users.map(u => u._id)) + 1, mail: row.id + '@onsite.local', uname: row.name, priv: 0, displayName: '', school: '', studentId: '', regat: new Date(), loginat: new Date(0) };
+                nextOnsiteUid = Math.max(nextOnsiteUid, ...users.map(u => u._id + 1));
+                user = { _id: nextOnsiteUid++, mail: row.id + '@onsite.local', uname: row.name, priv: 0, displayName: '', school: '', studentId: '', regat: new Date(), loginat: new Date(0) };
                 users.push(user);
             }
             const uid = user._id;

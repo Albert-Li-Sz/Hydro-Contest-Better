@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { importOnsite } from './manage/onsite-import';
 import { onsiteHydro } from './manage/onsite-hydro';
 import { IP_LOGIN } from './onsite';
@@ -112,8 +113,9 @@ export function applyManage(ctx: Context, dependencies: {
     const logos = schoolLogos(ctx.db);
     class OnsiteHandler extends ManageHandler {
         async get() {
+            const base = this.url('manage_xcpcio_onsite', { domainId: this.domain._id });
             this.response.template = 'xcpcio_manage_onsite.html';
-            this.response.body = { codeBase, runtimeJson: toScriptJson({ base: this.request.path, dataUrl: this.request.path + '/data', domainId: this.domain._id }) };
+            this.response.body = { codeBase, runtimeJson: toScriptJson({ base, dataUrl: base + '/data', domainId: this.domain._id }) };
         }
         @param('payload', Types.String)
         async postPreviewOnsite(domainId: string, payload: string) {
@@ -176,9 +178,17 @@ export function applyManage(ctx: Context, dependencies: {
     /** Removes an account: profile, domain memberships, sessions, groups and team memberships. */
     async function deleteAccount(udoc: Account & { mail?: string }, purge: boolean) {
         const uid = udoc._id;
+        const reserveUid = udoc.mail?.toLowerCase().endsWith('@onsite.local');
+        if (reserveUid) {
+            // Hydro allocates max(uid) + 1. Keep this UID reserved for its historical records.
+            const marked = await raw('user').updateOne({ _id: uid, mail: udoc.mail, priv: udoc.priv },
+                { $set: { xcpcioRetiring: true, priv: 0 } });
+            if (!marked.matchedCount) throw new ManageError('账号已变更，请刷新后重试', 409);
+            forgetUser(udoc);
+        }
         await raw(IP_LOGIN).deleteMany({ uid });
         await Promise.all([
-            UserModel.coll.deleteOne({ _id: uid }),
+            reserveUid ? null : UserModel.coll.deleteOne({ _id: uid }),
             raw('domain.user').deleteMany({ uid }),
             TokenModel.delByUid(uid),
             raw('user.group').updateMany({ uids: uid }, { $pull: { uids: uid } }),
@@ -186,6 +196,13 @@ export function applyManage(ctx: Context, dependencies: {
             rulesColl.deleteOne({ _id: uid }),
         ]);
         if (purge) await purgeParticipation(uid, true);
+        if (reserveUid) {
+            const uname = 'retired-' + uid + '-' + randomBytes(5).toString('hex'), mail = uname + '@retired.invalid';
+            await raw('user').replaceOne({ _id: uid, xcpcioRetiring: true, mail: udoc.mail }, {
+                _id: uid, uname, unameLower: uname, mail, mailLower: mail, priv: 0, xcpcioRetired: true,
+                salt: randomBytes(16).toString('hex'), hash: randomBytes(64).toString('hex'), hashType: 'hydro', regat: new Date(),
+            });
+        }
         forgetUser(udoc);
         broadcast('user/delcache', true);
     }
@@ -462,7 +479,7 @@ export function applyManage(ctx: Context, dependencies: {
 
         async users(domainId: string, q: string, page: number) {
             const pattern = searchPattern(q);
-            const conditions: object[] = [{ _id: { $gte: 2 } }];
+            const conditions: object[] = [{ _id: { $gte: 2 }, xcpcioRetired: { $ne: true } }];
             if (pattern) {
                 const named = await raw('domain.user').find({ domainId, displayName: pattern }).project({ uid: 1 }).limit(500).toArray();
                 const or: object[] = [{ uname: pattern }, { mail: pattern }, { school: pattern }, { studentId: pattern },

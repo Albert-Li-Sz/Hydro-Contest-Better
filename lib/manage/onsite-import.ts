@@ -50,7 +50,7 @@ function readRow(value: unknown, normalizeName: OnsiteContext['username']): Onsi
 }
 
 export async function importOnsite(input: ImportArgs, ctx: OnsiteContext, apply: boolean) {
-    if (!Array.isArray(input.rows) || input.rows.length < 1 || input.rows.length > MAX_BATCH) throw new ManageError('请导入 1 至 ' + MAX_BATCH + ' 条 JSON 名单');
+    if (!input || typeof input !== 'object' || !Array.isArray(input.rows) || input.rows.length < 1 || input.rows.length > MAX_BATCH) throw new ManageError('请导入 1 至 ' + MAX_BATCH + ' 条 JSON 名单');
     const ids = input.contests ?? [];
     if (!Array.isArray(ids) || ids.length > 50 || ids.some(id => typeof id !== 'string' || !/^[a-f0-9]{24}$/i.test(id))) throw new ManageError('比赛编号无效');
     const contests = [...new Set<string>(ids)];

@@ -12,7 +12,7 @@ function host() {
             const uid = account?.uid || accounts.size + 10, mail = row.id + '@onsite.local';
             accounts.set(onsiteMailKey(row.id), { uid, mail }); named.set(row.name, uid);
             if (row.ip) ips.set(row.ip, uid);
-            ids.forEach(id => registrations.add(id + '/' + uid));
+            ids.forEach((id: string) => registrations.add(id + '/' + uid));
         }),
     };
     return { context, accounts, named, ips, registrations };

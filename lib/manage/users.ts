@@ -96,6 +96,7 @@ export interface Account {
     _id: number;
     uname: string;
     priv: number;
+    xcpcioRetired?: boolean;
 }
 
 /** PRIV bits from @hydrooj/common, so this module stays free of the Hydro runtime. */
@@ -104,6 +105,7 @@ export const PRIV_JUDGE = 1 << 9;
 
 /** Why an account may not be changed or deleted from these pages, or null. */
 export function protectedReason(account: Account, operatorId: number, action: 'edit' | 'delete') {
+    if (account.xcpcioRetired) return '该现场账号的 UID 已保留用于历史记录';
     if (account._id <= 1) return `${account.uname} 是系统内置账号`;
     if (account.priv === -1) return `${account.uname} 是超级管理员`;
     if (action === 'delete' && account._id === operatorId) return '不能删除当前登录的账号';
