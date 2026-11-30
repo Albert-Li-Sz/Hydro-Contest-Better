@@ -1,5 +1,6 @@
 /* 颁奖幻灯片. The slide is sized in container units of its own width, so the editor preview, the
    thumbnails, full screen and the offline copy lay out identically. */
+@font-face { font-family:"Contest Heros"; src:url("/hydro-resolver/assets/font/ContestHeros-Regular.otf") format("opentype"); font-display:swap; }
 
 /* ---- Themes: base colours, soft lights, the content panel, ink and accent ---- */
 .cs-theme {
@@ -80,7 +81,7 @@
 /* ---- Slide ---- */
 .ceremony-slide { position:relative; container-type:inline-size; box-sizing:border-box; width:100%; aspect-ratio:16/9; overflow:hidden;
   color:var(--cs-ink); background:var(--cs-bg); background-position:center; background-size:cover; background-repeat:no-repeat;
-  font:400 16px/1.25 "Helvetica Neue",Arial,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC","Source Han Sans SC",sans-serif;
+  font:400 16px/1.25 "Contest Heros",Arial,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC","Source Han Sans SC",sans-serif;
   -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility; animation:cs-in .25s ease-out; }
 @keyframes cs-in { from { opacity:0; } to { opacity:1; } }
 @media (prefers-reduced-motion:reduce) { .ceremony-slide { animation:none; } }
@@ -129,7 +130,7 @@
 .cs-list[data-cols="1"] .cs-entry { max-width:100%; }
 .cs-entry { display:flex; align-items:center; gap:.6em; min-width:0; }
 .cs-rank { flex:none; display:grid; place-items:center; min-width:1.9em; height:1.9em; padding:0 .32em; border-radius:1em;
-  background:var(--cs-solid); color:var(--cs-plate-ink); font:700 .6em/1 "Helvetica Neue",Arial,sans-serif; font-variant-numeric:tabular-nums; }
+  background:var(--cs-solid); color:var(--cs-plate-ink); font:700 .6em/1 "Contest Heros",Arial,sans-serif; font-variant-numeric:tabular-nums; }
 .cs-logo { flex:none; display:grid; place-items:center; width:2.2em; height:2.2em; border-radius:50%; background:#fff; overflow:hidden; box-shadow:0 .1em .32em rgba(0,0,0,.25); }
 .cs-logo img { width:84%; height:84%; object-fit:contain; }
 .cs-text { flex:1; min-width:0; }

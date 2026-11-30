@@ -219,7 +219,11 @@ byId('ceremony-export').onclick = async ({ currentTarget: button }) => {
         look.embeddedLogos = {};
         for (const url of urls) look.embeddedLogos[url] = await asset(url);
         const json = value => JSON.stringify(value).replace(/</g, '\\u003c');
-        const css = await asset(byId('ceremony-css').href, true);
+        const fontUrl = '/hydro-resolver/assets/font/ContestHeros-Regular.otf';
+        const [sheet, font, license] = await Promise.all([
+            asset(byId('ceremony-css').href, true), asset(fontUrl), asset('/hydro-resolver/licenses/GUST-FONT-LICENSE.txt', true),
+        ]);
+        const css = sheet.replace(fontUrl, font) + '\n/* Contest Heros — GUST Font License\n' + license + '\n*/';
         const html = `<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${offline.title.replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;')} · 颁奖</title><style>${css.replace(/<\//g, '<\\/')}</style><body class="ceremony-offline"><main class="ceremony-stage" tabindex="0" aria-label="颁奖幻灯片播放"></main><script>(${ceremonyPlayer.toString()})(document.querySelector('main'),${json(offline)},${json(look)},undefined,{offline:true});document.querySelector('main').focus();<\/script></body></html>`;
         const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
         status.textContent = blob.size > 30 * 1024 ** 2 ? '离线网页超过 30 MB，可缩小背景图片或减少榜单后重新下载。' : '离线网页已生成';

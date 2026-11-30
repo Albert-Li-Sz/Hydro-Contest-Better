@@ -126,6 +126,8 @@ async function slides(context, browser, base, folder, image) {
         const external = [];
         playback.on('request', request => { if (/^https?:/.test(request.url())) external.push(request.url()); });
         await playback.goto(pathToFileURL(local).href);
+        assert.ok(await playback.evaluate(async () => (await document.fonts.load('16px "Contest Heros"')).length));
+        assert.ok((await playback.locator('style').textContent()).includes('GUST Font License'));
         const text = () => playback.locator('main .ceremony-slide').innerText();
         const first = await text();
         assert.match(await playback.locator('.ceremony-slide').evaluate(el => el.style.backgroundImage), /data:image/);
