@@ -1,0 +1,140 @@
+{
+  "repository": "https://github.com/Albert-Li-Sz/Resolver-Web",
+  "tag": "v1.4.0",
+  "commit": "d4a1a80fa1c0a7b0013f941256004ba5f63c6773",
+  "tagObject": "1d9788e1430c4898e463d99f52aab6c400399328",
+  "files": [
+    {
+      "source": "LICENSE",
+      "destination": "licenses/Resolver-Web-Apache-2.0.txt",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "modifiedSha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    {
+      "source": "THIRD_PARTY_NOTICES.md",
+      "destination": "licenses/Resolver-Web-THIRD-PARTY-NOTICES.md",
+      "sha256": "cb0371bb9a253d73dce1639a14407e2156683643cb68b8d2df2bad7536e2c5a1",
+      "modifiedSha256": "38532e06744af85947a6b22afd268263c6631840591cb3f621cd03f89941bd50"
+    },
+    {
+      "source": "licenses/Resolver-original-MIT.txt",
+      "destination": "licenses/Resolver-original-MIT.txt",
+      "sha256": "39d1d111ca822e5137fd1fd58b1bde4197fb11a0ad31fc27e845ab79c90acc78",
+      "modifiedSha256": "ed81c28e6a69a304c343d3bf20dd5ce121271655e2a485f8fcb1fd13a0302638"
+    },
+    {
+      "source": "public/assets/font/NotoSansSC-VF.ttf",
+      "destination": "resolver/public/assets/font/NotoSansSC-VF.ttf",
+      "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da",
+      "modifiedSha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+    },
+    {
+      "source": "public/assets/font/noto-sans-sc.json",
+      "destination": "resolver/public/assets/font/noto-sans-sc.json",
+      "sha256": "ca44569f9aac72291bda05f0eba27c4e02d45177d0e56cf68cdfb7c36fc6074e",
+      "modifiedSha256": "ca44569f9aac72291bda05f0eba27c4e02d45177d0e56cf68cdfb7c36fc6074e"
+    },
+    {
+      "source": "public/js/automatic-advance.js",
+      "destination": "resolver/public/js/automatic-advance.js",
+      "sha256": "4ce57cae65d19082b474cd7098fde134cb2fef3b9472c06eaf3e0a066cdc06ca",
+      "modifiedSha256": "4ce57cae65d19082b474cd7098fde134cb2fef3b9472c06eaf3e0a066cdc06ca"
+    },
+    {
+      "source": "public/js/display-preferences.js",
+      "destination": "resolver/public/js/display-preferences.js",
+      "sha256": "fb46e0de7bc3393f05ddaad077de081cf5d678de589ee48a5fd5abcf53d3ffe8",
+      "modifiedSha256": "46464ddeb0bc4a4a91b6b930a12712fd1d11d90121f0cdbe301dec784ec0e3e9"
+    },
+    {
+      "source": "public/js/display-settings.js",
+      "destination": "resolver/public/js/display-settings.js",
+      "sha256": "d0637f1b0c6903db9033c40590b3b346f3679035aca18af03a89e7748b5e8c77",
+      "modifiedSha256": "542887a905594f6e52759bab8c498d92569cd60b5be71006bdb58fe8e8a477c3"
+    },
+    {
+      "source": "public/js/freeze.js",
+      "destination": "resolver/public/js/freeze.js",
+      "sha256": "0b71c5ca2c6193bf4eadcde62ea7ebcadcf34964ef12fa0432152fa76d8662f4",
+      "modifiedSha256": "03d5ef0ce2c3e30f3fc557ecee23d230ddca760a489f5adc495ce8461f892abf"
+    },
+    {
+      "source": "public/js/http.js",
+      "destination": "resolver/public/js/http.js",
+      "sha256": "fd2f8f79aa08ba15098591da809abc3468ec783f0bf4e2fe53ac18d533dc11f1",
+      "modifiedSha256": "fd2f8f79aa08ba15098591da809abc3468ec783f0bf4e2fe53ac18d533dc11f1"
+    },
+    {
+      "source": "public/js/logos.js",
+      "destination": "resolver/public/js/logos.js",
+      "sha256": "22945410e5478e1a93e6ea4355a31a6c4e8ce8c723bc13e966da0e563ce4ee38",
+      "modifiedSha256": "5da19c6ef71901c93adee0a10e18cdf081dffa90aca0a82c8d72920efdfcdb5f"
+    },
+    {
+      "source": "public/js/medals.js",
+      "destination": "resolver/public/js/medals.js",
+      "sha256": "f26b721870dc3b4704b17d695c057bf4c26362c5a621111d5149d33adc29cd65",
+      "modifiedSha256": "efbf3ca2e44aebfc871f8072907e3010275035b6148a649a58fe0f06484b5d04"
+    },
+    {
+      "source": "public/js/play.js",
+      "destination": "resolver/public/js/play.js",
+      "sha256": "f567d13c8cf76352d046dbe9a3e98ddd0c097c2e46b093c25da3f719fd09f65f",
+      "modifiedSha256": "aa194b4e52a8c82894c130e0c19d0aa317cdce0a64ae0eae9b1eb414e379978c"
+    },
+    {
+      "source": "public/js/playback-model.js",
+      "destination": "resolver/public/js/playback-model.js",
+      "sha256": "b0abe992806ed2da7895bfcda33ef152b1f4c6e5f1971a3a9b2d2c9d22e90623",
+      "modifiedSha256": "9cb4e9c7903d383c53983d8b8da82fd4520cd00571402d65d0801cfe850d1bb1"
+    },
+    {
+      "source": "public/js/playback-options.js",
+      "destination": "resolver/public/js/playback-options.js",
+      "sha256": "8754735958dc39bd52261f9f691eaa3376dccafc2ba510e69c28838efd3015d6",
+      "modifiedSha256": "cdac91b5f59a0f6477e9e02c0d46bb60ae60926b5791863bc13d813c19fdbe48"
+    },
+    {
+      "source": "public/js/school-logos.js",
+      "destination": "resolver/public/js/school-logos.js",
+      "sha256": "69193eae8dd00e0434541b2646c97681c627859cf51ecf525b3ab1a4f0d75b8e",
+      "modifiedSha256": "1947549835eb58433a85abfd2f2825a14cbd2def38afc1eb44ba2f6e712c6cbf"
+    },
+    {
+      "source": "public/js/standings.js",
+      "destination": "resolver/public/js/standings.js",
+      "sha256": "79ca8bc5a177bf33832cac73652abcea8845f748cd360bbfecedc006d331706c",
+      "modifiedSha256": "c1720ed9b2c4ac8a8e8fe45f32ec12063c7ba7aaa362616eb16240bf75047cfc"
+    },
+    {
+      "source": "public/licenses/noto-sans-sc.txt",
+      "destination": "licenses/Noto-Sans-SC-OFL.txt",
+      "sha256": "babcfe66c8a098b2fa279bc724a3a342f8124f77ce18941fbcc1bbb39823cded",
+      "modifiedSha256": "babcfe66c8a098b2fa279bc724a3a342f8124f77ce18941fbcc1bbb39823cded"
+    },
+    {
+      "source": "public/play.html",
+      "destination": "templates/xcpcio_resolver_play.html",
+      "sha256": "b99524cc2d9c548b978de1bb6d6efd39b12f5debf907bf5e693cd3a8683b30b7",
+      "modifiedSha256": "0eefbdd209e4128c5a4dc6f9c144f84c122c32328494050a0a764d97049ea02d"
+    },
+    {
+      "source": "server/lib/engine.js",
+      "destination": "resolver/server/lib/contest-model.js",
+      "sha256": "b74872b78f03b96d06a0c40e94464f26d19326c6200808d9bb007e94bb39b0e1",
+      "modifiedSha256": "95e07994a33839c4dfee1ffc21faaa23c875a91bc217dfb547d61dcbfab64059"
+    },
+    {
+      "source": "server/lib/engine.js",
+      "destination": "resolver/server/lib/game.js",
+      "sha256": "b74872b78f03b96d06a0c40e94464f26d19326c6200808d9bb007e94bb39b0e1",
+      "modifiedSha256": "404fbebc4bc34b04aab860c220515b14ceef2f535c1799c98f994978c46bbdee"
+    },
+    {
+      "source": "server/lib/limits.js",
+      "destination": "resolver/server/lib/limits.js",
+      "sha256": "74b2b6065404f8f3956c46e4f22f9173cf00ab8c9765d3385a8157477de0d0d0",
+      "modifiedSha256": "74b2b6065404f8f3956c46e4f22f9173cf00ab8c9765d3385a8157477de0d0d0"
+    }
+  ]
+}

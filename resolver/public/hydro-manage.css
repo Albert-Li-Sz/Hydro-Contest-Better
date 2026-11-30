@@ -1,0 +1,199 @@
+/* System administration pages in Hydro's control panel (/manage). Hydro's own sections, tables and buttons. */
+#hydro-resolver-config.xcpcio-manage { --manage-line: rgba(127, 127, 127, .25); --manage-ok: #3cba54; --manage-bad: #e05d44; --manage-warn: #e6a23c; }
+.xcpcio-manage .manage-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.xcpcio-manage .manage-toolbar .textbox { flex: 1 1 220px; min-width: 0; margin: 0; }
+.xcpcio-manage .manage-toolbar .button { margin: 0; }
+.xcpcio-manage .manage-toolbar .manage-spacer { flex: 1; }
+.xcpcio-manage .manage-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--manage-line); margin-bottom: 14px; }
+.xcpcio-manage .manage-tabs button { font: inherit; background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 16px; margin-bottom: -1px; cursor: pointer; color: inherit; opacity: .7; }
+.xcpcio-manage .manage-tabs button[aria-selected="true"] { opacity: 1; border-bottom-color: #5f9fd6; font-weight: 600; }
+.xcpcio-manage .manage-scroll { overflow-x: auto; }
+.xcpcio-manage .data-table { width: 100%; }
+.xcpcio-manage .data-table td, .xcpcio-manage .data-table th { vertical-align: middle; }
+.xcpcio-manage .data-table .col-check { width: 32px; text-align: center; }
+.xcpcio-manage .data-table .col-check input { margin: 0; }
+.xcpcio-manage .data-table .col-actions { text-align: right; }
+.xcpcio-manage .data-table td.col-actions { min-width: 76px; white-space: normal; }
+.xcpcio-manage .data-table .col-actions .button { margin: 2px 0 2px 6px; padding: 0 10px; line-height: 28px; height: 30px; white-space: nowrap; }
+.xcpcio-manage .data-table tr.is-selected td { background: rgba(95, 159, 214, .1); }
+.xcpcio-manage .manage-nowrap { white-space: nowrap; }
+.xcpcio-manage .manage-dim { opacity: .6; }
+.xcpcio-manage .manage-small { font-size: 12px; }
+.xcpcio-manage .manage-tag { display: inline-block; font-size: 12px; line-height: 18px; padding: 0 6px; border-radius: 3px; border: 1px solid var(--manage-line); margin: 1px 4px 1px 0; white-space: nowrap; }
+.xcpcio-manage .manage-tag--ok { color: #fff; background: var(--manage-ok); border-color: var(--manage-ok); }
+.xcpcio-manage .manage-tag--bad { color: #fff; background: var(--manage-bad); border-color: var(--manage-bad); }
+.xcpcio-manage .manage-tag--warn { color: #fff; background: var(--manage-warn); border-color: var(--manage-warn); }
+.xcpcio-manage .manage-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.xcpcio-manage .manage-pager .button { margin: 0; }
+.xcpcio-manage .manage-empty { text-align: center; padding: 24px 0; opacity: .6; }
+.xcpcio-manage dialog { width: 560px; }
+.xcpcio-manage dialog .resolver-fields { margin-bottom: 0; }
+.xcpcio-manage dialog .resolver-actions { justify-content: flex-end; }
+.xcpcio-manage dialog textarea.textbox { width: 100%; min-height: 72px; resize: vertical; }
+.xcpcio-manage dialog .manage-password { display: flex; gap: 8px; }
+.xcpcio-manage dialog .manage-password .textbox { flex: 1; margin: 4px 0 8px; }
+.xcpcio-manage dialog .manage-password .button { margin: 4px 0 8px; flex: none; }
+.xcpcio-manage .manage-readonly { padding: 6px 0 10px; font-family: var(--code-font-family, monospace); }
+.xcpcio-manage .manage-config { width: 100%; min-height: 170px; font-family: var(--code-font-family, monospace); font-size: 12px; white-space: pre; }
+.xcpcio-manage .manage-list { margin: 0 0 12px; padding-left: 18px; max-height: 180px; overflow: auto; }
+.xcpcio-manage .manage-error { color: #d74747; }
+.xcpcio-manage .manage-langs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 12px; max-height: 200px; overflow: auto; padding: 6px 0 10px; }
+.xcpcio-manage .manage-langs label { display: flex; gap: 6px; align-items: center; line-height: 1.6; font-size: 13px; }
+.xcpcio-manage .manage-langs input { margin: 0; }
+.xcpcio-manage .manage-problems { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 16px; }
+.xcpcio-manage .manage-problems label { display: flex; gap: 8px; align-items: center; line-height: 1.7; min-width: 0; }
+.xcpcio-manage .manage-problems label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xcpcio-manage .manage-statuses { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.xcpcio-manage .manage-statuses label { display: flex; gap: 6px; align-items: center; line-height: 1.8; }
+.xcpcio-manage .manage-group { margin-bottom: 18px; }
+.xcpcio-manage .manage-group > h3 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+.xcpcio-manage .manage-quick { display: inline-flex; gap: 6px; margin-left: 8px; }
+.xcpcio-manage .manage-quick .link { font-size: 13px; cursor: pointer; color: #5f9fd6; background: none; border: 0; padding: 0; }
+@media (max-width: 640px) {
+  .xcpcio-manage dialog { width: auto; }
+}
+#hydro-resolver-config.xcpcio-manage label.checkbox { display: flex; align-items: center; gap: 8px; line-height: 1.8; }
+#hydro-resolver-config.xcpcio-manage label.checkbox input { display: inline-block; margin: 0; flex: none; }
+#hydro-resolver-config.xcpcio-manage textarea.textbox { min-height: 64px; height: auto; resize: vertical; }
+#hydro-resolver-config.xcpcio-manage textarea.manage-config { min-height: 170px; }
+.xcpcio-manage .manage-alerts { list-style: none; margin: 0 0 10px; padding: 0; }
+.xcpcio-manage .manage-alerts:empty { display: none; }
+.xcpcio-manage .manage-alert { padding: 6px 12px; border-radius: 4px; margin-bottom: 6px; border: 1px solid var(--manage-warn); background: rgba(230, 162, 60, .12); }
+.xcpcio-manage .manage-alert--error { border-color: var(--manage-bad); background: rgba(224, 93, 68, .12); }
+#hydro-resolver-config.xcpcio-manage .button.manage-danger:not(:disabled) { color: #d74747; border-color: rgba(215, 71, 71, .5); }
+#hydro-resolver-config.xcpcio-manage .button.manage-danger:not(:disabled):hover { color: #fff; background: #d74747; border-color: #d74747; }
+.xcpcio-manage .manage-tabs button[role="radio"][aria-checked="true"] { opacity: 1; border-bottom-color: #5f9fd6; font-weight: 600; }
+.xcpcio-manage .manage-search-box { position: relative; max-width: 560px; }
+.xcpcio-manage .manage-search-box .textbox { width: 100%; margin: 0; }
+.xcpcio-manage .manage-search { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px 0; list-style: none; max-height: 300px; overflow: auto; background: #fff; border: 1px solid var(--manage-line); box-shadow: 0 4px 16px #0002; }
+.theme--dark .xcpcio-manage .manage-search { background: #323334; }
+.xcpcio-manage .manage-search li { display: flex; gap: 10px; align-items: baseline; padding: 6px 12px; cursor: pointer; line-height: 1.5; }
+.xcpcio-manage .manage-search li:hover { background: rgba(95, 159, 214, .12); }
+.xcpcio-manage .manage-search li.is-picked { background: rgba(95, 159, 214, .2); }
+.xcpcio-manage .manage-search li strong { flex: none; font-family: var(--code-font-family, monospace); font-size: 13px; }
+.xcpcio-manage .manage-search li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xcpcio-manage .manage-search li small { flex: none; opacity: .6; }
+.xcpcio-manage .manage-picked { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.xcpcio-manage .manage-chip { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding-right: 2px; font-size: 13px; line-height: 22px; }
+.xcpcio-manage .manage-chip__remove { border: 0; background: none; cursor: pointer; color: inherit; opacity: .6; font-size: 15px; padding: 0 4px; line-height: 1; }
+.xcpcio-manage .manage-chip__remove:hover { opacity: 1; }
+.xcpcio-manage .manage-group > .manage-alert { margin-top: 4px; }
+.xcpcio-manage .manage-group > .manage-alert div { margin-top: 4px; font-size: 13px; line-height: 1.6; }
+/* Hydro's tables are fixed-width with ellipsis; these admin tables size to content and scroll sideways instead. */
+#hydro-resolver-config.xcpcio-manage .data-table { table-layout: auto; }
+#hydro-resolver-config.xcpcio-manage .data-table th { overflow: visible; text-overflow: clip; white-space: nowrap; }
+#hydro-resolver-config.xcpcio-manage .resolver-actions .manage-spacer { flex: 1; }
+.xcpcio-manage .manage-transitions { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0; }
+.xcpcio-manage .manage-transition { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid var(--manage-line); border-radius: 4px; font-size: 13px; }
+.xcpcio-manage .manage-transition.is-changed { border-color: rgba(224, 93, 68, .55); background: rgba(224, 93, 68, .06); }
+.xcpcio-manage .manage-transition .manage-tag { margin: 0; }
+.xcpcio-manage .manage-transition strong { margin-left: 4px; }
+.xcpcio-manage .manage-arrow { opacity: .55; }
+.xcpcio-manage .data-table td.manage-arrow { width: 16px; text-align: center; padding-left: 0; padding-right: 0; }
+.xcpcio-manage .manage-server { border: 1px solid var(--manage-line); border-radius: 6px; padding: 12px 14px; margin-bottom: 14px; }
+.xcpcio-manage .manage-server .manage-toolbar { margin-bottom: 4px; }
+.xcpcio-manage .manage-server h3 .manage-tag { font-weight: normal; vertical-align: middle; }
+#hydro-resolver-config.xcpcio-manage .manage-server .data-table td:first-child { white-space: normal; word-break: break-all; min-width: 160px; max-width: 320px; }
+.xcpcio-manage .manage-binding { font-size: 13px; line-height: 1.9; margin: 2px 0 4px; }
+.xcpcio-manage .manage-binding b { font-weight: 600; margin-right: 4px; }
+#hydro-resolver-config.xcpcio-manage .manage-contests { grid-template-columns: 1fr; max-height: 240px; border: 1px solid var(--manage-line); padding: 6px 10px; margin-top: 6px; }
+.xcpcio-manage .manage-contests label .manage-tag { margin-left: 6px; }
+#hydro-resolver-config.xcpcio-manage .manage-langs label { display: flex; gap: 8px; align-items: center; }
+#hydro-resolver-config.xcpcio-manage .manage-langs label input { display: inline-block; margin: 0; flex: none; }
+#hydro-resolver-config.xcpcio-manage dialog .manage-toolbar .textbox { margin: 0; }
+/* A row of buttons that work as one filter; the pressed one is the current view. */
+.xcpcio-manage .manage-segments { display: inline-flex; flex-wrap: wrap; }
+.xcpcio-manage .manage-segments .button { margin: 0 -1px 0 0; border-radius: 0; }
+.xcpcio-manage .manage-segments .button:first-child { border-radius: 3px 0 0 3px; }
+.xcpcio-manage .manage-segments .button:last-child { border-radius: 0 3px 3px 0; margin-right: 0; }
+.xcpcio-manage .manage-segments .button strong { margin-left: 2px; }
+.xcpcio-manage .manage-segments .button.is-active { position: relative; z-index: 1; color: #fff; background: #5f9fd6; border-color: #5f9fd6; }
+.xcpcio-manage details.manage-group > summary { cursor: pointer; font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+/* Inputs in a toolbar line up with its buttons. */
+.xcpcio-manage .manage-toolbar input.textbox { height: 2.5em; padding-top: 0; padding-bottom: 0; }
+/* Several row buttons stay on one line; the table scrolls sideways instead of growing tall. */
+.xcpcio-manage .data-table td.col-actions.manage-nowrap { white-space: nowrap; }
+/* 座位与 IP */
+.xcpcio-manage .manage-toolbar .select { flex: 0 1 auto; width: auto; max-width: 280px; margin: 0; }
+.xcpcio-manage .manage-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 12px; }
+.xcpcio-manage .manage-filters button { font: inherit; font-size: 13px; line-height: 24px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--manage-line); background: none; color: inherit; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.xcpcio-manage .manage-filters button b { font-weight: 600; opacity: .7; }
+.xcpcio-manage .manage-filters button[aria-checked="true"] { border-color: #5f9fd6; background: rgba(95, 159, 214, .14); }
+.xcpcio-manage .manage-filters button.is-warn { border-color: var(--manage-bad); color: var(--manage-bad); }
+.xcpcio-manage .manage-filters button.is-warn[aria-checked="true"] { background: rgba(224, 93, 68, .12); }
+.xcpcio-manage .manage-ip { font-family: var(--code-font-family, monospace); }
+.xcpcio-manage .manage-seats .seat-cell { font-family: var(--code-font-family, monospace); font-weight: 600; }
+.xcpcio-manage .manage-seats .seat-cell.is-duplicate { color: var(--manage-bad); }
+.xcpcio-manage .manage-seats .is-elsewhere { color: var(--manage-warn); }
+.xcpcio-manage .manage-seats tr.is-missing td { opacity: .65; }
+.xcpcio-manage .manage-links { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 10px; margin: 0 0 12px; border: 1px solid var(--manage-line); border-radius: 4px; font-size: 13px; }
+.xcpcio-manage .manage-links--plain { border: 0; padding: 4px 0; }
+.xcpcio-manage .manage-links__title { font-weight: 600; margin-right: 6px; }
+.xcpcio-manage .manage-link { display: inline-flex; gap: 4px; align-items: center; line-height: 22px; padding: 0 8px; border-radius: 3px; border: 1px solid var(--manage-warn); }
+.xcpcio-manage .manage-link b { font-weight: 600; }
+.xcpcio-manage .manage-link.is-fresh { border-color: var(--manage-line); opacity: .7; }
+.xcpcio-manage .manage-link.is-none { border-style: dashed; border-color: var(--manage-line); opacity: .45; }
+.xcpcio-manage .manage-links .manage-spacer { flex: 1; }
+#hydro-resolver-config.xcpcio-manage .manage-links .button { margin: 0; height: 26px; line-height: 24px; padding: 0 12px; font-size: 13px; }
+.xcpcio-manage .manage-scope { font-weight: 600; margin: 0 0 8px; }
+.xcpcio-manage .manage-backups { max-height: 260px; overflow: auto; border: 1px solid var(--manage-line); border-radius: 4px; margin-bottom: 10px; }
+.xcpcio-manage .manage-backup { display: flex; align-items: center; gap: 10px; padding: 6px 10px; cursor: pointer; font-size: 13px; }
+.xcpcio-manage .manage-backup + .manage-backup { border-top: 1px solid var(--manage-line); }
+.xcpcio-manage .manage-backup input { margin: 0; flex: none; }
+.xcpcio-manage .manage-backup__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xcpcio-manage .manage-backup .link { color: #5f9fd6; background: none; border: 0; padding: 0; cursor: pointer; }
+.xcpcio-manage .manage-file { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13px; }
+/* 重测复核: filter chips, and rows whose change moves a team or an award. */
+.xcpcio-review .manage-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.xcpcio-review .manage-filter { display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px; border: 1px solid var(--manage-line); border-radius: 999px; background: transparent; color: inherit; cursor: pointer; font-size: 13px; }
+.xcpcio-review .manage-filter.is-active { border-color: #5f9fd6; background: rgba(95, 159, 214, .16); font-weight: 600; }
+.xcpcio-review .manage-row--warn > td { background: rgba(230, 162, 60, .12); }
+/* 赛事中控 */
+.xcpcio-control .control-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 18px; }
+.xcpcio-control .control-status .button { margin: 0 0 0 auto; }
+.xcpcio-control .control-group { margin-bottom: 20px; }
+.xcpcio-control .control-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 20px; margin: 0 0 10px; }
+.xcpcio-control .control-row > .button { margin: 0; }
+.xcpcio-control .control-field { display: grid; gap: 4px; margin: 0; font-size: 13px; min-width: 160px; }
+.xcpcio-control .control-field .select, .xcpcio-control .control-field .textbox { margin: 0; }
+.xcpcio-control .control-field--short { min-width: 0; width: 96px; }
+.xcpcio-control .control-check { display: inline-flex; align-items: center; gap: 6px; margin: 0; min-height: 32px; cursor: pointer; }
+.xcpcio-control .control-check input { margin: 0; }
+.xcpcio-control .control-check:has(input:disabled) { opacity: .5; cursor: default; }
+.xcpcio-control .control-suffix { padding-bottom: 8px; }
+.xcpcio-control .control-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.xcpcio-control .control-links .button { margin: 0; }
+
+.xcpcio-control .control-layout { display: grid; grid-template-columns: 12rem minmax(0, 1fr); }
+.xcpcio-control .control-nav { border-inline-end: 1px solid var(--manage-line); padding-block: .6rem; }
+.xcpcio-control .control-nav a { display: block; padding: .7rem 1.2rem; border-inline-start: 3px solid transparent; color: inherit; text-decoration: none; }
+.xcpcio-control .control-nav a:hover { background-color: rgba(95,159,214,.07); }
+.xcpcio-control .control-nav a[aria-current=page] { border-color: #5f9fd6; background-color: rgba(95,159,214,.13); font-weight: 600; }
+.xcpcio-control .control-body { min-width: 0; }
+.xcpcio-control .control-group { border: none; border-bottom: 1px solid var(--manage-line); padding: 0 0 1.2rem; margin: 0 0 1.2rem; }
+.xcpcio-control .control-group:last-child { border-bottom: 0; margin-bottom: 0; }
+.xcpcio-control .control-group h3 { display: flex; align-items: center; font-size: 1rem; font-weight: 600; margin: 0 0 .65rem; }
+.xcpcio-control .control-links { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.25rem; }
+.xcpcio-control .control-status { justify-content: flex-end; font-size: .86em; }
+.xcpcio-control .control-nav a:focus-visible, .xc-help:focus-visible { outline: 2px solid #4792c5; outline-offset: -2px; }
+@media (max-width: 760px) {
+    .xcpcio-control .control-layout { grid-template-columns: minmax(0,1fr); }
+    .xcpcio-control .control-nav { display: flex; flex-wrap: wrap; gap: .2rem; border: 0; border-bottom: 1px solid var(--manage-line); padding: .55rem .75rem; }
+    .xcpcio-control .control-nav a { font-size: .9em; border: 0; border-bottom: 2px solid transparent; padding: .45rem .6rem; }
+    .xcpcio-control .control-status { justify-content: flex-start; }
+    .xcpcio-control .resolver-heading { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .xcpcio-control .control-nav a { transition: background-color .15s, border-color .15s; }
+    .xcpcio-control .control-enter { animation: xc-fade .16s ease-out; }
+}
+.xcpcio-control .control-links a { color: #2876aa; text-decoration: underline; text-underline-offset: .15em; text-decoration-color: transparent; }
+.xcpcio-control .control-links a:hover, .xcpcio-control .control-links a:focus-visible { text-decoration-color: currentColor; }
+.theme--dark .xcpcio-control .control-links a { color: #8dbce1; }
+.xcpcio-control #control-status { margin-inline-start: .65em; }
+.seat-coverage { max-height: 19rem; }
+.seat-coverage:not(:empty) { margin-block: .5rem 1rem; }
+.seat-quick { max-height: 55vh; overflow: auto; }
+.seat-quick-row { display: grid; grid-template-columns: minmax(5em,1fr) minmax(5em,1fr) minmax(6em,9em) 4em; align-items: center; gap: .45em; margin: .4em 0; }
+.seat-quick-row .textbox, .seat-quick-row .select { min-width: 0; width: 100%; }
+@media (max-width: 540px) { .seat-quick-row { grid-template-columns: 1fr 1fr; padding-block: .5em; border-bottom: 1px solid #8886; } }
