@@ -116,14 +116,14 @@ Schema 测试固定使用官方 2026-01 分支文件；上游 schema 对 runs �
 
 ### 手动安装
 
-本次重新发布使用相同的包名。已安装首次发布包时，请重新下载插件包和校验文件，在新目录解压，执行下方的 `upgrade` 并刷新主持端及大屏。
+从 v1.0.0 升级时，请下载 v1.1.0 插件包和校验文件，在新目录解压，执行下方的 `upgrade` 并刷新主持端及大屏。
 
-从 v1.0.0 发布页下载 `hydro-scoreboard-xcpcio-plus-1.0.0.tgz` 和同名 `.sha256` 文件，放入同一个目录。首次安装按以下步骤校验、解压、注册 addon 并重启服务。[v1.0.0 发布页](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.0.0)
+从 v1.1.0 发布页下载 `hydro-scoreboard-xcpcio-plus-1.1.0.tgz` 和同名 `.sha256` 文件，放入同一个目录。首次安装按以下步骤校验、解压、注册 addon 并重启服务。[v1.1.0 发布页](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.1.0)
 
 ```bash
-sha256sum -c hydro-scoreboard-xcpcio-plus-1.0.0.tgz.sha256
+sha256sum -c hydro-scoreboard-xcpcio-plus-1.1.0.tgz.sha256
 mkdir -p "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
-tar -xzf hydro-scoreboard-xcpcio-plus-1.0.0.tgz \
+tar -xzf hydro-scoreboard-xcpcio-plus-1.1.0.tgz \
   -C "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus" --strip-components=1
 hydrooj addon add "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
 pm2 restart hydrooj
@@ -136,12 +136,12 @@ pm2 restart hydrooj
 在新的临时目录中校验并解压安装包。
 
 ```bash
-sha256sum -c hydro-scoreboard-xcpcio-plus-1.0.0.tgz.sha256
-mkdir -p xcpcio-update-r2
-tar -xzf hydro-scoreboard-xcpcio-plus-1.0.0.tgz -C xcpcio-update-r2
+sha256sum -c hydro-scoreboard-xcpcio-plus-1.1.0.tgz.sha256
+mkdir -p xcpcio-v1.1.0
+tar -xzf hydro-scoreboard-xcpcio-plus-1.1.0.tgz -C xcpcio-v1.1.0
 ```
 
-首次安装运行 `bash xcpcio-update-r2/package/install.sh install`。升级已有安装运行 `bash xcpcio-update-r2/package/install.sh upgrade`。
+首次安装运行 `bash xcpcio-v1.1.0/package/install.sh install`。升级已有安装运行 `bash xcpcio-v1.1.0/package/install.sh upgrade`。
 
 脚本先检查完整资源并准备新目录，再备份旧目录和 addon 列表、注册新路径，最后重启 Hydro。旧版通过 `yarn global add` 安装时，脚本会将包名注册迁移到目录注册；也会解除同名插件旧目录的注册。原来由包管理器安装的文件仍由该包管理器管理。
 
@@ -394,9 +394,25 @@ Honors 使用单独的获奖位次（place）。Highest Honors 分界以内使�
 
 页面继承目标 Hydro 的导航、字体和浅色 / 深色设置。XCPCIO 自带样式在构建时限制在榜单内，避免改变站点其他区域；静态资源使用版本目录，升级后自动更新。
 
+## Onsite 名单管理
+
+系统管理员在目标域打开「控制面板 → Onsite 名单管理」，也可直接进入该域的 `/d/<域 ID>/manage/xcpcio-onsite`。点击「导入名单」，上传 UTF-8 JSON 文件或粘贴数组，每批最多 500 条。选择需要报名的本域比赛，点击「预览导入」。有错误的行会标出原因，修正后再预览、确认。留空比赛只创建或更新账号。
+
+```json
+[
+  {"id":"001","name":"team001","displayName":"星火队","school":"南京晓庄学院","members":["张三","李四"],"coach":"王老师","seat":"A-01","ip":"192.0.2.11","rank":true}
+]
+```
+
+- `id`、`name` 为必填项。与官方工具共用 `id@onsite.local` 标识账号，支持字符串或数字编号。保留前导零时使用字符串。正式队使用 `rank: true`，打星队使用 `false`。兼容 `member1` 至 `member4`。
+- 可用 `password` 为新账号指定初始密码。新建时留空会生成随机密码，更新时留空会保留现有密码。预览和列表隐藏密码。同一名单再次导入时会更新原账号，已有报名会保留。省略资料字段会保留原值，填写已有其他账号占用的登录名或 IP 会提示冲突。
+- 列表内可按编号、登录名、队名、学校、座位和 IP 查找，修改资料或增删 IP。所选比赛可调整正式或打星资格。账号删除需要确认管理员密码，随后解除 IP 绑定，原 UID 保留给历史比赛记录。名单使用 Hydro 账号和比赛报名模型，IP 自动登录需要在官方 Onsite Toolkit 配置中开启 `ipLogin`。[官方名单字段](https://github.com/hydro-dev/Hydro/blob/master/packages/onsite-toolkit/index.ts)
+
 ## 学校 Logo
 
-Logo 来自 Hydro 的学校 Logo 注册表 <https://avatar.hydrooj.com/>，保留源图分辨率，随包发布在 `logos/` 目录。已有 WebP 保留原始文件，其他格式无损转换为 WebP，并保留透明通道。Resolver 使用这套原图，适用于高清屏幕和奖项大图；增强榜只把校徽显示为行内图标，使用 `logos/thumb/` 中 128px 高的缩略图，每张约 7 KB，避免观众为小图标下载原图。源图地址及文件哈希记录在 `logos/index.json`。
+系统管理员在「控制面板 → 校徽管理」可添加学校、修改内置或自建校徽、删除校徽。学校名称为主名称，其他名称每行一个。图片支持 PNG、JPEG 或 WebP，透明 PNG 适合深浅两种背景。搜索后可只修改名称或别名。保存后按最新校名重新打开榜单或生成颁奖导出即可使用，已保存的滚榜会话继续引用创建时的图片。自定义校徽保存在 Hydro 数据库内。
+
+内置校徽来自 Hydro 的学校 Logo 注册表 <https://avatar.hydrooj.com/>，保留源图分辨率，随包发布在 `logos/` 目录。已有 WebP 保留原始文件，其他格式无损转换为 WebP，并保留透明通道。Resolver 使用这套原图，适用于高清屏幕和奖项大图；增强榜只把校徽显示为行内图标，使用 `logos/thumb/` 中 128px 高的缩略图，每张约 7 KB，避免观众为小图标下载原图。源图地址及文件哈希记录在 `logos/index.json`。
 
 安装包包含榜单缩略图、`public/hydro-resolver/logos/` 下供滚榜、大屏、直播和证书编辑器使用的校徽，以及 CCS API 使用的 PNG（`logos/png/`），解压后即可使用。安装包不重复附带 `logos/` 原图、`live/dist/` 和滚榜字体图片的源副本；这些源文件在仓库中，`pnpm build` 或 `pnpm pack` 会由它们重新生成 `public/`。
 
@@ -465,6 +481,8 @@ v1.0.0 在本机浏览器中检查了三种滚榜样式、场馆大屏的横屏�
 2. 默认继承比赛封榜点。没有封榜设置时，选择“本场滚榜自定义”并填写封榜时长，即比赛最后多少分钟封榜，页面会显示换算出的封榜时刻。恰好在封榜点的提交可见，之后的提交隐藏。该选项作用于当前滚榜。
 3. 奖项区显示所选榜单的共享规则，通过“配置榜单与滚榜奖项”统一修改。预览与开始时重新读取设置。“选手名后显示学校”默认开启，学校未填写时只显示名字。
 4. 「滚榜样式」默认原版 2D。一代 CCPCOJ 在白底榜单中用青色标出正在揭晓的队伍，获奖信息显示在对话框中。二代 CCPCOJ 使用深色幕布开场、双语表头和全屏获奖页。两种 CCPCOJ 样式都先更新题目格和分数，再把队伍移动到新名次。三种样式共用进度。主持页可在「画面设置」切换样式，观众屏可跟随会话或单独选择。起始画面选「冻结榜单」可略过开场。默认每屏 12 行、手动播放，自动阶段支持 0.25 至 16 倍速。
+
+   在「显示与节奏」点击「更换开场照片」，选择 PNG、JPEG 或 WebP。预览可查看所选样式的开场构图。新建会话时保存当前照片；更换或恢复默认只影响之后创建的会话。
 5. 点击“开始滚榜”重新读取最新数据，固定比赛、成员、打星状态、配置与步骤。后续提交、重判及分榜修改需新建会话才能纳入。
 6. 比赛结束前自动作为彩排并标注“仅供彩排”。彩排忽略未完成评测的提交并提示数量。结束后可选择彩排，正式滚榜要求相关提交全部评测完成。
 7. 从当前管理员会话列表继续或删除会话。默认永久保留，插件配置 `resolverSessionDays` 为 `0`。需要自动清理时可显式设置 1 至 365 天，清理会检查最近使用时间，保护并发打开或推进的会话。刷新、重启和多进程恢复后从已保存步骤开始并暂停。发生版本冲突或断线时停止推进。

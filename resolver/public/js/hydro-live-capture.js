@@ -164,6 +164,7 @@ function renderSettings() {
             field('摄像头', choice('webcamHeight', [[360, '360p'], [480, '480p'], [720, '720p'], [1080, '1080p']])),
             field('摄像头帧率', choice('webcamFps', [[5, '5 帧'], [10, '10 帧'], [15, '15 帧'], [30, '30 帧']])),
             field('STUN / TURN（每行一个）', ice, '同一局域网可留空。内置 STUN 需放行插件配置中的 UDP 端口（默认 3478）。')),
+        el('a', { href: 'https://albert-li-sz.github.io/Hydro-Contest-Better/#stun', target: '_blank', rel: 'noopener noreferrer', text: 'STUN 部署教程' }),
         saved,
     );
 }
