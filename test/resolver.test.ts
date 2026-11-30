@@ -34,6 +34,65 @@ function prepare(overrides = {}, data = demoData(), env = context) {
     return prepareResolver(data, resolverBoards(data, settings, true), { ...config, ...overrides }, env);
 }
 
+describe('v1.0.0 resolver saves', () => {
+    const scope = { domainId: 'system', contestId: 'demo', ownerId: 1 };
+    async function scriptSession(missing?: 'snapshot' | 'config', migrated = false) {
+        const { db, tables } = previewDatabase();
+        const store = new ResolverSessions(db);
+        const payload = prepare();
+        const session = await store.create(scope, payload);
+        const header = tables.get('xcpcio.resolver.sessions')!.get(session._id)!;
+        delete header.actions;
+        Object.assign(header, { actionCount: 50, previousIndex: 15, index: 16, revision: 8 });
+        header.config.renderer = 'standard';
+        const chunks = tables.get('xcpcio.resolver.chunks')!;
+        const block = chunks.get(session._id + '/0')!;
+        const raw = JSON.parse(Buffer.from(block.data, 'base64').toString());
+        raw.game = { id: session._id, script: [{ type: 'reveal' }] };
+        raw.snapshot.teams[0].logo = '/hydro-resolver/assets/img/resolver-school.svg';
+        raw.config.renderer = 'standard';
+        if (missing) delete raw[missing];
+        block.data = Buffer.from(JSON.stringify(raw)).toString('base64');
+        if (migrated) {
+            chunks.delete(block._id);
+            header.chunkKey = 'previous-generation';
+            Object.assign(block, { _id: header.chunkKey + '/0', sessionId: header.chunkKey, parentSessionId: session._id });
+            chunks.set(block._id, block);
+        }
+        return { db, store, id: session._id, chunks, header };
+    }
+
+    it.each([false, true])('rebuilds a saved script once across host and audience readers (staged chunks %s)', async staged => {
+        const { db, store, id, chunks } = await scriptSession(undefined, staged);
+        const other = new ResolverSessions(db);
+        const [host, screen] = await Promise.all([store.get(scope, id), other.audience((await other.find('system', 'demo', id))!)]);
+        const restored = await store.read(host);
+        expect(host.config.renderer).toBe('2d');
+        expect(restored.game.options.renderer).toBe('2d');
+        expect(restored.snapshot.teams[0].logo).toBe('/hydro-resolver/assets/img/icpc-logo.png');
+        expect(restored.game.steps.length).toBeGreaterThan(1);
+        expect(restored.game).not.toHaveProperty('script');
+        expect(store.playback(host)).toMatchObject({ currentAction: 1, revision: 9 });
+        expect(screen).toMatchObject({ playback: { currentAction: 1, revision: 9 } });
+        expect(await store.move(host, host.actions[1], 8)).toMatchObject({ status: 409 });
+        expect(await store.move(host, host.actions[1], 9)).toMatchObject({ status: 200 });
+        expect((await other.get(scope, id)).index).toBe(host.actions[1]);
+        expect([...chunks.values()].every(block => block.sessionId === host.chunkKey)).toBe(true);
+        await store.remove(host);
+        expect(chunks.size).toBe(0);
+    });
+
+    it.each(['snapshot', 'config'] as const)('offers recreation when the saved %s is missing and permits deletion', async missing => {
+        const { store, id, header, chunks } = await scriptSession(missing);
+        const message = '该会话由新版样式创建，请重新创建滚榜会话';
+        await expect(store.get(scope, id)).rejects.toThrow(message);
+        expect(await store.audience((await store.find('system', 'demo', id))!)).toEqual({ notice: message, session: null });
+        expect(header.revision).toBe(8);
+        await store.remove(await store.get(scope, id, true));
+        expect(chunks.size).toBe(0);
+    });
+});
+
 describe('Resolver Hydro data adapter', () => {
     it('retains only selected members and preserves starred identity', () => {
         const payload = prepare({ boardId: 'manual-mixed' });

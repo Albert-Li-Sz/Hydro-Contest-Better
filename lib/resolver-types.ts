@@ -25,6 +25,7 @@ export interface ResolverSubmission {
 export interface ResolverContest {
     contestId: string;
     name: string;
+    logo?: string;
     startTime: string;
     durationMs: number;
     freezeDurationMs: number;

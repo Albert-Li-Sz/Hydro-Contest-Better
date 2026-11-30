@@ -13,7 +13,7 @@ import { ResolverSessions } from './resolver-sessions';
 import type { BalloonScreenData } from './balloon-routes';
 import type { ContestLinks } from './links';
 import {
-    broadcastRows, decodePoster, imageBytes, defaultScreenConfig, groupSources, hiddenBeforeStart, intervalTypes, isPosterId, judgeScreen,
+    currentScreenType, broadcastRows, decodePoster, imageBytes, defaultScreenConfig, groupSources, hiddenBeforeStart, intervalTypes, isPosterId, judgeScreen,
     eligibleScreenReaction, maxPosterImages, reactionPlaylist, type ScreenReaction, normalizeScreenConfig, presentationItem, problemRows, saveScreenConfig, screenCategories, ScreenConfig,
     screenData, ScreenError, screenLabels, screenProjection, ScreenType, screenTypes, screenVariants, standingsTypes, scalableTypes,
 } from './screens-data';
@@ -287,6 +287,7 @@ export function applyScreens(ctx: Context, dependencies: {
             const tdoc = await ContestModel.get(this.domain._id, tid);
             const doc = tdoc?.rule === 'acm' ? await loadDoc(tdoc) : null;
             const given = Buffer.from(String(token));
+            type = currentScreenType(type);
             if (!tdoc || !doc || !screenTypes.includes(type as ScreenType)
                 || given.length !== Buffer.byteLength(doc.token) || !timingSafeEqual(given, Buffer.from(doc.token))) {
                 throw new NotFoundError('大屏链接无效或已作废');

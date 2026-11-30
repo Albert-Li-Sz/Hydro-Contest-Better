@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Context } from 'hydrooj';
 import type { ResolverConfig, ResolverOverview, ResolverPayload } from './resolver-types';
-import { ResolverError } from './resolver-data';
+import { buildResolverGame, ResolverError, resolverAssetBase, savedRenderer } from './resolver-data';
 import { actionIndicesFor, startIndexFor } from '../resolver/public/js/playback-model.js';
 
 export interface ResolverScope {
@@ -23,12 +23,16 @@ export interface ResolverSession extends ResolverScope {
     revision: number;
     actions: number[];
     chunks: number;
+    chunkKey?: string;
+    /** v1.0.0 stores an action count in place of the step indices. */
+    actionCount?: number;
     previousIndex?: number;
 }
 
 interface ResolverChunk {
     _id: string;
     sessionId: string;
+    parentSessionId?: string;
     sequence: number;
     data: string;
 }
@@ -42,6 +46,14 @@ declare module 'hydrooj' {
 
 // Base64 encodes 3 MiB of UTF-8 bytes into a block of at most 4 MiB.
 export const resolverChunkBytes = 3 * 1024 * 1024;
+
+export class ResolverRecreateRequired extends ResolverError {
+    constructor() { super('该会话由新版样式创建，请重新创建滚榜会话', 409); }
+}
+
+function savedConfig(config: ResolverConfig) {
+    return { ...config, renderer: savedRenderer(config?.renderer) };
+}
 
 export class ResolverSessions {
     private sessions;
@@ -69,6 +81,14 @@ export class ResolverSessions {
         await this.sessions.createIndex({ domainId: 1, contestId: 1, ownerId: 1, createdAt: -1 });
         await this.sessions.createIndex({ updatedAt: 1 });
         await this.chunks.createIndex({ sessionId: 1, sequence: 1 }, { unique: true });
+        await this.chunks.createIndex({ parentSessionId: 1 });
+    }
+
+    private async writeChunks(sessionId: string, buffer: Buffer, parentSessionId?: string) {
+        for (let offset = 0, sequence = 0; offset < buffer.length; offset += resolverChunkBytes, sequence++) {
+            const data = buffer.subarray(offset, offset + resolverChunkBytes).toString('base64');
+            await this.chunks.insertOne({ _id: `${sessionId}/${sequence}`, sessionId, sequence, data, parentSessionId });
+        }
     }
 
     async create(scope: ResolverScope, payload: ResolverPayload) {
@@ -83,11 +103,9 @@ export class ResolverSessions {
         };
         await this.sessions.insertOne(session);
         try {
-            for (let sequence = 0; sequence < session.chunks; sequence++) {
-                const data = buffer.subarray(sequence * resolverChunkBytes, (sequence + 1) * resolverChunkBytes).toString('base64');
-                await this.chunks.insertOne({ _id: `${id}/${sequence}`, sessionId: id, sequence, data });
-            }
-            await this.sessions.updateOne({ _id: id, ready: false }, { $set: { ready: true } });
+            await this.writeChunks(id, buffer);
+            const published = await this.sessions.updateOne({ _id: id, ready: false, deleting: { $ne: true } }, { $set: { ready: true } });
+            if (!published.matchedCount) throw new ResolverError('滚榜会话正在删除', 404);
             return { ...session, ready: true };
         } catch (error) {
             await this.chunks.deleteMany({ sessionId: id });
@@ -129,12 +147,12 @@ export class ResolverSessions {
             projection: { _id: 1, ready: 1, deleting: 1, createdAt: 1, config: 1, overview: 1, index: 1, revision: 1 },
         }).sort({ createdAt: -1 }).toArray();
         return rows.filter((row) => row.ready || row.deleting).map((row) => ({
-            id: row._id, createdAt: row.createdAt, config: row.config, overview: row.overview,
+            id: row._id, createdAt: row.createdAt, config: savedConfig(row.config), overview: row.overview,
             index: row.index, revision: row.revision,
         }));
     }
 
-    async get(scope: ResolverScope, id: string, forDeletion = false) {
+    async header(scope: ResolverScope, id: string, forDeletion = false) {
         const session = await this.sessions.findOne({ domainId: scope.domainId, contestId: scope.contestId, ownerId: scope.ownerId, _id: id });
         // Opening a session counts as use, so one being presented without moves is not pruned.
         // (At most hourly: the player polls this every two seconds.)
@@ -149,6 +167,11 @@ export class ResolverSessions {
         return session;
     }
 
+    async get(scope: ResolverScope, id: string, forDeletion = false) {
+        const session = await this.header(scope, id, forDeletion);
+        return forDeletion ? session : this.ensureSteps(session);
+    }
+
     checkToken(session: ResolverSession, token: unknown) {
         if (typeof token !== 'string' || !/^[a-f\d]{64}$/.test(token)
             || !timingSafeEqual(Buffer.from(session.controlToken, 'hex'), Buffer.from(token, 'hex'))) {
@@ -156,12 +179,61 @@ export class ResolverSessions {
         }
     }
 
-    async read(session: ResolverSession): Promise<ResolverPayload> {
-        const blocks = await this.chunks.find({ sessionId: session._id }).sort({ sequence: 1 }).toArray();
+    private async readChunks(session: ResolverSession): Promise<ResolverPayload> {
+        const blocks = await this.chunks.find({ sessionId: session.chunkKey ?? session._id }).sort({ sequence: 1 }).toArray();
         if (blocks.length !== session.chunks || blocks.some((block, index) => block.sequence !== index)) {
             throw new ResolverError('滚榜数据已删除或不完整，请重新开启滚榜', 404);
         }
         return JSON.parse(Buffer.concat(blocks.map((block) => Buffer.from(block.data, 'base64'))).toString('utf8'));
+    }
+
+    private async ensureSteps(session: ResolverSession): Promise<ResolverSession> {
+        if (Array.isArray(session.actions) && session.actionCount === undefined) return session;
+        let raw: ResolverPayload;
+        try {
+            raw = await this.readChunks(session);
+        } catch (error) {
+            // Another reader can publish the replacement and retire the old chunks during this read.
+            const current = await this.sessions.findOne({ _id: session._id, ready: true });
+            if (current && current.chunkKey !== session.chunkKey) return this.ensureSteps(current);
+            throw error;
+        }
+        if (!Array.isArray((raw.game as { script?: unknown })?.script) || !raw.snapshot || !raw.config) {
+            throw new ResolverRecreateRequired();
+        }
+        const config = savedConfig(raw.config);
+        const snapshot = raw.snapshot;
+        const marks = `${resolverAssetBase}/assets/img/`;
+        if (snapshot.logo === marks + 'resolver-contest.svg') snapshot.logo = marks + 'id.png';
+        for (const team of snapshot.teams) {
+            if (team.logo === marks + 'resolver-school.svg') team.logo = marks + 'icpc-logo.png';
+        }
+        const game = buildResolverGame(snapshot, config, session._id);
+        const overview = raw.overview ?? session.overview;
+        const buffer = Buffer.from(JSON.stringify({ snapshot, config, game, overview }));
+        const chunkKey = randomUUID();
+        const fields = { config, overview, chunkKey, chunks: Math.ceil(buffer.length / resolverChunkBytes),
+            actions: actionIndicesFor(game.steps), index: startIndexFor(game), updatedAt: new Date() };
+        try {
+            await this.writeChunks(chunkKey, buffer, session._id);
+        } catch (error) {
+            await this.chunks.deleteMany({ sessionId: chunkKey });
+            throw error;
+        }
+        // Publish only a complete generation, preserving the session ID, controller and screen bindings.
+        const result = await this.sessions.updateOne({ _id: session._id, ready: true, revision: session.revision },
+            { $set: fields, $unset: { previousIndex: '', actionCount: '' }, $inc: { revision: 1 } });
+        if (!result.matchedCount) {
+            await this.chunks.deleteMany({ sessionId: chunkKey });
+            return this.get(session, session._id);
+        }
+        await this.chunks.deleteMany({ sessionId: session.chunkKey ?? session._id });
+        const { previousIndex: _previous, actionCount: _count, ...header } = session;
+        return { ...header, ...fields, revision: session.revision + 1 };
+    }
+
+    async read(session: ResolverSession) {
+        return this.readChunks(await this.ensureSteps(session));
     }
 
     playback(session: ResolverSession) {
@@ -189,7 +261,7 @@ export class ResolverSessions {
         const rows = await this.sessions.find({ domainId, contestId, ready: true }, {
             projection: { _id: 1, ownerId: 1, createdAt: 1, config: 1, overview: 1, index: 1 },
         }).sort({ createdAt: -1 }).toArray();
-        return rows.map((row) => ({ id: row._id, ownerId: row.ownerId, createdAt: row.createdAt, config: row.config, overview: row.overview, index: row.index }));
+        return rows.map((row) => ({ id: row._id, ownerId: row.ownerId, createdAt: row.createdAt, config: savedConfig(row.config), overview: row.overview, index: row.index }));
     }
 
     /** A session of this contest, whichever administrator created it (read-only audience view). */
@@ -212,6 +284,7 @@ export class ResolverSessions {
     }
 
     async spectator(session: ResolverSession) {
+        session = await this.ensureSteps(session);
         const game = await this.game(session);
         const { autoStopTeamId: _hidden, ...meta } = game.meta;
         return {
@@ -221,6 +294,12 @@ export class ResolverSessions {
     }
 
     async audience(session: ResolverSession, known?: string, revision?: number, index?: number) {
+        try {
+            session = await this.ensureSteps(session);
+        } catch (error) {
+            if (error instanceof ResolverRecreateRequired) return { session: null, notice: error.message };
+            throw error;
+        }
         const playback = this.playback(session);
         if (known === session._id && revision === session.revision && (index === undefined || index === session.index)) return { playback };
         if (known === session._id && revision === session.revision - 1 && index !== undefined
@@ -234,7 +313,7 @@ export class ResolverSessions {
     async remove(session: ResolverSession) {
         this.games.delete(session._id);
         await this.sessions.updateOne({ _id: session._id }, { $set: { ready: false, deleting: true } });
-        await this.chunks.deleteMany({ sessionId: session._id });
+        await this.chunks.deleteMany({ $or: [{ sessionId: session._id }, { parentSessionId: session._id }] });
         await this.sessions.deleteOne({ _id: session._id });
     }
 }

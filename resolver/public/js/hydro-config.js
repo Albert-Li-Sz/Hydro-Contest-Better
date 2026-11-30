@@ -23,7 +23,7 @@ function showError(error) {
 }
 
 async function request(url, options = {}) {
-    const response = await fetch(url, { cache: 'no-store', ...options });
+    const response = await fetch(url + (runtime.query || ''), { cache: 'no-store', ...options });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
         const detail = typeof data.error === 'string' ? data.error : data.error?.message;

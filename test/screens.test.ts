@@ -16,6 +16,27 @@ const highlighted = (result: ReturnType<typeof screenData>) => Object.entries(re
     .flatMap(([id, cells]) => cells.map((cell: any, index: number) => (cell.firstToSolve ? `${id}:${index}` : null))).filter(Boolean);
 
 describe('big-screen configuration', () => {
+    it('upgrades saved styles, screen aliases and device bindings while dropping unrecognized fields', async () => {
+        const config = normalizeScreenConfig({ extra: true, items: { resolver: { variant: 'standard', extra: 1 },
+            'problem-colors': { variant: '', boardId: 'mixed' }, future: { variant: 'x' } } });
+        expect(config.items.resolver.variant).toBe('2d');
+        expect(config.items['problem-stats']).toMatchObject({ variant: 'chart', boardId: 'mixed' });
+        expect(config.items.resolver).not.toHaveProperty('extra');
+        expect(config.items).not.toHaveProperty('future');
+        expect(config.items).not.toHaveProperty('problem-colors');
+        expect(normalizeScreenConfig({ items: { 'problem-colors': {}, 'problem-stats': { variant: 'summary' } } })
+            .items['problem-stats'].variant).toBe('summary');
+        const { db, tables } = previewDatabase();
+        const devices = new ScreenDevices(db);
+        const pair = await devices.pair(undefined, 'localhost');
+        if (!('cookie' in pair)) throw new Error('缺少配对凭据');
+        await devices.action('c', { action: 'claim', code: pair.code, name: '大屏', type: 'scoreboard' }, ['all']);
+        const row = [...tables.get('xcpcio.screens.devices')!.values()][0];
+        row.type = 'problem-colors';
+        expect((await devices.authenticate(pair.cookie))?.type).toBe('problem-stats');
+        expect((await devices.list('c'))[0].type).toBe('problem-stats');
+    });
+
     it('starts from usable defaults and keeps earlier values for omitted fields', () => {
         const base = defaultScreenConfig();
         expect(base.items.tiles.variant).toBe('standings');
@@ -35,7 +56,8 @@ describe('big-screen configuration', () => {
         expect(normalizeScreenConfig({ items: { scoreboard: { boardId: 'manual-mixed' } } }, next).items.message.text).toBe('午餐时间');
     });
     it('rejects invalid values', () => {
-        for (const bad of [null, [], { locale: 'fr' }, { items: { tiles: { variant: 'map' } } }, { items: { scoreboard: { boardId: '../x' } } },
+        for (const bad of [null, [], { locale: 'fr' }, { items: { 'problem-stats': null } },
+            { items: { tiles: { variant: 'map' } } }, { items: { scoreboard: { boardId: '../x' } } },
             { items: { message: { text: 'x'.repeat(2001) } } }, { items: { resolver: { sessionId: 'abc' } } },
             { items: { countdown: { target: 'custom' } } }, { items: { countdown: { targetTime: 'soon' } } }]) {
             expect(() => normalizeScreenConfig(bad)).toThrow();

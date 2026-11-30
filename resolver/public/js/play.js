@@ -502,6 +502,7 @@ function boot() {
       return res.json();
     })
     .then(async (data) => {
+      if (data.notice) { showError(data.notice); return; }
       game = data;
       stops = awardStops(game);
       steps = Array.isArray(data.steps) ? data.steps : [];
@@ -568,7 +569,7 @@ function boot() {
         if (media && data.mediaReport) {
           media.hidden = false;
           media.textContent = data.mediaReport.failed ? `素材 ${data.mediaReport.failed} 项回退` : '素材已就绪';
-          media.title = `已缓存 ${data.mediaReport.cached} / ${data.mediaReport.total} 张；下载失败的校徽使用 默认校徽，照片使用赛事 Logo。可回配置中心检查后重新开始。`;
+          media.title = `已缓存 ${data.mediaReport.cached} / ${data.mediaReport.total} 张；下载失败的校徽使用默认校徽，照片使用赛事 Logo。可回配置中心检查后重新开始。`;
         }
         syncPlayback();
       }

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import type { Context } from 'hydrooj';
-import { ScreenError, screenTypes, standingsTypes, type ScreenItem, type ScreenType } from './screens-data';
+import { currentScreenType, ScreenError, screenTypes, standingsTypes, type ScreenItem, type ScreenType } from './screens-data';
 
 export const pairingAlphabet = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
 const secret = () => randomBytes(32).toString('hex');
@@ -88,8 +88,9 @@ function settings(input: Partial<Settings>, boards: string[]) {
         patch.name = input.name.trim();
     }
     if ('type' in input) {
-        if (!screenTypes.includes(input.type!)) throw new ScreenError('未知的画面');
-        patch.type = input.type;
+        const type = currentScreenType(input.type!);
+        if (!screenTypes.includes(type)) throw new ScreenError('未知的画面');
+        patch.type = type;
     }
     if ('boardId' in input) {
         if (input.boardId !== null && !boards.includes(input.boardId!)) throw new ScreenError('分榜不存在');
@@ -134,7 +135,8 @@ export class ScreenDevices {
     async authenticate(cookie?: string) {
         if (!isSecret(cookie)) return null;
         const digest = hash(cookie);
-        return this.devices.findOne({ $or: [{ secretHash: digest }, { linkHash: digest }] }, { projection: { thumb: 0 } });
+        const device = await this.devices.findOne({ $or: [{ secretHash: digest }, { linkHash: digest }] }, { projection: { thumb: 0 } });
+        return device && { ...device, type: currentScreenType(device.type) };
     }
     async pair(cookie: string | undefined, ip: string, now = Date.now()) {
         await this.ensureIndexes();
@@ -256,8 +258,8 @@ export class ScreenDevices {
     async list(contestKey: string, now = Date.now()) {
         const docs = await this.devices.find({ contestKey }, { projection: { 'thumb.data': 0 } }).sort({ issuedAt: 1 }).toArray();
         return docs.map(({ _id: id, name, type, boardId, scale, lastSeen, client, secretHash, thumb, ack, commands }) => ({
-            id, name, type, boardId, scale, lastSeen, client, online: !!secretHash && screenOnline(lastSeen, now), paired: !!secretHash,
-            thumb: thumb ? { at: thumb.at, type: thumb.type, kind: thumb.kind } : null, ack: ack ?? null,
+            id, name, type: currentScreenType(type), boardId, scale, lastSeen, client, online: !!secretHash && screenOnline(lastSeen, now), paired: !!secretHash,
+            thumb: thumb && thumb.type === currentScreenType(type) ? { at: thumb.at, type: thumb.type, kind: thumb.kind } : null, ack: ack ?? null,
             pending: (commands || []).map(({ id: command, key, at }) => ({ id: command, key, at })),
         }));
     }

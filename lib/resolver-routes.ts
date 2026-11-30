@@ -9,7 +9,7 @@ import { specialAwardResults } from './special-awards';
 import type { BoardSettings } from './settings';
 import { toScriptJson } from './settings';
 import { defaultResolverConfig, parseResolverConfig, prepareResolver, ResolverError, resolverAssetBase, resolverBoards, resolverCodeBase } from './resolver-data';
-import { ResolverSessions, ResolverSession, ResolverScope } from './resolver-sessions';
+import { ResolverSessions, ResolverSession, ResolverScope, ResolverRecreateRequired } from './resolver-sessions';
 import { ceremonyScript } from './ceremony';
 
 import type { ContestLinks } from './links';
@@ -70,6 +70,7 @@ export function applyResolver(ctx: Context, dependencies: {
         base!: string;
         resolverSession?: ResolverSession;
         deletingSession = false;
+        openingPlayer = false;
 
         @param('tid', Types.ObjectId)
         @param('sid', Types.String, true)
@@ -84,7 +85,8 @@ export function applyResolver(ctx: Context, dependencies: {
             this.tdoc = tdoc;
             this.scope = { domainId: this.domain._id, contestId: String(tdoc.docId), ownerId: this.user._id };
             this.base = `/d/${encodeURIComponent(this.domain._id)}/contest/${tdoc.docId}/resolver`;
-            if (sid) this.resolverSession = await sessions.get(this.scope, sid, this.deletingSession);
+            if (sid) this.resolverSession = this.openingPlayer
+                ? await sessions.header(this.scope, sid) : await sessions.get(this.scope, sid, this.deletingSession);
         }
 
         async source() {
@@ -105,6 +107,10 @@ export function applyResolver(ctx: Context, dependencies: {
         }
 
         async onerror(error: Parameters<Handler['onerror']>[0] | ResolverError) {
+            if (error instanceof ResolverRecreateRequired && this instanceof ResolverDataHandler) {
+                this.response.body = { notice: error.message };
+                return;
+            }
             if (error instanceof ResolverError) {
                 this.response.status = error.status;
                 this.response.body = { error: error.message };
@@ -200,6 +206,7 @@ export function applyResolver(ctx: Context, dependencies: {
     }
 
     class ResolverPlayHandler extends ResolverHandler {
+        openingPlayer = true;
         async get() {
             const session = this.resolverSession!;
             this.response.template = 'xcpcio_resolver_play.html';
@@ -208,7 +215,7 @@ export function applyResolver(ctx: Context, dependencies: {
                 configUrl: this.base, scriptUrl: `${this.base}/sessions/${session._id}/script`,
                 runtimeJson: toScriptJson({
                     id: session._id, controlToken: session.controlToken, screensUrl: `/d/${encodeURIComponent(this.tdoc.domainId)}/contest/${this.tdoc.docId}/screens`,
-                    base: `${this.base}/sessions/${session._id}`, rehearsal: session.config.rehearsal,
+                    base: `${this.base}/sessions/${session._id}`, rehearsal: session.config?.rehearsal,
                 }),
             };
         }

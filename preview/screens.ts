@@ -11,7 +11,7 @@ import { ScreenDevices, screenClient, deviceItem, deviceState } from '../lib/scr
 import type { ContestLinks } from '../lib/links';
 import { ResolverSessions } from '../lib/resolver-sessions';
 import {
-    decodePoster, defaultScreenConfig, groupSources, hiddenBeforeStart, intervalTypes, maxPosterImages, presentationItem,
+    currentScreenType, decodePoster, defaultScreenConfig, groupSources, hiddenBeforeStart, intervalTypes, maxPosterImages, presentationItem,
     eligibleScreenReaction, reactionPlaylist, saveScreenConfig, screenCategories, screenData, ScreenError, screenLabels, screenProjection, ScreenType, screenTypes, screenVariants, standingsTypes, scalableTypes,
 } from '../lib/screens-data';
 
@@ -130,6 +130,7 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
                 if (url.pathname === site + '/data') json({ paired: false }); else json({ error: '设备未配对' }, 404);
                 return true;
             }
+            if (match) match[2] = currentScreenType(match[2]);
             if (match && (match[1] !== token || !screenTypes.includes(match[2] as ScreenType))) throw new ScreenError('大屏链接无效或已作废', 404);
             const type = device?.type || match![2] as ScreenType;
             const mediaBase = device ? site : `${base}/screen/${token}/${type}`;

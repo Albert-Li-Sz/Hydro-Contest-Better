@@ -9,7 +9,7 @@ import { specialAwardResults } from '../lib/special-awards';
 import type { BoardSettings } from '../lib/settings';
 import { toScriptJson } from '../lib/settings';
 import { defaultResolverConfig, parseResolverConfig, prepareResolver, ResolverError, resolverBoards, resolverCodeBase } from '../lib/resolver-data';
-import { ResolverSessions } from '../lib/resolver-sessions';
+import { ResolverRecreateRequired, ResolverSessions } from '../lib/resolver-sessions';
 import { previewDatabase } from './resolver-memory-db';
 
 export function createResolverPreview(env: Environment, logoNames: Record<string, string>, version: string, db = previewDatabase().db, links?: ContestLinks) {
@@ -59,7 +59,7 @@ export function createResolverPreview(env: Environment, logoNames: Record<string
                 response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(env.render('xcpcio_resolver_config.html', {
                     tdoc: { title: data.contest.contest_name }, assetBase: '/hydro-resolver', codeBase, settingsUrl: '/contest/demo/xcpcio-settings', contestUrl: '/contest/demo/scoreboard/xcpcio-plus',
                     runtimeJson: toScriptJson({
-                        base, contestUrl: '/contest/demo/scoreboard/xcpcio-plus', title: data.contest.contest_name,
+                        base, query: url.search, contestUrl: '/contest/demo/scoreboard/xcpcio-plus', title: data.contest.contest_name,
                         initialStats: {
                             teamCount: data.teams.length,
                             officialCount: data.teams.filter((team) => !team.group.includes('unofficial')).length,
@@ -88,13 +88,14 @@ export function createResolverPreview(env: Environment, logoNames: Record<string
             } else {
                 const match = /^\/sessions\/([a-f\d-]+)(?:\/(data|playback|delete|script))?$/.exec(url.pathname.slice(base.length));
                 if (!match) throw new ResolverError('Not found', 404);
-                const session = await sessions.get(scope, match[1]);
                 const operation = match[2];
+                const session = !operation ? await sessions.header(scope, match[1])
+                    : await sessions.get(scope, match[1], operation === 'delete' && request.method === 'POST');
                 if (!operation && request.method === 'GET') {
                     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(env.render('xcpcio_resolver_play.html', {
                         tdoc: { title: session.overview.title }, codeBase, configUrl: base, scriptUrl: `${base}/sessions/${session._id}/script`, runtimeJson: toScriptJson({
                             id: session._id, controlToken: session.controlToken, screensUrl: '/contest/demo/screens',
-                            base: `${base}/sessions/${session._id}`, rehearsal: session.config.rehearsal,
+                            base: `${base}/sessions/${session._id}`, rehearsal: session.config?.rehearsal,
                         }),
                     }));
                 } else if (operation === 'script' && request.method === 'GET') {
@@ -116,7 +117,8 @@ export function createResolverPreview(env: Environment, logoNames: Record<string
                 }
             }
         } catch (error) {
-            json({ error: error instanceof Error ? error.message : 'Invalid request' }, error instanceof ResolverError ? error.status : 400);
+            if (error instanceof ResolverRecreateRequired && url.pathname.endsWith('/data')) json({ notice: error.message });
+            else json({ error: error instanceof Error ? error.message : 'Invalid request' }, error instanceof ResolverError ? error.status : 400);
         }
         return true;
     };

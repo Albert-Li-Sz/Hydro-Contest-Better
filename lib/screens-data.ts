@@ -13,6 +13,10 @@ export const screenTypes = [
     'floor', 'balloons', 'announce', 'judges', 'poster', 'clarifications', 'problem-list',
 ] as const;
 export type ScreenType = typeof screenTypes[number];
+export function currentScreenType<T extends string>(type: T): T | 'problem-stats' {
+    return type === 'problem-colors' ? 'problem-stats' : type;
+}
+
 export const screenCategories: [string, ScreenType[]][] = [
     ['常用', ['scoreboard', 'leaders', 'tiles', 'first-solves', 'queue', 'clock', 'countdown', 'message', 'resolver']],
     ['统计图表', ['problem-stats', 'rank-trend', 'outcomes']],
@@ -128,7 +132,10 @@ export function normalizeScreenConfig(raw: unknown, base = defaultScreenConfig()
         config.locale = input.locale;
     }
     for (const type of screenTypes) {
-        const item = input.items?.[type];
+        let item = input.items?.[type];
+        if (item === undefined && type === 'problem-stats' && input.items?.['problem-colors']) {
+            item = { ...input.items['problem-colors'], variant: 'chart' };
+        }
         if (item === undefined) continue;
         if (!item || typeof item !== 'object' || Array.isArray(item)) throw new ScreenError(`${screenLabels[type]}配置无效`);
         const next = config.items[type];
@@ -142,8 +149,9 @@ export function normalizeScreenConfig(raw: unknown, base = defaultScreenConfig()
         }
         if (item.variant !== undefined) {
             const allowed = screenVariants[type]?.map(([value]) => value) || [''];
-            // Screens saved by v2.5 name the CCPCOJ 二代 resolver style '3d'.
-            const variant = type === 'resolver' && item.variant === '3d' ? 'ccpcoj2' : item.variant;
+            let variant = item.variant;
+            if (type === 'resolver' && variant === 'standard') variant = '2d';
+            if (type === 'resolver' && variant === '3d') variant = 'ccpcoj2';
             if (!allowed.includes(variant)) throw new ScreenError(`${screenLabels[type]}的样式无效`);
             next.variant = variant;
         }
