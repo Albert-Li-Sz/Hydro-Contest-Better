@@ -2,7 +2,7 @@ import type { BoardData } from '../board';
 import { balloonUnset, identityBoard, medalPool, problemColorOrNull, schoolGroup, schoolName } from '../board';
 import type { BoardSettings } from '../settings';
 import { awardsFor, medalCounts, type MedalPool } from '../settings';
-import { resolverAssetBase, resolverSchoolMark } from '../resolver-presentation';
+import { resolverAssetBase } from '../resolver-data';
 import type {
     AwardChain, ContestInfo, ContestStatus, GroupInfo, MediaType, OrganizationInfo, ProblemInfo, RunInfo, RunResult, TeamInfo, Verdict,
 } from './types';
@@ -158,7 +158,7 @@ export function buildContestInfo(source: LiveSource, { fallbackOrganizationLogo 
                 const realLogo = !!(logoId && /^[a-f\d]{12}$/.test(logoId));
                 const url = realLogo
                     ? `${resolverAssetBase}/logos/${logoId}.webp`
-                    : fallbackOrganizationLogo ? resolverSchoolMark : null;
+                    : fallbackOrganizationLogo ? `${resolverAssetBase}/assets/img/icpc-logo.png` : null;
                 organizations.set(organizationId, {
                     id: organizationId, displayName: school, fullName: school,
                     logo: url ? [{ type: 'Image', url }] : [],

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { powerPointExport } from './resolver-ccpcoj-check.mjs';
-import { actionIndicesFor, awardStops, operationsFor, teamJump } from '../resolver/public/js/playback-model.js';
+import { actionIndicesFor, awardStops, teamJump } from '../resolver/public/js/playback-model.js';
 
 const contest = '/contest/demo';
 const timeout = { timeout: 12000 };
@@ -16,15 +17,9 @@ const pairCode = async page => {
 async function resolver(context, base, image) {
     const page = await context.newPage();
     await page.addInitScript(() => {
-        window.teamPhotoPaint = { frame: 0, source: '' };
-        const transform = CanvasRenderingContext2D.prototype.setTransform;
         const draw = CanvasRenderingContext2D.prototype.drawImage;
-        CanvasRenderingContext2D.prototype.setTransform = function (...args) {
-            if (this.canvas.id === 'screen') window.teamPhotoPaint = { frame: window.teamPhotoPaint.frame + 1, source: '' };
-            return transform.apply(this, args);
-        };
         CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
-            if (this.canvas.id === 'screen' && source.currentSrc?.includes('/resolver/photos/')) window.teamPhotoPaint.source = source.currentSrc;
+            if (this.canvas.id === 'screen' && source.currentSrc?.includes('/resolver/photos/')) window.paintedTeamPhoto = source.currentSrc;
             return draw.call(this, source, ...args);
         };
     });
@@ -52,17 +47,16 @@ async function resolver(context, base, image) {
     await page.locator('#start-btn').click();
     await page.waitForFunction(() => window.ICPCResolver?.game);
     const game = await page.evaluate(() => window.ICPCResolver.game);
-    const actions = actionIndicesFor(game.script);
-    const operations = operationsFor(game);
+    const actions = actionIndicesFor(game.steps);
     // The bronze zone begins before the cursor first reaches the zone's lowest row.
     const bronze = new Set(game.contest.awards.filter(a => /bronze/.test(a.id)).flatMap(a => a.teamIds));
-    const lowest = Math.max(...operations.filter(operation => operation.type === 'honor' && bronze.has(operation.teamId)).map(operation => operation.row));
+    const lowest = Math.max(...game.steps.filter(s => s.type === 'selectTeam' && s.selectType !== 'NORMAL' && Number.isInteger(s.row) && bronze.has(s.teamIds[0])).map(s => s.row));
     const stop = awardStops(game)[0];
     const position = actions.indexOf(stop);
     assert.ok(position > 0);
-    const entering = operations[actions[position + 1]];
+    const entering = game.steps[actions[position + 1]];
     assert.equal(entering.row, lowest);
-    const early = operations.slice(0, stop + 1).filter(operation => operation.type === 'focus' && operation.row <= lowest);
+    const early = game.steps.slice(0, stop + 1).map((s, i) => ({ i, type: s.type, selectType: s.selectType, row: s.row, team: s.teamIds?.[0] })).filter(s => s.type === 'selectTeam' && Number.isInteger(s.row) && s.row <= lowest);
     assert.deepEqual(early, [], JSON.stringify({ stop, lowest, entering, stops: awardStops(game) }));
     const at = i => page.waitForFunction(index => window.ICPCResolver.index === index, i, timeout);
     await page.keyboard.press('j'); await page.keyboard.press('j'); await at(stop);
@@ -78,21 +72,16 @@ async function resolver(context, base, image) {
     assert.equal(await page.evaluate(() => window.ICPCResolver.index), stop);
     await page.keyboard.press('g'); await page.keyboard.press('j'); await at(ahead);
     await page.keyboard.press('i'); await page.keyboard.press('i');
-    const back = teamJump(game, actions, actions.indexOf(ahead), -10);
-    await at(back ?? ahead);
-    if (back === null) {
-        await page.getByText('已在开头', { exact: true }).waitFor();
-        await page.evaluate(index => window.ICPCResolver.jumpTo(index), actions[position - 1]);
-    }
+    await at(teamJump(game, actions, actions.indexOf(ahead), -10));
     await page.locator('#btn-award').click(); await at(stop);
     await page.locator('#btn-prev').click(); await at(actions[position - 1]);
-    const award = actions.find(i => i > stop && operations[i].type === 'teamAward');
+    const award = actions.find(i => i > stop && game.steps[i].type === 'presentation' && game.steps[i].screen === 'teamAward');
     assert.ok(award);
     for (const i of actions.slice(position).filter(i => i <= award)) {
         await page.locator('#btn-next').click(); await at(i);
     }
-    await page.waitForFunction(() => window.teamPhotoPaint.source, null, timeout);
-    const photo = await page.evaluate(() => window.teamPhotoPaint.source);
+    await page.waitForFunction(() => window.paintedTeamPhoto, null, timeout);
+    const photo = await page.evaluate(() => window.paintedTeamPhoto);
     assert.ok((await context.request.get(photo)).ok());
     return { url: photo, page };
 }
@@ -238,14 +227,13 @@ async function devices(context, browser, base, photo) {
         assert.ok((await context.request.get(oldFixed)).ok());
         await admin.locator('#screen-connect').click(); await connect(await pairCode(display), true);
         await program(display, 'team-intro');
-        const lastPhotoFrame = await photo.page.evaluate(() => window.teamPhotoPaint.frame);
         const revoke = await context.request.post(base + '/manage/xcpcio-users', { data: { operation: 'revoke_links',
             payload: JSON.stringify({ contest: 'system/6740a0000000000000000001' }) } });
         const result = await revoke.json();
         assert.ok(result.links.some(r => r.id === 'screen-devices' && r.count === 1 && !r.error));
         await program(display, 'pair');
         assert.equal((await context.request.get(photo.url)).status(), 404);
-        await photo.page.waitForFunction(frame => window.teamPhotoPaint.frame > frame && !window.teamPhotoPaint.source, lastPhotoFrame, timeout);
+        await photo.page.waitForFunction(url => window.ICPCResolver.view._images.get(new URL(url).pathname)?.failed, photo.url, timeout);
         assert.equal((await context.request.get(oldFixed)).status(), 404);
         await admin.reload();
         const newFixed = new URL((await runtime(admin, 'screens-runtime')).linkBase + '/scoreboard/data', base).href;
@@ -262,18 +250,7 @@ export async function closingCeremony(browser, base, folder) {
     };
     try {
         await save({});
-        const sample = await context.newPage();
-        const encoded = await sample.evaluate(() => {
-            const canvas = document.createElement('canvas');
-            canvas.width = 540;
-            canvas.height = 360;
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#24567e'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.fillStyle = '#f0bb68'; ctx.fillRect(160, 60, 220, 170);
-            return canvas.toDataURL('image/png').split(',')[1];
-        });
-        await sample.close();
-        const image = { name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from(encoded, 'base64') };
+        const image = { name: 'photo.png', mimeType: 'image/png', buffer: await readFile(new URL('../resolver/public/assets/img/id.png', import.meta.url)) };
         const photo = await resolver(context, base, image);
         await audience(context, base, save); await save({});
         await slides(context, browser, base, folder, image);

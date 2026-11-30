@@ -19,7 +19,7 @@ body.fullscreen.idle #screen { cursor: none; }
   --unit: calc(clamp(10px, min(1.42vw, 2.4vh), 30px) * var(--screen-scale, 1));
   box-sizing: border-box; height: 100%; padding: 1.5vh 1vw 1vh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
   background: #000;
-  color: #fff; font: 400 var(--unit)/1.24 "Resolver Inter", "Resolver Noto Sans SC", "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+  color: #fff; font: 400 var(--unit)/1.24 "Contest Heros", "PingFang SC", "Microsoft YaHei", "Contest Noto Sans SC", Arial, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 #screen-content .screen-heading { border-bottom: 1px solid #fff; padding: 0 4rem .25em; text-align: center; }

@@ -1,210 +1,125 @@
-const timelines = new WeakMap();
-
-function publicCell(cell) {
-  if (!cell) return { status: 'unattempted', attempts: 0, time: null, pending: 0, penaltyCount: 0, firstToSolve: false };
-  return {
-    status: cell.status, attempts: cell.attempts, time: cell.time,
-    ...(cell.timeSeconds === undefined ? {} : { timeSeconds: cell.timeSeconds }),
-    pending: cell.pending, penaltyCount: cell.penaltyCount, firstToSolve: cell.firstToSolve,
-  };
-}
-
-export function publicInitialState({ contest, initialState }) {
-  const teams = new Set(contest.teams.map(({ id }) => id));
-  const results = initialState.results || {};
-  return {
-    order: (initialState.order || []).filter(id => teams.has(id)),
-    results: Object.fromEntries(Array.from(teams, id => [
-      id, Object.hasOwn(results, id) && Array.isArray(results[id])
-        ? results[id].slice(0, contest.problems.length).map(publicCell) : [],
-    ])),
-    ...(Number.isFinite(initialState.freezeTimeMs) ? { freezeTimeMs: initialState.freezeTimeMs } : {}),
-  };
-}
-
-function releasedAward(award, teamIds) {
-  const { id, citation, awardType, displayMode } = award;
-  return { id, citation, awardType, displayMode, teamIds };
-}
-
-function placementAward(award) {
-  return /^(podium-|rank-|winner$)/.test(award.id || '') || ['winner', 'rank'].includes(award.awardType);
-}
-
-function timeline(script) {
-  const cached = timelines.get(script);
-  if (cached) return cached;
-  const operations = [];
-  const publicOperations = [];
-  const firstFocus = new Map();
-  const finalRows = new Map();
-  script.forEach((event, eventIndex) => {
-    const add = (type, fields = {}, releasedFields = fields) => {
-      const address = { position: operations.length, eventIndex };
-      const operation = { ...address, type, ...fields };
-      operations.push(operation);
-      if (releasedFields === fields) publicOperations.push(operation);
-      else if (releasedFields === null) publicOperations.push({ ...address, type: 'hold' });
-      else publicOperations.push({ ...address, type, ...releasedFields });
-    };
-    switch (event.type) {
-      case 'title':
-      case 'board':
-      case 'bottom':
-        add(event.type);
-        break;
-      case 'focus': {
-        const { teamId, row } = event;
-        if (!firstFocus.has(row)) firstFocus.set(row, operations.length);
-        finalRows.set(teamId, row);
-        add('focus', { teamId, row });
-        break;
-      }
-      case 'reveal': {
-        const { teamId, problemIndex, cell, fromRow, toRow } = event;
-        add('problem', { teamId, problemIndex });
-        add('reveal', { teamId, problemIndex, cell: publicCell(cell), fromRow, toRow });
-        break;
-      }
-      case 'honor': {
-        const { teamId, row, firstSolve } = event;
-        const awards = event.awards.map(award => releasedAward(award, [teamId]));
-        const released = awards.filter(award => !placementAward(award));
-        const fields = { teamId, row, awards, firstSolve };
-        add('honor', fields, released.length === awards.length ? fields : released.length ? { ...fields, awards: released } : null);
-        if (event.page) {
-          const publicPage = released.some(award => award.displayMode === 'detail');
-          add('teamAward', { teamId }, publicPage ? { teamId } : null);
-          add('return', {}, publicPage ? {} : null);
-        }
-        break;
-      }
-      case 'roll': {
-        const teamIds = event.teamIds.slice();
-        const fields = { award: releasedAward(event.award, teamIds), teamIds };
-        const publicPage = !placementAward(event.award);
-        add('roll', fields, publicPage ? fields : null);
-        add('return', {}, publicPage ? {} : null);
-        break;
-      }
-      case 'finale':
-        add('finale', { podium: event.podium.map(({ place, name, teamIds }) => ({ place, name, teamIds: teamIds.slice() })) });
-        break;
-      default:
-        throw new TypeError('无效的滚榜剧本事件');
-    }
+/** Visible manual actions; shared by presenter and server validation. */
+export function actionIndicesFor(steps) {
+  const firstBoard = steps.findIndex((step) => step.type === 'presentation' && step.screen === 'scoreboard');
+  return steps.flatMap((step, i) => {
+    if (step.type === 'delay' || step.type === 'pause') return [];
+    if (step.role === 'setup') return [];
+    if (firstBoard >= 0 && i < firstBoard && step.type !== 'presentation') return [];
+    return [i];
   });
-  const result = { operations, publicOperations, indices: operations.map(({ position }) => position), firstFocus, finalRows };
-  timelines.set(script, result);
-  return result;
-}
-
-export function operationsFor(game) {
-  return timeline(game.script).operations;
-}
-
-export function publicOperationsFor(game) {
-  return timeline(game.script).publicOperations;
-}
-
-export function actionIndicesFor(script) {
-  return timeline(script).indices;
 }
 
 export function startIndexFor(game) {
-  return operationsFor(game)[0]?.position ?? -1;
+  const screen = game.options?.startScreen === 'scoreboard' ? 'scoreboard' : 'splash';
+  const index = game.steps.findIndex((step) => step.type === 'presentation' && step.screen === screen);
+  return index >= 0 ? index : (actionIndicesFor(game.steps)[0] ?? -1);
 }
 
-const paces = [
-  { focus: 520, verdict: 400, hold: 2800, move: 1.25 },
-  { focus: 300, verdict: 270, hold: 2000, move: 1 },
-  { focus: 145, verdict: 150, hold: 1300, move: .7 },
-];
-export const awardPageMs = 5600;
-
-export function playbackPace(speed) {
-  if (Number(speed) > 0 && Number(speed) <= 2) return paces[0];
-  return Number(speed) >= 8 ? paces[2] : paces[1];
-}
-
+/** Reuse the engine's pacing at the selected automatic playback rate. */
 export function fastForwardDelayFor(game, index, nextIndex) {
-  const current = operationsFor(game)[index];
-  const pace = playbackPace(game.options?.autoplaySpeed);
-  if (!current || nextIndex <= index) return 0;
-  if (current.type === 'roll') return pace.hold + awardPageMs * Math.max(0, Math.ceil(current.teamIds.length / 7) - 1);
-  if (current.type === 'teamAward') {
-    const awards = game.script[current.eventIndex].awards.length;
-    return pace.hold + awardPageMs * Math.max(0, Math.ceil(awards / 6) - 1);
+  const current = game.steps[index];
+  if (current?.role === 'intro-bottom') return current.durationMs || 650;
+  if (current?.role === 'manual-entry') return 80;
+  let delay = 0;
+  for (let i = index + 1; i < nextIndex; i++) {
+    if (game.steps[i].type === 'delay') delay += game.steps[i].ms;
   }
-  if (current.type === 'bottom') return pace.focus * 2;
-  return current.type === 'reveal' ? pace.verdict + pace.focus : pace.focus;
+  if (!delay) delay = current?.type === 'scroll' ? 160 : 400;
+  // Persisted older sessions have no autoplaySpeed; retain their duration factor.
+  const factor = game.options?.autoplaySpeed == null ? Number(game.options?.speedFactor) || 1 : 1;
+  return Math.max(16, Math.round(delay * factor / (current?.speedMultiplier || 1)));
 }
 
 export function nextAutomaticAction(game, actions, position) {
-  if (game.options?.autoplay === false) return null;
+  if (game.options?.autoplay === false || position < 0) return null;
   const index = actions[position];
   const nextIndex = actions[position + 1];
-  const operations = operationsFor(game);
-  const current = operations[index];
-  const next = operations[nextIndex];
-  if (!current || !next || next.type === 'finale') return null;
-  const auto = game.script[current.eventIndex].auto;
-  const nextAuto = game.script[next.eventIndex].auto;
-  if (!(auto && (nextAuto || next.type === 'focus') || current.type === 'bottom' && nextAuto)) return null;
+  if (nextIndex == null) return null;
+  const step = game.steps[index];
+  const enteringManual = step?.role === 'manual-entry' && game.steps[nextIndex]?.type === 'selectTeam';
+  if (step?.phase !== 'fast' && !enteringManual && !(step?.role === 'intro-bottom' && game.steps[nextIndex]?.phase === 'fast')) return null;
   return { index: nextIndex, delay: fastForwardDelayFor(game, index, nextIndex) };
 }
 
-export function medalTier(award) {
-  const id = String(award.id || '').toLowerCase();
-  const tier = /(?:^|[-_])(gold|silver|bronze)(?:$|[-_])/.exec(id)?.[1];
-  if (award.awardType !== 'medal' && !/^(?:medal[-_]\w+|\w+[-_]medal)$/.test(id)) return null;
-  if (tier) return tier;
-  const citation = String(award.citation || '');
-  return /\b(gold|silver|bronze)\b/i.exec(citation)?.[1].toLowerCase()
-    || ({ 金: 'gold', 银: 'silver', 铜: 'bronze' })[/[金银铜]/.exec(citation)?.[0]] || null;
-}
-
+/** Reveal order shared with the host's printable script. */
 export function tierOrder(award) {
-  const id = award.id || '';
+  const id = award.id;
   if (id === 'honors') return 1;
   if (id === 'high-honors') return 2;
   if (id === 'highest-honors') return 3;
-  const medal = medalTier(award);
-  if (medal) return { bronze: 4, silver: 5, gold: 6 }[medal];
-  return placementAward(award) ? 7 : 0;
+  if (award.awardType === 'medal' || /^medal-|-medal$/.test(id)) return /bronze/.test(id) ? 4 : /silver/.test(id) ? 5 : 6;
+  if (/^podium-|^rank-|^winner$/.test(id) || award.awardType === 'winner' || award.awardType === 'rank') return 7;
+  return 0;
 }
 
-export const hasRows = game => timeline(game.script).firstFocus.size > 0;
-
-export function awardStops(game) {
-  const { firstFocus, finalRows } = timeline(game.script);
-  const lowest = new Map();
+function tierTeams(game) {
+  const tiers = new Map();
   for (const award of game.contest.awards || []) {
     const tier = tierOrder(award);
     if (!tier || award.displayMode === 'ignore') continue;
     for (const id of award.teamIds) {
-      const row = finalRows.get(id);
-      if (row !== undefined) lowest.set(tier, Math.max(lowest.get(tier) ?? -1, row));
+      if (!tiers.has(id)) tiers.set(id, new Set());
+      tiers.get(id).add(tier);
     }
   }
-  const stops = Array.from(lowest.values(), row => firstFocus.get(row) - 1);
-  return [...new Set(stops)].filter(stop => stop >= 0).sort((a, b) => a - b);
+  return tiers;
+}
+// The row the resolver's cursor is on; sessions created before 2.1.0 have none.
+const rowOf = (step) => step?.type === 'selectTeam' && step.teamIds?.length === 1 && Number.isInteger(step.row) ? step.row : null;
+const rowSelect = (step) => rowOf(step) !== null && step.selectType === 'NORMAL';
+export const hasRows = (game) => game.steps.some(rowSelect);
+
+/**
+ * Where each award zone begins: before the cursor first reaches the zone's lowest row, so every
+ * team below has been resolved and the zone's first team is next. A zone's lowest row is the
+ * lowest final row among its teams, read from their award highlights.
+ */
+export function awardStops(game) {
+  const tiers = tierTeams(game);
+  const actions = actionIndicesFor(game.steps);
+  if (!hasRows(game)) {
+    // Older sessions: before the first selection of a team of each tier.
+    const reached = new Set();
+    const stops = new Set();
+    for (let i = 1; i < actions.length; i++) {
+      const step = game.steps[actions[i]];
+      if (step.type !== 'selectTeam' || step.teamIds?.length !== 1) continue;
+      for (const tier of tiers.get(step.teamIds[0]) || []) {
+        if (!reached.has(tier)) stops.add(actions[i - 1]);
+        reached.add(tier);
+      }
+    }
+    return [...stops];
+  }
+  const lowest = new Map();
+  for (const step of game.steps) {
+    const row = rowOf(step);
+    if (row === null || step.selectType === 'NORMAL') continue;
+    for (const tier of tiers.get(step.teamIds[0]) || []) lowest.set(tier, Math.max(lowest.get(tier) ?? -1, row));
+  }
+  const stops = new Set();
+  for (const row of lowest.values()) {
+    const at = actions.findIndex((index, i) => i > 0 && rowSelect(game.steps[index]) && game.steps[index].row <= row);
+    if (at > 0) stops.add(actions[at - 1]);
+  }
+  return [...stops].sort((a, b) => a - b);
 }
 
+/**
+ * Ten teams on (delta 10) or back (delta -10): before the cursor first reaches the row that many
+ * rows above or below the current one. Forward stops short of the top row, which stays manual.
+ */
 export function teamJump(game, actions, position, delta) {
-  const { operations, firstFocus } = timeline(game.script);
-  if (!firstFocus.size || !Number.isInteger(delta) || !delta) return null;
+  if (!hasRows(game)) return null;
   const current = actions[position] ?? -1;
-  let row = firstFocus.size;
-  for (let i = current; i >= 0; i--) {
-    if (operations[i].type !== 'focus') continue;
-    row = operations[i].row;
-    break;
-  }
-  const target = Math.max(0, row - delta);
-  const stop = (firstFocus.get(target) ?? 0) - 1;
-  if (stop < 0 || (delta > 0 ? stop <= current : stop >= current)) return null;
-  return stop;
+  let row = null;
+  for (let i = Math.min(current, game.steps.length - 1); i >= 0 && row === null; i--) if (rowSelect(game.steps[i])) row = game.steps[i].row;
+  if (row === null) row = game.steps.find(rowSelect).row + 1;
+  const target = delta > 0 ? Math.max(0, row - delta) : row - delta;
+  const at = actions.findIndex((index, i) => i > 0 && rowSelect(game.steps[index]) && game.steps[index].row <= target);
+  if (at <= 0) return null;
+  const stop = actions[at - 1];
+  return delta > 0 ? (stop > current ? stop : null) : (stop < current ? stop : null);
 }
 
 export function nextAwardStop(game, actions, position, stops = awardStops(game)) {

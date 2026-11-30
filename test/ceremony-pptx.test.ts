@@ -4,7 +4,7 @@ import { ceremonyKey, ceremonyPptx, parseCeremonyLayout } from '../lib/ceremony-
 import { ceremonyDefaults, type ceremonySlides } from '../lib/ceremony-slides';
 import { readZip } from '../lib/ccs/zip';
 import { defaultResolverConfig, parseResolverConfig, prepareResolver, resolverBoards } from '../lib/resolver-data';
-import { buildScriptGame } from '../resolver/server/lib/game.js';
+import { buildGame } from '../resolver/server/lib/engine.js';
 import { defaultSettings } from '../lib/settings';
 import { demoData } from './fixture';
 
@@ -45,24 +45,23 @@ it('requires a current deck and background and finite, measured positions', () =
     expect(() => parseCeremonyLayout(JSON.stringify(fit), deck, 13)).toThrow('排版');
 });
 
-it('defaults to the standard renderer, accepts saved renderer choices and limits replay to public events', () => {
+it('preserves the default original renderer, validates the CCPCOJ options and limits replay to public events', () => {
     const settings = { ...defaultSettings, podiumEnabled: true };
     const data = demoData();
     const defaults = defaultResolverConfig(settings, true);
-    expect(defaults.renderer).toBe('standard');
-    expect(parseResolverConfig({ renderer: '2d' }, defaults).renderer).toBe('standard');
+    expect(defaults.renderer).toBe('2d');
     expect(() => parseResolverConfig({ renderer: 'other' }, defaults)).toThrow();
-    // Configurations and sessions saved by an early version call the CCPCOJ 二代 style '3d'.
+    // Configurations and sessions saved by v2.5 call the CCPCOJ 二代 style '3d'.
     expect(parseResolverConfig({ renderer: '3d' }, defaults).renderer).toBe('ccpcoj2');
     expect(parseResolverConfig({ renderer: 'ccpcoj' }, defaults).renderer).toBe('ccpcoj');
     const config = parseResolverConfig({ renderer: 'ccpcoj2', freezeMode: 'custom', freezeAtSeconds: 3600 }, defaults);
     const { game, snapshot } = prepareResolver(data, resolverBoards(data, settings, true), config, { contestId: 'c', ended: true, capturedAt: new Date(), logoNames: {} });
-    expect(() => buildScriptGame(snapshot, { renderer: 'other' })).toThrow('滚榜样式');
-    expect(buildScriptGame(snapshot, { renderer: '3d' }).options.renderer).toBe('ccpcoj2');
+    expect(() => buildGame(snapshot, { renderer: 'other' })).toThrow('滚榜样式');
+    expect(buildGame(snapshot, { renderer: '3d' }).options.renderer).toBe('ccpcoj2');
     expect(game.options.renderer).toBe('ccpcoj2');
     const replay = game.initialState.replay as number[][];
     expect(replay).toHaveLength(data.submissions.filter(r => r.timestamp <= 3600000).length);
     expect(replay.every(([ms,t,p]) => ms <= 3600000 && !!game.contest.teams[t] && !!game.contest.problems[p])).toBe(true);
-    expect(game.script.filter(event => event.type === 'finale')).toHaveLength(1);
-    expect(game.script.at(-1)).toMatchObject({ type: 'finale', podium: expect.arrayContaining([expect.objectContaining({ place: 0 })]) });
+    expect(game.steps.filter(s => s.podium)).toHaveLength(1);
+    expect(game.steps.at(-2)).toMatchObject({ role: 'finale', podium: expect.arrayContaining([expect.objectContaining({ place: 0 })]) });
 });

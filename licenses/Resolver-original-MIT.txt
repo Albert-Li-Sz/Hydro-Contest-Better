@@ -1,3 +1,8 @@
+Original contributions to ICPC Resolver Web are distributed under the MIT
+License below. This does not relicense ICPC Tools code, ports, fonts, images,
+or other third-party materials. See THIRD_PARTY_NOTICES.md and the bundled
+license texts for those components.
+
 MIT License
 
 Copyright (c) 2026 ICPC Resolver Web contributors

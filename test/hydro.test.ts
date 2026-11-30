@@ -37,8 +37,7 @@ vi.mock('hydrooj', () => {
         STATUS: Object.fromEntries(names.map((name, index) => [`STATUS_${name}`, index + 1])),
         PERM: { PERM_EDIT_CONTEST: 1n, PERM_VIEW_CONTEST_HIDDEN_SCOREBOARD: 2n, PERM_VIEW_USER_PRIVATE_INFO: 4n },
         PRIV: { PRIV_USER_PROFILE: 1 },
-        BUILTIN_ROLES: {}, DocumentModel: {}, DomainModel: {}, StorageModel: {},
-        ProblemModel: { getList: vi.fn(async () => ({})) },
+        BUILTIN_ROLES: {}, DocumentModel: {}, DomainModel: {}, ProblemModel: {}, StorageModel: {},
         SettingModel: { langs: {} }, SystemModel: { get: () => undefined },
         avatar: () => '/avatar.png', getAlphabeticId: (index: number) => String.fromCharCode(65 + index),
         NotFoundError: class extends Error {}, ValidationError: class extends Error {}, ForbiddenError: class extends Error {},
@@ -711,7 +710,7 @@ describe('Hydro Resolver routes', () => {
         await data.prepare('system', tid(), sid);
         await expect(data.get()).rejects.toThrow('令牌');
         data.request.headers['x-resolver-control'] = token;
-        await data.get(); expect(data.response.body.script.length).toBeGreaterThan(0);
+        await data.get(); expect(data.response.body.steps.length).toBeGreaterThan(0);
         const list = app.resolver('_sessions'); list.user.own = () => true;
         await list.prepare('system', tid()); await list.get();
         expect(JSON.stringify(list.response.body)).not.toContain(token);
@@ -740,20 +739,15 @@ describe('Hydro Resolver routes', () => {
         await expect(guest.prepare('system', tid(), token, 'nope')).rejects.toThrow('作废');
         await guest.prepare('system', tid(), token, 'scoreboard'); await guest.get('system');
         const body = guest.response.body;
-        expect(body.item).toMatchObject({ type: 'scoreboard', boardId: 'all' });
+        expect(body.item).toEqual({ type: 'scoreboard' });
         expect(body.data.frozen).toBe(true);
         expect(body.data.results['1'][0].status).toBe('pending');
         expect(JSON.stringify(body)).not.toMatch(/张三|南京晓庄学院/);
         const queue = app.screens('_data'); await queue.prepare('system', tid(), token, 'queue'); await queue.get('system');
-        expect(queue.response.body.item).toMatchObject({ type: 'queue', variant: 'queue' });
-        expect(queue.response.body.data.recentSubmissions[0]).toMatchObject({ teamId: '1', status: 'pending' });
+        expect(queue.response.body.item).toEqual({ type: 'queue', variant: 'queue' });
+        expect(queue.response.body.data.contest.submissions[0]).toMatchObject({ teamId: '1', status: 'pending' });
         const message = app.screens('_data'); await message.prepare('system', tid(), token, 'message'); await message.get('system');
-        expect(message.response.body.item).toMatchObject({ type: 'message', text: '封榜' });
-        const clock = app.screens('_data'); await clock.prepare('system', tid(), token, 'clock'); await clock.get('system');
-        expect(clock.response.body.data).toMatchObject({ frozen: true, timing: {
-            startTime: state.contest.beginAt.getTime(), endTime: state.contest.endAt.getTime(),
-        } });
-        expect(clock.response.body.data.contest).not.toHaveProperty('teams');
+        expect(message.response.body.item).toEqual({ type: 'message', text: '封榜' });
 
         state.started = false;
         const early = app.screens('_data'); await early.prepare('system', tid(), token, 'scoreboard'); await early.get('system');
@@ -762,59 +756,6 @@ describe('Hydro Resolver routes', () => {
         await admin.postResetToken();
         expect(admin.response.body.linkBase).not.toContain(token);
         await expect(app.screens('_view').prepare('system', tid(), token, 'clock')).rejects.toThrow('作废');
-    });
-    it('keeps Hydro and delivery color names on screens and shows only public labels', async () => {
-        vi.useFakeTimers({ toFake: ['Date'] });
-        try {
-            const beforeFreeze = state.contest.beginAt.getTime() + 20 * 60_000;
-            const afterFreeze = state.contest.lockAt.getTime() + 1000;
-            vi.setSystemTime(beforeFreeze);
-            state.ended = false;
-            state.contest.pids = [100, 101, 102, 103];
-            state.contest.balloon = {
-                100: { color: '#e2e8f0', name: '浅灰' },
-                101: { color: '#334455', name: '海蓝' },
-                102: { color: '#307028', name: '墨绿' },
-            };
-            state.entries[0].journal = [{ ...state.entries[0].journal[0], pid: 102 }];
-            const settings = {
-                ...defaultSettings,
-                ccpcBoard: { ...defaultSettings.ccpcBoard, enabled: true, reveal: 1 },
-                enabled: true, teamColors: false, colors: { 102: { hex: '#487ac0', name: '配送蓝' } },
-            };
-            const app = setup(new Map([[`system/${tid()}`, { settings }]]));
-            await app.init();
-            const admin = app.screens(); admin.user.own = () => true;
-            await admin.prepare('system', tid()); await admin.get();
-            const token = JSON.parse(admin.response.body.runtimeJson).linkBase.split('/').pop();
-            const readScreen = async (type: string) => {
-                const guest = app.screens('_data'); guest.user._id = 0;
-                await guest.prepare('system', tid(), token, type); await guest.get('system');
-                return guest.response.body.data;
-            };
-            const readColors = () => readScreen('problem-colors');
-            expect(await readColors()).toEqual({ perTeam: false, problemColors: [
-                { label: 'C', color: '#487ac0', name: '配送蓝' },
-            ] });
-            vi.setSystemTime(afterFreeze);
-            state.locked = true;
-            expect((await readColors()).problemColors).toEqual([
-                { label: 'A', color: '#e2e8f0', name: '浅灰' },
-                { label: 'B', color: '#334455', name: '海蓝' },
-                { label: 'C', color: '#487ac0', name: '配送蓝' },
-                { label: 'D', color: null },
-            ]);
-            expect((await readScreen('problem-list')).map((row: { color: string }) => row.color))
-                .toEqual(['#e2e8f0', '#334455', '#487ac0', '#e2e8f0']);
-            settings.teamColors = true;
-            vi.setSystemTime(afterFreeze + 4000);
-            expect(await readColors()).toEqual({ perTeam: true, problemColors: [] });
-            settings.enabled = false;
-            vi.setSystemTime(afterFreeze + 8000);
-            expect((await readColors()).problemColors[2]).toEqual({ label: 'C', color: '#307028', name: '墨绿' });
-        } finally {
-            vi.useRealTimers();
-        }
     });
     it('runs the live module: console for managers only, a revocable token for OBS, public data', async () => {
         state.locked = true;
@@ -1060,7 +1001,7 @@ describe('Hydro Resolver routes', () => {
         expect(app.routeNames().some((name) => name.startsWith('contest_xcpcio_live'))).toBe(false);
         expect(app.routeNames()).toContain('contest_xcpcio_screens');
     });
-    it('shows only the public resolver operations through the audience position', async () => {
+    it('shows a resolver session read-only to the audience screen, without future steps', async () => {
         const app = setup(); await app.init();
         const creator = app.resolver('_sessions'); creator.user.own = () => true;
         creator.user.hasPerm = (perm: bigint) => perm === 4n; // sees private identity
@@ -1074,9 +1015,9 @@ describe('Hydro Resolver routes', () => {
         const screen = app.screens('_data'); await screen.prepare('system', tid(), token, 'resolver'); await screen.get('system');
         const { game, playback, session } = screen.response.body;
         expect(session).toBe(sid);
-        expect(game.operations).toHaveLength(playback.index + 1);
-        expect(game.contest).not.toHaveProperty('awards');
-        expect(JSON.stringify(screen.response.body)).not.toMatch(/controlToken|autoStopTeamId|totalActions/);
+        expect(game.steps).toHaveLength(playback.index + 1);
+        expect(game.contest.awards).toEqual([]);
+        expect(JSON.stringify(screen.response.body)).not.toMatch(/controlToken|autoStopTeamId/);
         // The venue display shows the snapshot as the presenter sees it, identity included.
         expect(JSON.stringify(game.contest.teams)).toContain('南京晓庄学院');
         // A second audience screen at the same progress reuses the snapshot instead of rebuilding it.
@@ -1084,11 +1025,11 @@ describe('Hydro Resolver routes', () => {
         const before = vi.mocked(UserModel.getList).mock.calls.length;
         const reads = vi.spyOn(ResolverSessions.prototype, 'read');
         const other = app.screens('_data'); await other.prepare('system', tid(), token, 'resolver'); await other.get('system');
-        expect(other.response.body.game.operations).toHaveLength(game.operations.length);
+        expect(other.response.body.game.steps).toHaveLength(game.steps.length);
         expect(vi.mocked(UserModel.getList).mock.calls.length).toBe(before);
         expect(reads).not.toHaveBeenCalled();
         reads.mockRestore();
-        const poll = app.screens('_data'); await poll.prepare('system', tid(), token, 'resolver'); await poll.get('system', playback.revision, sid, playback.index);
+        const poll = app.screens('_data'); await poll.prepare('system', tid(), token, 'resolver'); await poll.get('system', playback.revision, sid);
         expect(poll.response.body.game).toBeUndefined();
         expect(poll.response.body.playback).toEqual(playback);
         // A presenter may cast their own session, and a spectator with the matching baseline gets only new reveals.
@@ -1100,23 +1041,18 @@ describe('Hydro Resolver routes', () => {
         expect(presenter.response.body).toMatchObject({ sessionId: sid, audienceUrl: expect.stringContaining('/resolver') });
         await expect(admin.postBindResolver('system', sid)).rejects.toThrow('不属于');
         const dbSession = [...app.resolverTables.get('xcpcio.resolver.sessions')!.values()][0] as any;
-        const next = playback.index + 1;
+        const next = dbSession.actions.find((index: number) => index > playback.index);
         const host = app.resolver('_playback'); host.user.own = () => true;
         host.request.headers['x-resolver-control'] = dbSession.controlToken;
         await host.prepare('system', tid(), sid); await host.post('system', next, playback.revision);
         await poll.get('system', playback.revision, sid, playback.index);
         expect(poll.response.body.game).toBeUndefined();
-        expect(poll.response.body.delta).toMatchObject({ from: playback.index, operations: expect.any(Array) });
+        expect(poll.response.body.delta).toMatchObject({ from: playback.index, steps: expect.any(Array) });
         const delta = poll.response.body.delta;
         await poll.get('system', playback.revision, sid);
-        expect([...game.operations, ...delta.operations]).toEqual(poll.response.body.game.operations);
+        expect([...game.steps, ...delta.steps]).toEqual(poll.response.body.game.steps);
         await poll.get('system', playback.revision, sid, next);
         expect(poll.response.body.game).toBeDefined();
-        await admin.post('system', JSON.stringify({ items: { resolver: { sessionId: sid, variant: '2d' } } }));
-        await poll.prepare('system', tid(), token, 'resolver');
-        await poll.get('system');
-        expect(poll.response.body.renderer).toBe('standard');
-        expect(poll.response.body).not.toHaveProperty('legacy');
     });
     it('asks a contestant (not contest staff) to open the capture window while 画面采集 is on and the contest has not ended', async () => {
         const db = previewDatabase();

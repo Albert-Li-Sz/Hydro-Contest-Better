@@ -20,7 +20,6 @@ import { venueOps } from './venue-ops-check.mjs';
 import { resolverCcpcoj } from './resolver-ccpcoj-check.mjs';
 import { resolverAudience } from './resolver-audience-check.mjs';
 import { liveOverlays } from './live-overlays-check.mjs';
-import { screenMatrix } from './screens-check.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const contest = '/contest/demo';
@@ -37,7 +36,7 @@ const themed = [
 const plain = ['/xcpcio-screen', `${contest}/live-capture/me?as=1`, `${contest}/problems?as=1`, `${contest}/presence?phase=before`,
     ...['controls', 'capture', 'scoreboard', 'ticker', 'teamSpotlight', 'contestInfo'].map((page) => `${contest}/live/admin/${page}`), `${contest}/live/admin`];
 const screens = ['scoreboard', 'leaders', 'tiles', 'first-solves', 'queue', 'clock', 'countdown', 'message', 'resolver', 'problem-stats',
-    'rank-trend', 'outcomes', 'groups', 'logo-wall', 'team-intro', 'problem-colors', 'floor', 'balloons', 'announce', 'judges', 'poster',
+    'rank-trend', 'outcomes', 'groups', 'logo-wall', 'team-intro', 'floor', 'balloons', 'announce', 'judges', 'poster',
     'clarifications', 'problem-list', 'reactions'].map((type) => `${screen}/${type}`);
 const ignoredConsole = /favicon|404 \(Not Found\)|NotAllowedError|Permission denied|Could not start video/;
 
@@ -95,7 +94,7 @@ async function checkLayout(page, where, { tall = false } = {}) {
     if (result.stray) fail(where, `stray text "${result.stray}"`);
 }
 
-async function sweep(browser, base, screensOnly = false) {
+async function sweep(browser, base) {
     const visit = async (url, width, height, theme, options) => {
         const where = `${url} @${width}${theme === 'dark' ? ' dark' : ''}`;
         const context = await browser.newContext({ viewport: { width, height } });
@@ -112,10 +111,8 @@ async function sweep(browser, base, screensOnly = false) {
             await checkLayout(page, where, options);
         } catch (error) { fail(where, error.message.split('\n')[0]); } finally { await context.close(); }
     };
-    if (!screensOnly) {
-        for (const url of themed) for (const [width, height] of [[375, 812], [1440, 900]]) for (const theme of ['light', 'dark']) await visit(url, width, height, theme);
-        for (const url of plain) for (const [width, height] of [[375, 812], [1440, 900]]) await visit(url, width, height, 'light');
-    }
+    for (const url of themed) for (const [width, height] of [[375, 812], [1440, 900]]) for (const theme of ['light', 'dark']) await visit(url, width, height, theme);
+    for (const url of plain) for (const [width, height] of [[375, 812], [1440, 900]]) await visit(url, width, height, 'light');
     for (const url of screens) await visit(url, 1920, 1080, 'light', { tall: true });
 }
 
@@ -554,7 +551,7 @@ try {
     });
     // UI_SMOKE=interactions skips the page sweep while working on an interaction.
     const mode = process.env.UI_SMOKE;
-    if (!mode || mode === 'screens') await sweep(browser, base, mode === 'screens');
+    if (!mode) await sweep(browser, base);
     if (!mode || mode === 'board') await boardFilterCheck(browser, base);
     if (mode === 'control') {
         const context = await browser.newContext();
@@ -567,8 +564,7 @@ try {
     if (!mode || mode === 'live') { await broadcastStyles(browser, base); await liveOverlays(browser, base, contest); }
     if (!mode || mode === 'interactions' || mode === 'recording') await interactions(browser, base);
     if (!mode || mode === 'ceremony') await closingCeremony(browser, base, path.dirname(statePath));
-    if (!mode || mode === 'screens') await screenMatrix(browser, base);
-    if (process.env.BASELINE_PREVIEW) console.log('Resolver baseline', JSON.stringify(await resolverAudience(browser, process.env.BASELINE_PREVIEW, true)));
+    if (process.env.BASELINE_PREVIEW) console.log('Resolver v1.18.0', JSON.stringify(await resolverAudience(browser, process.env.BASELINE_PREVIEW, true)));
 } finally {
     await browser?.close();
     preview.kill();

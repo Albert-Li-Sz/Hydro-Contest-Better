@@ -1,6 +1,5 @@
-import { actionIndicesFor, operationsFor, startIndexFor, nextAutomaticAction, awardStops, nextAwardStop, teamJump, hasRows, confirmPrevious } from './playback-model.js';
+import { actionIndicesFor, startIndexFor, nextAutomaticAction, awardStops, nextAwardStop, teamJump, hasRows, confirmPrevious } from './playback-model.js';
 import { AutomaticAdvance } from './automatic-advance.js';
-import { playbackSpeedOption } from './playback-options.js';
 import { ResolverStage, rendererControls } from './render/renderer.js';
 import { readJSONResponse } from './http.js';
 
@@ -62,7 +61,7 @@ const styleControls = styleHolder && rendererControls(styleHolder, kind => {
   stopAdvance();
   rendererStage?.select(kind, true).catch(error => toast(error.message));
 });
-let operations = [];
+let steps = [];
 let actionIndices = [];
 let actionPos = -1;
 let index = -1;
@@ -70,7 +69,7 @@ let mode = 'idle'; // idle | paused | end
 let lastFrame = performance.now();
 let hideTimer = 0;
 let toastTimer = 0;
-let lastOperation = null;
+let lastAppliedStep = null;
 let fsBarTimer = 0;
 let lastPointerY = null;
 
@@ -146,23 +145,39 @@ function toast(message) {
   toastTimer = setTimeout(() => toastEl.classList.remove('is-showing'), 1900);
 }
 
-function formatOperation(operation) {
-  if (!operation) return '准备中';
-  const team = teamById.get(operation.teamId);
-  const problem = game.contest.problems[operation.problemIndex];
-  switch (operation.type) {
-    case 'title': return '开场';
-    case 'board': return '冻结榜单';
-    case 'bottom': return '榜尾';
-    case 'focus': return `聚焦 ${team?.displayName || operation.teamId}`;
-    case 'problem': return `待揭晓 ${team?.displayName || ''} · ${problem?.label || ''}`;
-    case 'reveal': return `揭晓 ${team?.displayName || ''} · ${problem?.label || ''} → ${operation.cell.status === 'solved' ? '通过' : '失败'}`;
-    case 'honor':
-    case 'teamAward': return `颁奖 · ${team?.displayName || ''}`;
-    case 'roll': return '获奖名单';
-    case 'return': return '返回榜单';
-    case 'finale': return '终场';
-    default: return '等待继续';
+function formatStep(step) {
+  if (!step) return '准备中';
+  const team = step.teamId ? teamById.get(step.teamId) : null;
+  const problem = Number.isInteger(step.problemIndex) ? game?.contest?.problems?.[step.problemIndex] : null;
+  switch (step.type) {
+    case 'presentation':
+      if (step.screen === 'splash') return '开场';
+      if (step.screen === 'scoreboard') return '冻结榜单';
+      if (step.screen === 'teamAward') return '奖项展示';
+      if (step.screen === 'teamList') return '获奖名单';
+      return '切换画面';
+    case 'delay':
+      return '…';
+    case 'pause':
+      return '等待继续';
+    case 'selectTeam':
+      if (!step.teamIds || step.teamIds.length === 0) return '取消聚焦';
+      if (step.teamIds.length > 1) return `聚焦 ${step.teamIds.length} 支队伍`;
+      return `聚焦 ${teamById.get(step.teamIds[0])?.displayName || step.teamIds[0]}`;
+    case 'selectSubmission':
+      return `待解析 ${team?.displayName || ''}${problem ? ` · ${problem.label}` : ''}`;
+    case 'scroll':
+      return `滚动至第 ${Math.max(1, step.row + 1)} 行`;
+    case 'resolve': {
+      const result = step.status === 'solved' ? '通过' : '失败';
+      return `解析 ${team?.displayName || ''}${problem ? ` · ${problem.label}` : ''} → ${result}`;
+    }
+    case 'award':
+      return `奖项：${team?.displayName || ''}`;
+    case 'message':
+      return step.text || '提示';
+    default:
+      return step.type;
   }
 }
 
@@ -172,14 +187,14 @@ function updateHud() {
   const current = actionPos + 1;
   progressBar.style.width = `${total ? Math.min(100, (Math.max(0, current) / total) * 100) : 0}%`;
   hudStepCount.textContent = `${Math.max(0, current)} / ${total}`;
-  hudStep.textContent = mode === 'end' ? '滚榜结束（可回看）' : formatOperation(lastOperation);
+  hudStep.textContent = mode === 'end' ? '滚榜结束（可回看）' : formatStep(lastAppliedStep);
   const canFastForward = Boolean(nextAutomaticAction(game, actionIndices, actionPos));
-  const speed = `${playbackSpeedOption(game.options.autoplaySpeed).label}档`;
-  if (hudSpeed) hudSpeed.textContent = fastForward.active ? `${speed}自动滚榜` : transitioning ? '同步中…' :
+  const rate = `${game.options.autoplaySpeed ?? game.meta?.fastForwardSpeed ?? 4} 倍速`;
+  if (hudSpeed) hudSpeed.textContent = fastForward.active ? `${rate}自动滚榜` : transitioning ? '同步中…' :
     canFastForward ? '自动滚榜已暂停' : '手动主持';
   if (btnFast) {
     btnFast.hidden = !canFastForward;
-    btnFast.textContent = fastForward.active ? `暂停自动 · ${speed}` : `继续自动 · ${speed}`;
+    btnFast.textContent = fastForward.active ? `暂停自动 · ${rate}` : `继续自动 · ${rate}`;
   }
   btnPrev.disabled = !connected || transitioning || actionPos <= 0;
   btnNext.disabled = !connected || transitioning || actionPos >= total - 1;
@@ -188,10 +203,32 @@ function updateHud() {
   playerRoot.classList.toggle('is-paused', mode === 'paused' || mode === 'end');
 }
 
-function rebuildTo(targetIndex) {
-  index = actionPos = targetIndex;
-  lastOperation = operations[index];
-  view?.seek(operations, index);
+function applyStep(step, { instant = false } = {}) {
+  if (!step) return;
+  lastAppliedStep = step;
+  view.applyStep(step, { instant });
+  updateHud();
+}
+
+function lastActionAtOrBefore(rawIndex) {
+  let pos = -1;
+  for (let i = 0; i < actionIndices.length && actionIndices[i] <= rawIndex; i += 1) pos = i;
+  return pos;
+}
+
+function rebuildTo(targetIndex, { instant = true } = {}) {
+  if (!view) return;
+  index = -1;
+  actionPos = -1;
+  lastAppliedStep = null;
+  for (let i = 0; i <= targetIndex && i < steps.length; i += 1) {
+    const step = steps[i];
+    index = i;
+    if (step.type === 'delay' || step.type === 'pause') continue;
+    lastAppliedStep = step;
+  }
+  view.seek(steps, targetIndex);
+  actionPos = lastActionAtOrBefore(index);
   mode = actionPos === actionIndices.length - 1 ? 'end' : 'paused';
   updateHud();
 }
@@ -273,8 +310,7 @@ function applyActionAt(pos) {
   if (!game || pos < 0 || pos >= actionIndices.length) return;
   const target = actionIndices[pos];
   index = target;
-  lastOperation = operations[target];
-  view?.applyOperation(lastOperation);
+  applyStep(steps[target], { instant: false });
   actionPos = pos;
   mode = pos >= actionIndices.length - 1 ? 'end' : 'paused';
   updateHud();
@@ -330,7 +366,6 @@ let confirmResolve = null;
 function confirmAction({ title, message, ok }) {
   if (isPreview || !confirmEl) return Promise.resolve(true);
   confirmResolve?.(false);
-  armed = null;
   stopAdvance();
   document.getElementById('confirm-title').textContent = title;
   document.getElementById('confirm-message').textContent = message;
@@ -469,31 +504,34 @@ function boot() {
     .then(async (data) => {
       game = data;
       stops = awardStops(game);
-      operations = operationsFor(game);
-      actionIndices = actionIndicesFor(game.script);
+      steps = Array.isArray(data.steps) ? data.steps : [];
+      actionIndices = actionIndicesFor(steps);
       revision = data.playback?.revision ?? 0;
-      index = data.playback?.index ?? startTarget();
+      actionPos = -1;
       for (const team of data.contest?.teams || []) teamById.set(team.id, team);
       if (isPreview) playerRoot.classList.add('preview');
-      hudContest.textContent = data.contest?.formalName || data.contest?.name || 'Hydro 滚榜';
+      hudContest.textContent = data.contest?.formalName || data.contest?.name || 'Resolver';
       hudPreview.hidden = !isPreview;
 
-      rendererStage = new ResolverStage(canvas, game, () => ({ operations, index }), (surface, installed, message) => {
+      try {
+        await document.fonts.load('700 40px "Contest Heros"');
+        await document.fonts.ready;
+      } catch {
+        /* fall back to system fonts */
+      }
+
+      rendererStage = new ResolverStage(canvas, game, () => ({ steps, index }), (surface, installed, message) => {
         view = installed;
         styleControls?.mounted(surface, installed, message);
         if (message) toast(message);
       });
       await rendererStage.select(game.options?.renderer);
-      await view?.ready?.();
-      window.HydroResolver = {
+      window.ICPCResolver = {
         get game() {
           return game;
         },
         get steps() {
-          return operations;
-        },
-        get operations() {
-          return operations;
+          return steps;
         },
         get index() {
           return index;
@@ -508,7 +546,6 @@ function boot() {
           return jumpTo(i);
         },
       };
-      window.ICPCResolver = window.HydroResolver;
       playerRoot.classList.remove('is-loading');
       loadingEl.hidden = true;
       hudEl.hidden = isPreview;
@@ -520,18 +557,18 @@ function boot() {
 
       if (isPreview) {
         // Frozen scoreboard, no auto-advance: the host page drives next/prev.
-        const target = operations.findIndex(operation => operation.type === 'board');
+        const target = steps.findIndex((s) => s.type === 'presentation' && s.screen === 'scoreboard');
         rebuildTo(target >= 0 ? target : 0);
       } else {
         rebuildTo(data.playback?.index ?? startTarget());
         toast(data.playback?.revision > 0 ? '已恢复保存进度，等待手动继续' : game.options.autoplay
-          ? `点击 / → 开始推进，自动阶段使用${playbackSpeedOption(game.options.autoplaySpeed).label}档，按 Esc 暂停`
+          ? `点击 / → 开始推进，自动阶段使用 ${game.options.autoplaySpeed ?? 4} 倍速；Esc 暂停`
           : '手动模式：点击 / → 下一步，右键 / ← 上一步');
         const media = document.getElementById('hud-media');
         if (media && data.mediaReport) {
           media.hidden = false;
           media.textContent = data.mediaReport.failed ? `素材 ${data.mediaReport.failed} 项回退` : '素材已就绪';
-          media.title = `已缓存 ${data.mediaReport.cached} / ${data.mediaReport.total} 张；校徽与照片加载失败时使用替代图案。`;
+          media.title = `已缓存 ${data.mediaReport.cached} / ${data.mediaReport.total} 张；下载失败的校徽使用 默认校徽，照片使用赛事 Logo。可回配置中心检查后重新开始。`;
         }
         syncPlayback();
       }
@@ -564,6 +601,7 @@ document.getElementById('help-close')?.addEventListener('click', () => toggleHel
 btnFull?.addEventListener('click', toggleFullscreen);
 btnFast?.addEventListener('click', () => fastForward.active ? stopAdvance() : fastForward.start());
 
+// Stage clicks follow ICPC Tools: click/tap advances, right click goes back one step.
 const stageEl = document.getElementById('stage');
 stageEl?.addEventListener('pointerdown', (event) => {
   if (playerRoot.classList.contains('display-open') || event.button !== 0 || event.ctrlKey || event.metaKey) return;
@@ -616,9 +654,9 @@ window.addEventListener('keydown', (event) => {
   if (event.defaultPrevented) return;
   const key = event.key;
   if (confirmEl && !confirmEl.hidden) {
-    // Presentation remotes often send Enter or Space instead of an arrow key.
+    // Only Escape/Tab work here; remote clickers must not confirm a reveal.
     if (key === 'Escape') { event.preventDefault(); closeConfirm(false); }
-    else if (key !== 'Tab') event.preventDefault();
+    else if (key !== 'Tab' && !(event.target instanceof Element && event.target.closest('#confirm button'))) event.preventDefault();
     return;
   }
   if (isTypingTarget(event.target)) return;
@@ -646,6 +684,7 @@ window.addEventListener('keydown', (event) => {
     else goNext();
     return;
   }
+  // ICPC Tools: space/f forward, r/b back. F keeps the browser fullscreen toggle here.
   if (['ArrowRight', 'ArrowDown', 'PageDown', 'Enter', 'n', 'N'].includes(key)) {
     event.preventDefault();
     goNext();

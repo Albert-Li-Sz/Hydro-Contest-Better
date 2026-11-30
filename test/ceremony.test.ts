@@ -98,7 +98,7 @@ describe('颁奖幻灯片', () => {
         expect(champion.teams[0]).toMatchObject({ name: row.school, school: row.name, rank: row.schoolRank });
         expect(slides.filter(s => s.tier === 'gold').flatMap(s => s.teams).every(t => !t.school)).toBe(true);
     });
-    it('accepts an early-version configuration and rejects malformed band zones', () => {
+    it('accepts a v2.0.0 configuration and rejects malformed band zones', () => {
         const old = { source: 'current', boards: ['all'], reverse: false, target: 6, tolerance: 2, showSchool: true, showMembers: false, showTitle: true, theme: 'gala', header: 4, footer: 4 };
         expect(ceremonyConfig(old as never)).toMatchObject({ ...old, cover: true, columns: 0, withinOrder: 'rank', headerZones: [false, false, false] });
         expect(() => ceremonyConfig({ headerZones: [true, false] as never })).toThrow();

@@ -106,16 +106,17 @@ describe('安装脚本', () => {
         const names = manifest.files.map(entry => entry.path);
         expect(names).toEqual(expect.arrayContaining([
             'licenses/Resolver-Web-Apache-2.0.txt', 'licenses/Resolver-original-MIT.txt',
-            'public/hydro-resolver/assets/font/InterVariable.woff2', 'public/hydro-resolver/assets/font/Inter-OFL.txt',
+            'public/hydro-resolver/assets/font/ContestHeros-Regular.otf', 'licenses/GUST-FONT-LICENSE.txt',
+            'licenses/ICPC-Software-License.txt',
         ]));
         const untar = spawnSync('tar', ['-xzf', path.join(directory, manifest.filename), '-C', directory], {
             encoding: 'utf8', timeout: 45_000,
         });
         expect(untar.status, untar.stderr || untar.error?.message).toBe(0);
-        const retired = /ICPC Software License|Helvetica-Plain|icpc-balloon|icpc-logo|ICPC Tools/i;
-        const failures = names.filter(name => retired.test(name)
-            || retired.test(fs.readFileSync(path.join(directory, 'package', name)).toString('latin1')));
-        expect(failures).toEqual([]);
+        expect(names.filter(name => /(?:Helvetica[^/]*\.(?:ttf|otf)|tools-logo\.png|icpc-balloon[^/]*\.gif|world-map\.jpg)$/i.test(name))).toEqual([]);
+        const assets = path.join(directory, 'package/public/hydro-resolver/assets/img');
+        const supplied = fs.readFileSync(path.resolve(__dirname, '../resolver/public/assets/img/id.png'));
+        for (const name of ['id.png', 'icpc-logo.png']) expect(fs.readFileSync(path.join(assets, name)).equals(supplied)).toBe(true);
     }, 140_000);
 
     it('从解压目录安装并注册绝对路径，按指定进程名重启', () => {

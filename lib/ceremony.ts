@@ -4,8 +4,8 @@
  * ceremony. Awards that come with a team's reveal (最快解题奖, special awards) are announced where it is resolved.
  */
 import { tierOrder } from '../resolver/public/js/playback-model.js';
-import type { ResolverScriptPayload } from './resolver-types';
-import { computeCells } from '../resolver/server/lib/steps.js';
+import type { ResolverPayload } from './resolver-types';
+import { computeCells } from '../resolver/server/lib/engine.js';
 
 interface GameAward { id: string; citation: string; teamIds: string[]; awardType?: string }
 export interface ScriptTeam { id: string; name: string; school: string; rank: number | null; extras: string[] }
@@ -19,7 +19,7 @@ export interface ScriptSegment {
 
 const stageTier = (order: number) => order >= 3;
 
-export function ceremonyScript(payload: Pick<ResolverScriptPayload, 'snapshot' | 'game' | 'config'>) {
+export function ceremonyScript(payload: Pick<ResolverPayload, 'snapshot' | 'game' | 'config'>) {
     const { snapshot } = payload;
     const awards = (payload.game.contest.awards || []) as GameAward[];
     const { standings } = computeCells(snapshot, { frozen: false });

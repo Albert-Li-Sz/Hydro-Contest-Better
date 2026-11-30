@@ -1,5 +1,4 @@
 import type { BoardRules, MedalPool, Medals } from './settings';
-import type { buildScript } from '../resolver/server/lib/steps.js';
 
 export interface ResolverTeam {
     id: string;
@@ -26,7 +25,6 @@ export interface ResolverSubmission {
 export interface ResolverContest {
     contestId: string;
     name: string;
-    logo?: string;
     startTime: string;
     durationMs: number;
     freezeDurationMs: number;
@@ -86,8 +84,31 @@ export interface ResolverConfig {
     autoplaySpeed: number;
     autoStopAtMedals: boolean;
     startScreen: 'splash' | 'scoreboard';
-    renderer?: 'standard' | 'ccpcoj' | 'ccpcoj2';
+    renderer?: '2d' | 'ccpcoj' | 'ccpcoj2';
     showSchool: boolean;
+}
+
+export interface ResolverStep {
+    type: string;
+    screen?: string;
+    role?: string;
+    [key: string]: unknown;
+}
+
+export interface ResolverGame {
+    id?: string;
+    contest: ResolverContest;
+    options: Record<string, unknown>;
+    initialState: Record<string, unknown>;
+    steps: ResolverStep[];
+    meta: {
+        pendingCount: number;
+        discardedUnjudged: number;
+        teamCount: number;
+        problemCount: number;
+        stepCount: number;
+        [key: string]: unknown;
+    };
 }
 
 export interface ResolverOverview {
@@ -104,28 +125,9 @@ export interface ResolverOverview {
     rehearsal: boolean;
 }
 
-export type ResolverScriptEvent = ReturnType<typeof buildScript>['events'][number];
-
-export interface ResolverScriptGame {
-    id?: string;
-    contest: ResolverContest;
-    options: Record<string, unknown>;
-    initialState: Record<string, unknown>;
-    script: ResolverScriptEvent[];
-    meta: {
-        pendingCount: number;
-        discardedUnjudged: number;
-        totalSubmissions: number;
-        teamCount: number;
-        problemCount: number;
-        scriptLength: number;
-        boundary: ReturnType<typeof buildScript>['boundary'];
-    };
-}
-
-export interface ResolverScriptPayload {
+export interface ResolverPayload {
     snapshot: ResolverContest;
     config: ResolverConfig;
     overview: ResolverOverview;
-    game: ResolverScriptGame;
+    game: ResolverGame;
 }

@@ -1,14 +1,3 @@
-import { playbackPace } from './playback-model.js';
-
-export const PLAYBACK_SPEEDS = [
-  { value: 2, label: '慢' }, { value: 4, label: '中' }, { value: 8, label: '快' },
-];
-
-export function playbackSpeedOption(speed) {
-  const pace = playbackPace(speed);
-  return PLAYBACK_SPEEDS.find(option => playbackPace(option.value) === pace) ?? PLAYBACK_SPEEDS[1];
-}
-
 export const PLAYBACK_DEFAULTS = Object.freeze({ autoplay: false, autoplaySpeed: 4, autoStopAtMedals: true });
 
 function boolean(value, fallback) {

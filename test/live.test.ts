@@ -40,8 +40,7 @@ describe('live contest model', () => {
         const card = buildContestInfo(live, { fallbackOrganizationLogo: false });
         expect(card.organizations.find(o => o.displayName === '南京晓庄学院')?.logo[0]?.url).toBe('/hydro-resolver/logos/20e7f5017521.webp');
         expect(card.organizations.filter(o => o.displayName !== '南京晓庄学院').every(o => !o.logo.length)).toBe(true);
-        expect(buildContestInfo(live).organizations.find(o => o.displayName === '未收录学校')?.logo[0]?.url)
-            .toBe('/hydro-resolver/assets/img/resolver-school.svg');
+        expect(buildContestInfo(live).organizations.find(o => o.displayName === '未收录学校')?.logo[0]?.url).toContain('icpc-logo.png');
     });
     it('attaches public reactions only to judged, visible runs and clears withdrawn videos', () => {
         const media = [{ type: 'Video', url: '/contest/example/reactions/video/ref' }];

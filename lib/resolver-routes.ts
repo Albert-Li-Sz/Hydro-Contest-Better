@@ -10,8 +10,6 @@ import type { BoardSettings } from './settings';
 import { toScriptJson } from './settings';
 import { defaultResolverConfig, parseResolverConfig, prepareResolver, ResolverError, resolverAssetBase, resolverBoards, resolverCodeBase } from './resolver-data';
 import { ResolverSessions, ResolverSession, ResolverScope } from './resolver-sessions';
-import { upgradeResolverSession } from './resolver-session-migration';
-import { currentResolverGame, currentResolverStyle } from './resolver-presentation';
 import { ceremonyScript } from './ceremony';
 
 import type { ContestLinks } from './links';
@@ -31,7 +29,7 @@ export function applyResolver(ctx: Context, dependencies: {
         status: tdoc => photos.status(key(tdoc)), revoke: tdoc => photos.rotate(key(tdoc)) });
     ctx.on('contest/del', (domain, tid) => { void photos.remove(`${domain}/${tid}`).catch(() => null); });
     ctx.on('domain/delete', (domain) => { void photos.remove(new RegExp(`^${domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`)).catch(() => null); });
-    const sessions = new ResolverSessions(ctx.db, { upgrade: upgradeResolverSession });
+    const sessions = new ResolverSessions(ctx.db);
     const logoNames = JSON.parse(fs.readFileSync(path.join(__dirname, '../logos/index.json'), 'utf8')).names;
     const codeBase = resolverCodeBase(JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8')).version);
     const sessionTtl = dependencies.sessionDays * 24 * 3600 * 1000;
@@ -58,7 +56,7 @@ export function applyResolver(ctx: Context, dependencies: {
                 special: specialAwardResults(enhanceBoard(data, settings, { identity: true }), settings),
             });
         } catch (error) {
-            // The resolver validates input size before generating the script.
+            // Upstream validates input size before generating potentially large step sets.
             if (error instanceof Error && 'expose' in error && error.expose === true && 'status' in error) {
                 throw new ResolverError(error.message, Number(error.status));
             }
@@ -189,7 +187,7 @@ export function applyResolver(ctx: Context, dependencies: {
 
     class ResolverSessionsHandler extends ResolverHandler {
         async get() {
-            this.response.body = { sessions: (await sessions.list(this.scope)).map(row => ({ ...row, config: currentResolverStyle(row.config) })) };
+            this.response.body = { sessions: await sessions.list(this.scope) };
         }
 
         @param('config', Types.String)
@@ -220,8 +218,7 @@ export function applyResolver(ctx: Context, dependencies: {
         async get() {
             const session = this.controlledSession();
             const payload = await sessions.read(session);
-            this.response.body = { ...currentResolverGame(payload.game),
-                playback: sessions.playback(session), overview: session.overview };
+            this.response.body = { ...payload.game, playback: sessions.playback(session), overview: session.overview };
         }
     }
 

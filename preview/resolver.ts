@@ -10,8 +10,6 @@ import type { BoardSettings } from '../lib/settings';
 import { toScriptJson } from '../lib/settings';
 import { defaultResolverConfig, parseResolverConfig, prepareResolver, ResolverError, resolverBoards, resolverCodeBase } from '../lib/resolver-data';
 import { ResolverSessions } from '../lib/resolver-sessions';
-import { currentResolverGame, currentResolverStyle } from '../lib/resolver-presentation';
-import { upgradeResolverSession } from '../lib/resolver-session-migration';
 import { previewDatabase } from './resolver-memory-db';
 
 export function createResolverPreview(env: Environment, logoNames: Record<string, string>, version: string, db = previewDatabase().db, links?: ContestLinks) {
@@ -20,7 +18,7 @@ export function createResolverPreview(env: Environment, logoNames: Record<string
     const photoBase = '/d/system/contest/demo/resolver';
     const key = 'system/demo';
     links?.add({ id: 'resolver-photos', label: '滚榜队伍照片', status: () => photos.status(key), revoke: () => photos.rotate(key) });
-    const sessions = new ResolverSessions(db, { upgrade: upgradeResolverSession });
+    const sessions = new ResolverSessions(db);
     const base = '/contest/demo/resolver';
     const scope = { domainId: 'system', contestId: 'demo', ownerId: 1 };
     return async (request: IncomingMessage, response: ServerResponse, url: URL, data: BoardData, settings: BoardSettings) => {
@@ -74,7 +72,7 @@ export function createResolverPreview(env: Environment, logoNames: Record<string
                     }),
                 }));
             } else if (url.pathname === `${base}/sessions` && request.method === 'GET') {
-                json({ sessions: (await sessions.list(scope)).map(row => ({ ...row, config: currentResolverStyle(row.config) })) });
+                json({ sessions: await sessions.list(scope) });
             } else if ([`${base}/sessions`, `${base}/preview`].includes(url.pathname) && request.method === 'POST') {
                 const input = JSON.parse(body.config);
                 const board = boards.find((item) => item.id === input?.boardId);
@@ -90,8 +88,8 @@ export function createResolverPreview(env: Environment, logoNames: Record<string
             } else {
                 const match = /^\/sessions\/([a-f\d-]+)(?:\/(data|playback|delete|script))?$/.exec(url.pathname.slice(base.length));
                 if (!match) throw new ResolverError('Not found', 404);
+                const session = await sessions.get(scope, match[1]);
                 const operation = match[2];
-                const session = await sessions.get(scope, match[1], operation === 'delete' && request.method === 'POST');
                 if (!operation && request.method === 'GET') {
                     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(env.render('xcpcio_resolver_play.html', {
                         tdoc: { title: session.overview.title }, codeBase, configUrl: base, scriptUrl: `${base}/sessions/${session._id}/script`, runtimeJson: toScriptJson({
@@ -109,9 +107,7 @@ export function createResolverPreview(env: Environment, logoNames: Record<string
                 } else {
                     sessions.checkToken(session, request.headers['x-resolver-control']);
                     if (operation === 'data' && request.method === 'GET') {
-                        const payload = await sessions.read(session);
-                        json({ ...currentResolverGame(payload.game),
-                            playback: sessions.playback(session), overview: session.overview });
+                        json({ ...(await sessions.read(session)).game, playback: sessions.playback(session), overview: session.overview });
                     } else if (operation === 'playback' && request.method === 'GET') json({ playback: sessions.playback(session) });
                     else if (operation === 'playback' && request.method === 'POST') {
                         const result = await sessions.move(session, body.index, body.revision);

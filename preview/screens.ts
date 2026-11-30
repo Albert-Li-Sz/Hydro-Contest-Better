@@ -10,12 +10,9 @@ import { hideProblemLabels } from '../lib/ccpc-board';
 import { ScreenDevices, screenClient, deviceItem, deviceState } from '../lib/screen-devices';
 import type { ContestLinks } from '../lib/links';
 import { ResolverSessions } from '../lib/resolver-sessions';
-import { currentResolverGame } from '../lib/resolver-presentation';
-import { upgradeResolverSession } from '../lib/resolver-session-migration';
-import { problemColorsBoard } from '../lib/screen-problem-colors';
 import {
     decodePoster, defaultScreenConfig, groupSources, hiddenBeforeStart, intervalTypes, maxPosterImages, presentationItem,
-    eligibleScreenReaction, reactionPlaylist, saveScreenConfig, screenCategories, screenData, ScreenError, screenLabels, screenProblemColors, screenProjection, ScreenType, screenTypes, screenVariants, standingsTypes, scalableTypes,
+    eligibleScreenReaction, reactionPlaylist, saveScreenConfig, screenCategories, screenData, ScreenError, screenLabels, screenProjection, ScreenType, screenTypes, screenVariants, standingsTypes, scalableTypes,
 } from '../lib/screens-data';
 
 /** Local preview of the big-screen pages. Mirrors lib/screens-routes.ts without Hydro or MongoDB. */
@@ -25,7 +22,7 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
     reactionLayouts = () => [] as { id: string; name: string }[],
     links?: ContestLinks, playVideo?: (req: IncomingMessage, res: ServerResponse) => void) {
     const codeBase = resolverCodeBase(version);
-    const sessions = new ResolverSessions(db, { upgrade: upgradeResolverSession });
+    const sessions = new ResolverSessions(db);
     const base = '/contest/demo';
     let config = defaultScreenConfig();
     let token = 'preview0000000000000000000000000000000000000000';
@@ -174,9 +171,7 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
                 if (!session) json({ ...head, notice: item.sessionId ? '滚榜会话已结束或删除，请重新投屏' : '等待主持人投到观众屏' });
                 else {
                     const number = (key: string) => url.searchParams.has(key) ? Number(url.searchParams.get(key)) : undefined;
-                    const packet = await sessions.audience(session, url.searchParams.get('session') || undefined, number('revision'), number('index'));
-                    if ('game' in packet) packet.game = currentResolverGame(packet.game);
-                    json({ ...head, ...packet, renderer: item.variant, session: session._id });
+                    json({ ...head, renderer: item.variant, session: session._id, ...await sessions.audience(session, url.searchParams.get('session') || undefined, number('revision'), number('index')) });
                 }
                 return true;
             }
@@ -192,12 +187,6 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
             }));
             else if (type === 'problem-list') payload = problems.map((label, i) => ({ label, title: ['热身题', '星际旅行', '排列组合', '树上路径'][i % 4],
                 color: (data.contest.balloon_color as { background_color: string }[])[i]?.background_color, timeMs: 2000, memoryMb: 256 }));
-            else if (type === 'problem-colors') {
-                const hidden = settings.ccpcBoard.enabled && url.searchParams.get('running') === '1' && url.searchParams.get('phase') !== 'frozen';
-                const masked = hidden ? hideProblemLabels(data, settings.ccpcBoard) : data;
-                const visible = (masked.contest.problem_id as string[]).slice(0, masked.hiddenFrom);
-                payload = screenProblemColors(problemColorsBoard(data, visible));
-            }
             else if (type === 'judges') payload = { queueLength: 3, alerts: 1, machines: [
                 { number: 1, builtin: true, state: 'busy', online: true, active: 2, concurrency: 4, judged5: 15, systemErrors15: 0, cpu: 38, memory: 42, temperature: 52 },
                 { number: 2, builtin: false, state: 'offline', online: false, active: 0, concurrency: 4, judged5: 0, systemErrors15: 1 },
@@ -205,7 +194,7 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
             else {
                 const seats = new Map(data.teams.map((team, i) => [team.team_id, `${String.fromCharCode(65 + Math.floor(i / 8))}-${String(i % 8 + 1).padStart(2, '0')}`]));
                 const locked = url.searchParams.get('phase') === 'frozen';
-                const frozen = locked ? { ...data, contest: { ...data.contest, frozen_time: data.contest.frozen_time || 4 * 3600 } } : data;
+                const frozen = locked ? { ...data, contest: { ...data.contest, frozen_time: 4 * 3600 } } : data;
                 // As index.ts applyBoardRules: ?running=1 is before the freeze, where the CCPC board hides labels.
                 const source = standingsTypes.has(type) && settings.ccpcBoard.enabled && url.searchParams.get('running') === '1' && !locked
                     ? hideProblemLabels(frozen, settings.ccpcBoard) : frozen;

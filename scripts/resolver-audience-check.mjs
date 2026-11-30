@@ -1,18 +1,12 @@
 // Browser regression for the independent venue screen. BASELINE_PREVIEW may point to a
-// running earlier preview to measure the two protocols on the same deterministic wide contest.
+// running v1.18.0 preview to measure the two protocols on the same deterministic wide contest.
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
-import { actionIndicesFor, operationsFor } from '../resolver/public/js/playback-model.js';
+import { actionIndicesFor } from '../resolver/public/js/playback-model.js';
 
 const contest = '/contest/demo';
 const screen = contest + '/screen/preview0000000000000000000000000000000000000000/resolver';
 const audienceData = (url) => new URL(url).pathname === screen + '/data';
-
-function oldPositions(steps) {
-    const board = steps.findIndex(step => step.type === 'presentation' && step.screen === 'scoreboard');
-    return steps.flatMap((step, index) => ['delay', 'pause'].includes(step.type) || step.role === 'setup'
-        || index < board && step.type !== 'presentation' ? [] : [index]);
-}
 
 export async function resolverAudience(browser, base, legacy = false) {
     const director = await browser.newContext();
@@ -31,10 +25,8 @@ export async function resolverAudience(browser, base, legacy = false) {
         const runtime = await host.locator('#resolver-runtime').evaluate((el) => JSON.parse(el.textContent));
         const headers = { 'x-resolver-control': runtime.controlToken };
         const game = await (await director.request.get(base + session.url + '/data', { headers })).json();
-        const actions = legacy ? oldPositions(game.steps) : actionIndicesFor(game.script);
-        const operations = legacy ? null : operationsFor(game);
-        if (legacy) assert.equal(game.steps.length, 2592);
-        else assert.equal(game.playback.totalActions, actions.length);
+        const actions = actionIndicesFor(game.steps);
+        assert.equal(game.steps.length, 2592);
         if (legacy) {
             await post(contest + '/screens', { operation: 'save', config: JSON.stringify({ items: { resolver: { sessionId: session.id } } }) });
         } else {
@@ -76,15 +68,8 @@ export async function resolverAudience(browser, base, legacy = false) {
         const initial = nextPayload(0);
         await viewer.goto(base + screen);
         const snapshot = await (await initial).json();
-        const entries = game => legacy ? game.steps : game.operations;
-        const lastOperation = packet => entries(packet.game ?? packet.delta).at(-1);
-        assert.equal(entries(snapshot.game).length, snapshot.playback.index + 1);
-        assert.deepEqual(snapshot.game.contest.awards ?? [], []);
-        if (!legacy) {
-            assert.equal(snapshot.game.script, undefined);
-            assert.equal(snapshot.game.contest.submissions, undefined);
-            assert.equal(snapshot.playback.totalActions, undefined);
-        }
+        assert.equal(snapshot.game.steps.length, snapshot.playback.index + 1);
+        assert.deepEqual(snapshot.game.contest.awards, []);
         const firstPaint = await awaitPaint(0);
         const move = async (position, revision) => {
             const response = nextPayload(revision + 1);
@@ -97,50 +82,39 @@ export async function resolverAudience(browser, base, legacy = false) {
             await awaitPaint(revision + 1);
             return { data, bytes: body.length, acknowledged: Math.round(acknowledged), visible: Math.round(performance.now() - start) };
         };
-        let revision = 0;
-        if (!legacy) {
-            const question = operations.find(action => action.type === 'problem');
-            assert.ok(question);
-            const focus = await move(question.position, revision++);
-            assert.deepEqual(lastOperation(focus.data), question);
-            assert.equal(lastOperation(focus.data).cell, undefined);
-            assert.equal(lastOperation(focus.data).toRow, undefined);
-            const reveal = await move(question.position + 1, revision++);
-            assert.deepEqual(lastOperation(reveal.data), operations[question.position + 1]);
-        }
-        const jump = await move(-2, revision++);
-        const last = await move(-1, revision++);
+        const jump = await move(-2, 0);
+        const last = await move(-1, 1);
         if (legacy) assert.equal(last.data.game.steps.length, actions.at(-1) + 1);
         else {
             assert.equal(last.data.delta.from, actions.at(-2));
-            assert.equal(last.data.delta.operations.length, 1);
+            assert.equal(last.data.delta.steps.length, 2);
             assert.equal(last.data.game, undefined);
-            assert.equal(lastOperation(last.data).type, 'finale');
-            assert.equal(lastOperation(jump.data).position, actions.at(-2));
+            assert.deepEqual([...snapshot.game.steps, ...jump.data.delta.steps, ...last.data.delta.steps].map((s) => s.type),
+                game.steps.slice(0, actions.at(-1) + 1).map((s) => s.type));
         }
-        assert.deepEqual(lastOperation(last.data), (legacy ? game.steps : operations)[actions.at(-1)]);
-        const fresh = nextPayload(revision);
+        assert.deepEqual(last.data.game?.steps.at(-1) ?? last.data.delta.steps.at(-1), game.steps[actions.at(-1)]);
+        const fresh = nextPayload(2);
         await viewer.reload();
         const freshPayload = await (await fresh).json();
-        assert.equal(entries(freshPayload.game).length, actions.at(-1) + 1);
-        await awaitPaint(revision);
-        const back = await move(0, revision++);
-        assert.equal(entries(back.data.game).length, actions[0] + 1);
+        assert.equal(freshPayload.game.steps.length, actions.at(-1) + 1);
+        await awaitPaint(2);
+        const back = await move(0, 2);
+        assert.equal(back.data.game.steps.length, actions[0] + 1);
         if (!legacy) {
             await publicDisplay.setOffline(true);
             await viewer.locator('#screen-status:not([hidden])').waitFor({ timeout: 12000 });
-            await post(session.url + '/playback', { revision, index: actions[1] }, headers);
-            const caughtUp = nextPayload(++revision);
+            await post(session.url + '/playback', { revision: 3, index: actions[1] }, headers);
+            const caughtUp = nextPayload(4);
             await publicDisplay.setOffline(false);
             await caughtUp;
-            await awaitPaint(revision);
+            await awaitPaint(4);
             const other = await post(contest + '/resolver/sessions?running=1', { config: JSON.stringify({ ...config, rehearsal: true }) });
             await post(contest + '/screens', { operation: 'bind_resolver', sessionId: other.id });
             await viewer.locator('canvas[data-session="' + other.id + '"][data-revision="0"]').waitFor();
             await post(other.url + '/delete', {});
             await viewer.waitForResponse(async (response) => audienceData(response.url()) && !!(await response.json()).notice?.includes('删除'));
         }
-        return { teams: session.overview.teamCount, problems: session.overview.problemCount, operations: actions.length,
+        return { teams: session.overview.teamCount, problems: session.overview.problemCount, steps: game.steps.length,
             firstPaintMs: Math.round(firstPaint), jumpAckMs: jump.acknowledged, jumpVisibleMs: jump.visible,
             lastStepBytes: last.bytes, lastStepVisibleMs: last.visible };
     } finally {

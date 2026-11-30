@@ -3,23 +3,17 @@ import type { BoardData } from './board';
 import { enhanceBoard, medalPool } from './board';
 import type { BoardAwards, BoardSettings, MedalPool } from './settings';
 import { awardsFor, boardMedalCounts, medalCounts } from './settings';
-import { ResolverError } from './resolver-error';
-import type { ResolverBoard, ResolverConfig, ResolverContest, ResolverScriptPayload } from './resolver-types';
-import { buildScriptGame } from '../resolver/server/lib/game.js';
+import type { ResolverBoard, ResolverConfig, ResolverContest, ResolverPayload } from './resolver-types';
+import { buildGame } from '../resolver/server/lib/engine.js';
 
-import { resolverAssetBase, resolverSchoolMark, savedResolverRenderer } from './resolver-presentation';
-
-export { resolverAssetBase, resolverCodeBase } from './resolver-presentation';
+export const resolverAssetBase = '/hydro-resolver';
+/** Scripts and styles are published per plugin version (see scripts/assets.mjs). */
+export const resolverCodeBase = (version: string) => `${resolverAssetBase}/${version}`;
 const pendingStatuses = new Set(['PENDING']);
 const exemptStatuses = new Set(['CORRECT', 'COMPILATION_ERROR', 'PRESENTATION_ERROR', 'CANCELED']);
 
-export { ResolverError } from './resolver-error';
-
-export function resolverGameOptions(config: ResolverConfig, snapshot: ResolverContest) {
-    return {
-        ...config, freezeMode: 'feed', medalMode: 'custom', showAwards: true,
-        firstSolveMode: config.firstSolve ? 'all' : 'imported', firstSolveIncludeUnrank: snapshot.unofficialFirstSolve,
-    };
+export class ResolverError extends Error {
+    constructor(message: string, public status = 400) { super(message); }
 }
 
 export function resolverBoards(data: BoardData, settings: BoardSettings, identity: boolean): ResolverBoard[] {
@@ -49,7 +43,7 @@ export function defaultResolverConfig(settings: BoardAwards, ended: boolean): Re
     return {
         mode: 'board', boardId: 'all', rehearsal: !ended, freezeMode: 'contest', freezeAtSeconds: null,
         ...resolverAwardConfig(settings), rowsPerScreen: 12, autoplay: false,
-        autoplaySpeed: 4, autoStopAtMedals: true, startScreen: 'splash', renderer: 'standard', showSchool: true,
+        autoplaySpeed: 4, autoStopAtMedals: true, startScreen: 'splash', renderer: '2d', showSchool: true,
     };
 }
 
@@ -57,13 +51,14 @@ export function parseResolverConfig(raw: unknown, defaults: ResolverConfig): Res
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ResolverError('滚榜配置格式无效');
     const input = raw as Record<string, unknown>;
     const config = { ...defaults };
-    const enums = { mode: ['board', 'official'], freezeMode: ['contest', 'custom'], startScreen: ['splash', 'scoreboard'], renderer: ['2d', 'standard', 'ccpcoj', 'ccpcoj2', '3d'] };
+    const enums = { mode: ['board', 'official'], freezeMode: ['contest', 'custom'], startScreen: ['splash', 'scoreboard'], renderer: ['2d', 'ccpcoj', 'ccpcoj2', '3d'] };
     for (const [key, allowed] of Object.entries(enums)) {
         if (input[key] === undefined) continue;
         if (!allowed.includes(input[key] as string)) throw new ResolverError(`${key} 无效`);
         Object.assign(config, { [key]: input[key] });
     }
-    config.renderer = savedResolverRenderer(config.renderer);
+    // Configurations saved by v2.5 name the CCPCOJ 二代 style '3d'.
+    if ((config.renderer as string) === '3d') config.renderer = 'ccpcoj2';
     for (const key of ['rehearsal', 'medalSameScore', 'podiumEnabled', 'firstSolve', 'autoplay', 'autoStopAtMedals', 'showSchool'] as const) {
         if (input[key] === undefined) continue;
         if (typeof input[key] !== 'boolean') throw new ResolverError(`${key} 必须为布尔值`);
@@ -92,16 +87,10 @@ export function parseResolverConfig(raw: unknown, defaults: ResolverConfig): Res
     return config;
 }
 
-interface ResolverSource {
-    contestId: string;
-    ended: boolean;
-    capturedAt: Date;
-    logoNames: Record<string, string>;
-    photos?: Record<string, string>;
-    special?: SpecialResult[];
-}
-
-export function prepareResolver(data: BoardData, boards: ResolverBoard[], config: ResolverConfig, context: ResolverSource): ResolverScriptPayload {
+export function prepareResolver(
+    data: BoardData, boards: ResolverBoard[], config: ResolverConfig,
+    context: { contestId: string; ended: boolean; capturedAt: Date; logoNames: Record<string, string>; photos?: Record<string, string>; special?: SpecialResult[] },
+): ResolverPayload {
     const board = boards.find((item) => item.id === config.boardId);
     if (!board) throw new ResolverError('所选分榜已不存在，请刷新配置页');
     // Shared rules are authoritative, including for stale pages and direct API callers. A ratio counts the
@@ -124,7 +113,7 @@ export function prepareResolver(data: BoardData, boards: ResolverBoard[], config
             id: team.team_id, name: team.name, displayName: config.showSchool && school ? `${team.name}（${school}）` : team.name,
             photo: context.photos?.[team.team_id], organizationName: school, unrank, unofficial: members.has(team.team_id) && team.group.includes('unofficial'), ...team.school_key ? { schoolKey: team.school_key } : {},
             ...team.members?.length ? { members: team.members } : {},
-            logo: logoId && /^[a-f\d]{12}$/.test(logoId) ? `${resolverAssetBase}/logos/${logoId}.webp` : resolverSchoolMark,
+            logo: logoId && /^[a-f\d]{12}$/.test(logoId) ? `${resolverAssetBase}/logos/${logoId}.webp` : `${resolverAssetBase}/assets/img/icpc-logo.png`,
         };
     });
     if (!teams.length) throw new ResolverError('所选榜单没有参赛成员');
@@ -151,13 +140,16 @@ export function prepareResolver(data: BoardData, boards: ResolverBoard[], config
         startTime: new Date(data.contest.start_time * 1000).toISOString(), durationMs,
         freezeDurationMs: durationMs - freezeAtSeconds * 1000, scoringMode: 'hydro', tieBreak: board.awards.tieBreak ?? 'hydro', penaltyMinutes: 20,
         unofficialFirstSolve: board.awards.unofficialFirstSolve, firstSolveEnabled: config.firstSolve,
-        // Announce the special award with the recipient.
+        // 特别奖 are presented with each winner, after the medals (ICPC Tools' honors awards).
         teams, problems, submissions, awards: (context.special || []).map((award) => ({
             id: `special-${award.id}`, citation: award.name, teamIds: award.teamIds.filter((id) => selectedIds.has(id)), displayMode: 'detail', awardType: 'honors',
         })).filter((award) => award.teamIds.length),
     };
     const effectiveConfig = { ...config, rehearsal };
-    const game = buildScriptGame(snapshot, resolverGameOptions(effectiveConfig, snapshot));
+    const game = buildGame(snapshot, {
+        ...effectiveConfig, freezeMode: 'feed', medalMode: 'custom', showAwards: true,
+        firstSolveMode: config.firstSolve ? 'all' : 'imported', firstSolveIncludeUnrank: board.awards.unofficialFirstSolve,
+    });
     return {
         snapshot, config: effectiveConfig, game,
         overview: {

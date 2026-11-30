@@ -1,21 +1,22 @@
-// Portions of the board data projection are adapted from Resolver-Web v1.4.0 under Apache-2.0.
-// The venue screen adaptation uses the project MIT license. See NOTICE and the licenses directory.
-import { balloonUnset, problemColorOrNull, type BoardData } from './board';
-import { resolverAssetBase, resolverSchoolMark, resolverScreenVariants, savedResolverScreenVariant } from './resolver-presentation';
-import { normalizeContest } from '../resolver/server/lib/contest-model.js';
-import { computeCells } from '../resolver/server/lib/steps.js';
+// Big-screen data for the ICPC Tools presentation ports bundled from Resolver-Web v1.4.0.
+// The projection below follows Resolver-Web server/platform/model.js publicContest() and
+// presentationStats() (Apache-2.0 / ICPC Software License, see licenses/), adapted to read the
+// plugin's already freeze-masked public board instead of a CCS event feed.
+import type { BoardData } from './board';
+import { resolverAssetBase } from './resolver-data';
+import { computeCells, normalizeContest } from '../resolver/server/lib/engine.js';
 import { memoryLimitMb, timeLimitMs } from './ccs/source';
 
 export const screenTypes = [
     'scoreboard', 'leaders', 'tiles', 'first-solves', 'queue', 'clock', 'countdown', 'message', 'resolver',
-    'problem-stats', 'rank-trend', 'outcomes', 'groups', 'logo-wall', 'team-intro', 'problem-colors', 'reactions',
+    'problem-stats', 'rank-trend', 'outcomes', 'groups', 'logo-wall', 'team-intro', 'reactions',
     'floor', 'balloons', 'announce', 'judges', 'poster', 'clarifications', 'problem-list',
 ] as const;
 export type ScreenType = typeof screenTypes[number];
 export const screenCategories: [string, ScreenType[]][] = [
     ['常用', ['scoreboard', 'leaders', 'tiles', 'first-solves', 'queue', 'clock', 'countdown', 'message', 'resolver']],
     ['统计图表', ['problem-stats', 'rank-trend', 'outcomes']],
-    ['榜单与展示', ['groups', 'logo-wall', 'team-intro', 'problem-colors', 'reactions']],
+    ['榜单与展示', ['groups', 'logo-wall', 'team-intro', 'reactions']],
     ['场馆与现场', ['floor', 'balloons', 'announce', 'judges']],
     ['信息与编排', ['poster', 'clarifications', 'problem-list']],
 ];
@@ -24,10 +25,14 @@ export const standingsTypes = new Set<ScreenType>([
     'scoreboard', 'leaders', 'tiles', 'first-solves', 'queue', 'problem-stats', 'rank-trend', 'outcomes', 'groups', 'logo-wall', 'team-intro',
     'floor', 'balloons', 'announce', 'reactions',
 ]);
-export const scalableTypes = new Set<ScreenType>(screenTypes);
+/** A device's zoom enlarges these: DOM screens through the font unit, the resolver and the ICPC scoreboard family through fewer rows. */
+export const scalableTypes = new Set<ScreenType>([
+    'scoreboard', 'leaders', 'first-solves', 'resolver', 'rank-trend', 'outcomes', 'groups', 'team-intro', 'floor', 'balloons',
+    'announce', 'judges', 'reactions', 'poster', 'clarifications', 'problem-list',
+]);
 /** Like the public board, these show nothing before the contest starts. */
 export const hiddenBeforeStart = new Set<ScreenType>([
-    'scoreboard', 'leaders', 'tiles', 'first-solves', 'queue', 'problem-stats', 'rank-trend', 'outcomes', 'groups', 'floor', 'balloons', 'announce', 'problem-list', 'problem-colors', 'reactions',
+    'scoreboard', 'leaders', 'tiles', 'first-solves', 'queue', 'problem-stats', 'rank-trend', 'outcomes', 'groups', 'floor', 'balloons', 'announce', 'problem-list', 'reactions',
 ]);
 export const intervalTypes = new Set<ScreenType>(['groups', 'team-intro', 'poster', 'clarifications', 'announce', 'reactions']);
 
@@ -55,15 +60,15 @@ export const screenLabels: Record<ScreenType, string> = {
     reactions: '反应视频轮播', scoreboard: '实时榜单', leaders: '领先队伍榜', tiles: '方块榜', 'first-solves': '首解列表', queue: '判题队列',
     clock: '比赛时钟', countdown: '倒计时', message: '文字公告', resolver: '滚榜观众画面',
     'problem-stats': '题目通过统计', 'rank-trend': '排名走势图', outcomes: '评测结果分布', groups: '分组排行轮播',
-    'logo-wall': '学校 Logo 墙', 'team-intro': '队伍巡礼', 'problem-colors': '题目与气球颜色', floor: '赛场平面图',
+    'logo-wall': '学校 Logo 墙', 'team-intro': '队伍巡礼', floor: '赛场平面图',
     balloons: '气球配送图', announce: '通过播报', judges: '评测机状态', poster: '图片海报', clarifications: '比赛公告滚动', 'problem-list': '题目列表',
 };
 export const screenVariants: Partial<Record<ScreenType, [string, string][]>> = {
-    resolver: resolverScreenVariants,
-    tiles: [['standings', '实时名次'], ['rank', '按通过数分组'], ['list', '按队名排列']],
-    queue: [['queue', '按提交'], ['teams', '按队伍']],
+    resolver: [['', '跟随会话'], ['2d', '原版 2D'], ['ccpcoj', 'CCPCOJ 一代'], ['ccpcoj2', 'CCPCOJ 二代']],
+    tiles: [['standings', '实时方块榜（Tiles）'], ['rank', '按通过数分组（Tile rank）'], ['list', '按队名排列（Tile list）']],
+    queue: [['queue', '判题队列（Judge queue）'], ['teams', '队伍判题（Team judgements）']],
     countdown: [['digital', '数字倒计时'], ['polar', '环形倒计时']],
-    'problem-stats': [['chart', '各题提交与通过'], ['summary', '题目卡片']],
+    'problem-stats': [['chart', '柱状图：各题提交与通过'], ['summary', '题目卡片（ICPC Tools）']],
     outcomes: [['time', '按比赛时间'], ['problem', '按题目']],
     groups: [['group', '逐组轮播（每组前几名）'], ['all', '各组领先一览']],
     'logo-wall': [['wall', 'Logo 墙'], ['fade', '逐个淡入'], ['slide', '横向滚动']],
@@ -73,6 +78,12 @@ export const screenVariants: Partial<Record<ScreenType, [string, string][]>> = {
 };
 /** 分组排行 groups. */
 export const groupSources: [string, string][] = [['boards', '按分榜分组'], ['schools', '按学校分组']];
+
+/** The ICPC Tools presentation each screen is drawn with: [item type, variant]; screens not listed draw their own. */
+const portItems: Partial<Record<ScreenType, (variant: string) => [string, string]>> = {
+    'problem-stats': (variant) => (variant === 'summary' ? ['problems', 'summary'] : ['chart', 'problems']),
+    'logo-wall': (variant) => ['logo-wall', variant || 'wall'],
+};
 
 export class ScreenError extends Error {
     constructor(message: string, public status = 400) { super(message); }
@@ -131,8 +142,8 @@ export function normalizeScreenConfig(raw: unknown, base = defaultScreenConfig()
         }
         if (item.variant !== undefined) {
             const allowed = screenVariants[type]?.map(([value]) => value) || [''];
-            // Screens saved by an early version name the CCPCOJ 二代 resolver style '3d'.
-            const variant = type === 'resolver' ? savedResolverScreenVariant(item.variant) : item.variant;
+            // Screens saved by v2.5 name the CCPCOJ 二代 resolver style '3d'.
+            const variant = type === 'resolver' && item.variant === '3d' ? 'ccpcoj2' : item.variant;
             if (!allowed.includes(variant)) throw new ScreenError(`${screenLabels[type]}的样式无效`);
             next.variant = variant;
         }
@@ -200,78 +211,24 @@ export function reactionPlaylist(videos: ScreenReaction[], item: ScreenItem, tea
 
 /** The program item handed to PresentationView.render(). */
 export function presentationItem(type: ScreenType, item: ScreenItem, data: BoardData) {
-    const result: Record<string, unknown> = { type, boardId: item.boardId };
+    const port = portItems[type];
+    if (port) {
+        const [portType, variant] = port(item.variant);
+        return { type: portType, variant };
+    }
+    const result: Record<string, unknown> = { type };
     if (item.variant) result.variant = item.variant;
     if (intervalTypes.has(type)) result.interval = item.interval;
     if (type === 'message') result.text = item.text;
     if (type === 'countdown') {
         const start = data.contest.start_time * 1000;
         const end = data.contest.end_time * 1000;
-        const custom = Date.parse(item.targetTime || '');
-        result.target = item.target;
-        result.targetTime = item.target === 'start' ? start : item.target === 'custom' && Number.isFinite(custom) ? custom : end;
+        result.targetTime = item.target === 'start' ? start : item.target === 'end' ? end : Date.parse(item.targetTime || '') || end;
     }
     return result;
 }
 
-const failedStatuses = new Set([
-    'INCORRECT', 'REJECTED', 'WRONG_ANSWER', 'TIME_LIMIT_EXCEEDED', 'MEMORY_LIMIT_EXCEEDED', 'OUTPUT_LIMIT_EXCEEDED',
-    'RUNTIME_ERROR', 'COMPILATION_ERROR', 'PRESENTATION_ERROR', 'JUDGEMENT_FAILED', 'SYSTEM_ERROR', 'HACKED', 'CANCELED',
-]);
-
-function publicJudgement(status: string): ScreenSubmission['status'] {
-    return status === 'CORRECT' ? 'solved' : failedStatuses.has(status) ? 'failed' : 'pending';
-}
-
-export interface ScreenSubmission {
-    teamId: string;
-    contestTime: number;
-    status: 'solved' | 'failed' | 'pending';
-    problemId?: string;
-}
-
-export interface ScreenProblemStats {
-    problemId: string;
-    label: string;
-    submissions: number;
-    solved: number;
-    failed: number;
-    pending: number;
-}
-
-export interface ScreenProblemColor {
-    label: string;
-    color: string | null;
-    name?: string;
-}
-
-type PublicColor = Omit<ScreenProblemColor, 'label'>;
-type BoardColor = { background_color?: string; hydro_unset?: boolean; name?: string };
-
-/** Use the public board's labelled prefix, even when the configured palette covers every problem. */
-export function screenProblemColors(data: BoardData, options: { perTeam?: boolean; colors?: ReadonlyMap<string, PublicColor> } = {}) {
-    const perTeam = options.perTeam === true;
-    const problemColors: ScreenProblemColor[] = [];
-    if (!perTeam) {
-        const shown = data.hiddenFrom ?? data.contest.problem_quantity;
-        const labels = data.contest.problem_id as string[] | undefined;
-        const colors = data.contest.balloon_color as BoardColor[] | undefined;
-        for (let index = 0; index < shown; index++) {
-            const label = labels?.[index];
-            if (!label) continue;
-            const entry = colors?.[index];
-            const configured = options.colors?.get(label);
-            const color = configured ? problemColorOrNull(configured.color)
-                : balloonUnset(entry) ? null : problemColorOrNull(entry?.background_color);
-            const rawName = configured ? configured.name : entry?.name;
-            const name = color && typeof rawName === 'string' ? rawName.trim() : undefined;
-            problemColors.push({ label, color, ...name ? { name } : {} });
-        }
-    }
-    return { perTeam, problemColors };
-}
-
-/** Compute shared views from the public board before projecting a particular screen. */
+/** Public, freeze-masked board → the `data` object of Resolver-Web's presentation state. */
 export function screenData(data: BoardData, members: Set<string> | null, context: {
     logoNames: Record<string, string>; locked: boolean;
     /** The board's first-solve rules (awardsFor), so screens highlight exactly what the board does. */
@@ -284,9 +241,7 @@ export function screenData(data: BoardData, members: Set<string> | null, context
     seats?: Map<string, string>;
     trend?: boolean;
 }) {
-    const startTime = Number.isFinite(data.contest.start_time) ? data.contest.start_time * 1000 : null;
-    const endTime = Number.isFinite(data.contest.end_time) ? data.contest.end_time * 1000 : null;
-    const durationMs = startTime !== null && endTime !== null ? endTime - startTime : 0;
+    const durationMs = (data.contest.end_time - data.contest.start_time) * 1000;
     const freezeMs = Number(data.contest.frozen_time) > 0 ? Number(data.contest.frozen_time) * 1000 : 0;
     // CCPC 新榜单模式 (lib/ccpc-board.ts): from `hiddenFrom` on, a column is a position in each team's row, not a
     // problem, so it has no first solve (lib/award-policy.mjs) and no per-problem statistics.
@@ -298,7 +253,7 @@ export function screenData(data: BoardData, members: Set<string> | null, context
         return {
             id: team.team_id, name: team.name, displayName: team.name, organizationName: school,
             unrank: team.group.includes('unofficial'),
-            logo: logoId && /^[a-f\d]{12}$/.test(logoId) ? `${resolverAssetBase}/logos/${logoId}.webp` : resolverSchoolMark,
+            logo: logoId && /^[a-f\d]{12}$/.test(logoId) ? `${resolverAssetBase}/logos/${logoId}.webp` : `${resolverAssetBase}/assets/img/icpc-logo.png`,
             hasLogo: !!logoId && /^[a-f\d]{12}$/.test(logoId),
             ...school ? { organizationId: `org:${school}` } : {},
             ...team.members?.length ? { members: team.members } : {},
@@ -330,8 +285,8 @@ export function screenData(data: BoardData, members: Set<string> | null, context
     }));
     const seats = Object.fromEntries(teams.filter((team) => team.seat).map((team) => [team.id, team.seat]));
     const problems = Array.from({ length: data.contest.problem_quantity }, (_, index) => ({
-        id: String(index), label: hidden(index) ? '' : (data.contest.problem_id as string[] | undefined)?.[index] || '',
-        color: hidden(index) ? null : (data.contest.balloon_color as BoardColor[] | undefined)?.[index]?.background_color,
+        id: String(index), label: (data.contest.problem_id as string[])[index],
+        color: (data.contest.balloon_color as { background_color: string }[])[index]?.background_color,
     }));
     const frozen = freezeMs > 0 && context.locked;
     const visible = [...new Map(data.submissions.map((record) => [record.submission_id, record])).values()]
@@ -340,49 +295,58 @@ export function screenData(data: BoardData, members: Set<string> | null, context
         .sort((a, b) => a.timestamp - b.timestamp || a.submission_id.localeCompare(b.submission_id))
         .map((record) => frozen && record.timestamp > durationMs - freezeMs ? { ...record, status: 'FROZEN' } : record);
     const submissions = visible.map((record) => {
-        const status = publicJudgement(record.status);
-        return {
-            id: record.submission_id, teamId: record.team_id, problemId: String(record.problem_id), contestTime: record.timestamp,
-            status, penalty: status === 'failed' && !exemptStatuses.has(record.status),
-        };
-    });
+            // The board already shows post-freeze results as FROZEN; they stay pending here.
+            const pending = record.status === 'PENDING' || record.status === 'FROZEN';
+            return {
+                id: record.submission_id, teamId: record.team_id, problemId: String(record.problem_id), contestTime: record.timestamp,
+                status: record.status === 'CORRECT' ? 'solved' : pending ? 'pending' : 'failed',
+                penalty: !pending && !exemptStatuses.has(record.status),
+            };
+        });
     const c = normalizeContest({
-        name: data.contest.contest_name, startTime: startTime === null ? null : new Date(startTime).toISOString(),
-        logo: data.contest.logo,
+        name: data.contest.contest_name, startTime: new Date(data.contest.start_time * 1000).toISOString(),
         durationMs, freezeDurationMs: freezeMs, scoringMode: 'hydro', tieBreak: context.tieBreak ?? 'hydro', penaltyMinutes: 20,
         firstSolveEnabled: context.firstSolve, unofficialFirstSolve: context.unofficialFirstSolve,
         teams: inputTeams, organizations, groups, problems, submissions, awards: [],
     });
-    const result = computeCells(c, { frozen });
-    const results = Object.fromEntries(Object.entries(result.results).map(([id, rows]) => [id, rows.map((row, index) => ({
-        ...row, firstToSolve: row.firstToSolve && !hidden(index),
+    c.awards = [];
+    const result = computeCells(c as never, { frozen }) as ReturnType<typeof computeCells> & { results: Record<string, any[]> };
+    const results = Object.fromEntries(Object.entries(result.results).map(([id, rows]) => [id, rows.map((row: any, index: number) => ({
+        status: row.status, attempts: row.attempts, time: row.time, timeSeconds: row.timeSeconds,
+        penaltyCount: row.penaltyCount ?? row._penaltyCount, pending: row.pending, firstToSolve: row.firstToSolve && !hidden(index),
     }))]));
-    // An eligible pending run at or before the first public accept can still change the first solve.
+    // The first-solves list follows the board's eligibility: starred participants only when allowed.
+    // It lists the earliest eligible accepts even when the first-solve award itself is switched off.
     const unranked = new Set(teams.filter((team) => team.unrank).map((team) => team.id));
-    const firstAccepts = new Map<string, typeof submissions[number]>();
-    const firstPending = new Map<string, number>();
-    for (const submission of submissions) {
-        const { problemId, teamId, contestTime, status } = submission;
-        if (!problems[Number(problemId)]?.label) continue;
-        if (unranked.has(teamId) && !context.unofficialFirstSolve) continue;
-        if (status === 'pending' && !firstPending.has(problemId)) firstPending.set(problemId, contestTime);
-        if (status === 'solved' && !firstAccepts.has(problemId)) firstAccepts.set(problemId, submission);
+    const firstSolves: { id: string; teamId: string; problemId: string; contestTime: number; sourceOrder: number | undefined }[] = [];
+    const sourceOrder = new Map((c.submissions as any[]).map((s, i) => [s.id, i]));
+    const solved = new Set<string>();
+    for (const submission of [...c.submissions as any[]].sort((a, b) => a.contestTime - b.contestTime)) {
+        if ((unranked.has(submission.teamId) && !context.unofficialFirstSolve) || hidden(Number(submission.problemId))) continue;
+        if (submission.status === 'solved' && !solved.has(submission.problemId)) {
+            solved.add(submission.problemId);
+            firstSolves.push({ ...submission, sourceOrder: sourceOrder.get(submission.id) });
+        }
     }
-    const firstSolves = [...firstAccepts.values()].map(({ id, teamId, problemId, contestTime }) => ({
-        id, teamId, problemId, contestTime, confirmed: (firstPending.get(problemId) ?? Infinity) > contestTime,
-    }));
-    const lastEventMs = submissions.at(-1)?.contestTime ?? 0;
+    const teamIndex = new Map((c.teams as any[]).map((t, i) => [t.id, i]));
+    const problemIndex = new Map((c.problems as any[]).map((p, i) => [p.id, i]));
+    const stats: number[] = [];
+    let lastEventMs = 0;
+    for (const s of c.submissions as any[]) {
+        const t = teamIndex.get(s.teamId), p = problemIndex.get(s.problemId);
+        if (t === undefined || p === undefined) continue;
+        const code = s.status === 'solved' ? 0 : s.status === 'failed' ? (s.penalty === false ? 3 : 1) : 2;
+        stats.push(t, p, s.contestTime, code, -1, -1, -1);
+        lastEventMs = Math.max(lastEventMs, s.contestTime);
+    }
     const trend = context.trend ? rankTrend(c, result.standings, lastEventMs, frozen) : undefined;
-    const teamLogos = new Map(teams.map(({ id, logo }) => [id, logo]));
-    const projected: typeof c = {
-        ...c, organizations, submissions: submissions.slice(-100),
-        // The engine can fill missing marks for resolver sessions. A screen uses the public roster's marks.
-        teams: (c.teams as { id: string; logo: string | null }[]).map(team => ({ ...team, logo: teamLogos.get(team.id) ?? null })),
-    };
+    c.submissions = (c.submissions as any[]).slice(-100);
     return {
-        outcomes: visible, seats, trend, hiddenFrom, contest: projected, results, firstSolves, frozen,
-        standings: result.standings.map((row) => row.unrank ? { ...row, rank: '*' } : row),
-        timing: { startTime, endTime },
+        outcomes: visible, seats, trend, hiddenFrom,
+        // Unranked (打星) rows carry rank 0; show them with a star as the resolver does, not as "0".
+        contest: c, results, standings: result.standings.map((row) => (row.unrank ? { ...row, rank: '*' } : row)), firstSolves, frozen,
+        stats: { submissions: stats, lastEventMs },
+        clock: { startTime: c.startTime, started: c.startTime, ended: null, multiplier: 1, countdownPauseTime: null },
     };
 }
 
@@ -448,75 +412,26 @@ export function problemRows(pids: number[], pdocs: Record<number, { title?: stri
 type ScreenProjection = ReturnType<typeof screenData>;
 type Balloon = { teamId: string; problemId: string; submissionId: string };
 
-function publicProblemStats(problems: { id: string; label: string }[], outcomes: BoardData['submissions']): ScreenProblemStats[] {
-    const rows = new Map(problems.filter(({ label }) => label).map(({ id, label }) => [
-        id, { problemId: id, label, submissions: 0, solved: 0, failed: 0, pending: 0 },
-    ]));
-    for (const record of outcomes) {
-        const stats = rows.get(String(record.problem_id));
-        if (!stats) continue;
-        stats.submissions++;
-        stats[publicJudgement(record.status)]++;
-    }
-    return [...rows.values()];
-}
-
-function publicQueue(problems: { id: string; label: string }[], outcomes: BoardData['submissions']): ScreenSubmission[] {
-    const labelled = new Set(problems.filter(({ label }) => label).map(({ id }) => id));
-    let decided = 0;
-    const rows: ScreenSubmission[] = [];
-    for (let i = outcomes.length - 1; i >= 0; i--) {
-        const record = outcomes[i];
-        const status = publicJudgement(record.status);
-        if (status !== 'pending' && decided++ >= 100) continue;
-        const problemId = String(record.problem_id);
-        rows.push({ teamId: record.team_id, contestTime: record.timestamp, status, ...labelled.has(problemId) ? { problemId } : {} });
-    }
-    return rows.reverse();
-}
-
 /** Only the fields required by the selected view go to a token holder. */
 export function screenProjection(type: ScreenType, item: ScreenItem, data: ScreenProjection, pendingBalloons: Balloon[] = []) {
-    const { contest, standings, results, outcomes, seats, trend, hiddenFrom, frozen, timing, firstSolves } = data;
+    const { contest, standings, results, outcomes, seats, trend, ...common } = data;
+    const { hiddenFrom } = common;
     if (type === 'rank-trend') return trend;
-    const shown = Math.max(0, Math.min(hiddenFrom ?? contest.problems.length, contest.problems.length));
-    const identity = { name: contest.name, startTime: contest.startTime };
-    if (type === 'clock' || type === 'countdown' || type === 'message') {
-        return { timing, frozen, contest: { ...identity, logo: contest.logo } };
-    }
-    const problems = (contest.problems as { id: string; label: string }[]).slice(0, shown).map(({ id, label }) => ({ id, label }));
-    if (type === 'problem-stats') return { contest: identity, frozen, problemStats: publicProblemStats(problems, outcomes) };
-    if (type === 'logo-wall') {
-        const seen = new Set<string>();
-        const organizations = (contest.organizations as { id: string; name: string; logo?: string | null }[])
-            .filter(({ name }) => {
-                const key = name.trim().normalize('NFKC').toLowerCase().replace(/\s+/g, ' ');
-                if (!key || seen.has(key)) return false;
-                seen.add(key);
-                return true;
-            }).map(({ id, name, logo }) => ({ id, name, logo }));
-        return { contest: { ...identity, organizations } };
-    }
-    if (['scoreboard', 'leaders', 'tiles', 'first-solves', 'queue'].includes(type)) {
-        const teams = (contest.teams as { id: string; displayName: string; organizationName: string; logo?: string | null }[])
-            .map(({ id, displayName, organizationName, logo }) => ({ id, displayName, organizationName, logo }));
-        const base = { contest: { ...identity, teams }, frozen };
-        if (type === 'first-solves') {
-            return {
-                ...base, contest: { ...base.contest, problems },
-                firstSolves: firstSolves.filter(row => row.confirmed).map(({ teamId, problemId, contestTime }) => ({ teamId, problemId, contestTime })),
-            };
-        }
-        if (type === 'queue') {
-            return { ...base, timing, contest: { ...base.contest, problems }, recentSubmissions: publicQueue(problems, outcomes) };
-        }
-        const ranks = standings.map(({ teamId, rank, solved, time, timeSeconds, unrank }) => ({ teamId, rank, solved, time, timeSeconds, unrank }));
-        if (type === 'leaders') return { ...base, standings: ranks };
-        const columns = problems.concat(Array.from({ length: contest.problems.length - shown }, () => ({ id: '', label: '' })));
-        return { ...base, contest: { ...base.contest, problems: columns }, hiddenFrom, standings: ranks, results };
-    }
-    if (hiddenFrom === 0 && type === 'outcomes' && item.variant === 'problem') {
+    // CCPC 新榜单模式: only the labelled columns are problems every team shares.
+    const shown = hiddenFrom ?? contest.problems.length;
+    if (hiddenFrom === 0 && (type === 'problem-stats' || (type === 'outcomes' && item.variant === 'problem'))) {
         throw new ScreenError('题号公开前不显示各题统计');
+    }
+    if (type === 'problem-stats' && hiddenFrom !== undefined) {
+        const flat = common.stats.submissions;
+        const kept: number[] = [];
+        for (let i = 0; i + 6 < flat.length; i += 7) if (flat[i + 1] < shown) kept.push(...flat.slice(i, i + 7));
+        return {
+            ...common, stats: { ...common.stats, submissions: kept }, standings,
+            contest: { ...contest, problems: contest.problems.slice(0, shown),
+                submissions: (contest.submissions as { problemId: string }[]).filter((row) => Number(row.problemId) < shown) },
+            results: Object.fromEntries(Object.entries(results).map(([id, cells]) => [id, cells.slice(0, shown)])),
+        };
     }
     if (type === 'outcomes') {
         const stepMinutes = Math.max(15, Math.ceil(contest.durationMs / (60_000 * 16 * 15)) * 15);
@@ -564,11 +479,11 @@ export function screenProjection(type: ScreenType, item: ScreenItem, data: Scree
     }
     if (type === 'team-intro') return [...teams.values()].map(({ displayName, organizationName, logo, members }) => ({ displayName, organizationName, logo, members }));
     // The resolver engine keeps a problem's balloon colour as `rgb`.
-    const venueProblems = contest.problems.map(({ id, label, rgb, color }: { id: string; label: string; rgb?: string | null; color?: string | null }) => (
+    const problems = contest.problems.map(({ id, label, rgb, color }: { id: string; label: string; rgb?: string | null; color?: string | null }) => (
         { id, label, color: rgb ?? color ?? '' }));
     if (type === 'floor') {
         const latest = new Map(outcomes.map((row) => [row.team_id, row.status === 'FROZEN' ? 'PENDING' : row.status]));
-        return { problems: venueProblems, seats: standings.filter((row) => seats[row.teamId]).map((row) => ({
+        return { problems, seats: standings.filter((row) => seats[row.teamId]).map((row) => ({
             seat: seats[row.teamId], name: teams.get(row.teamId)?.displayName, solved: row.solved, latest: latest.get(row.teamId),
             cells: (results[row.teamId] || []).map((cell) => cell.status),
         })) };
@@ -581,12 +496,12 @@ export function screenProjection(type: ScreenType, item: ScreenItem, data: Scree
             if (!delivery.has(balloon.teamId)) delivery.set(balloon.teamId, []);
             delivery.get(balloon.teamId)!.push(balloon.problemId);
         }
-        return { problems: venueProblems, seats: [...teams.values()].map((team) => ({
+        return { problems, seats: [...teams.values()].map((team) => ({
             seat: seats[team.id] || '', name: team.displayName, balloons: delivery.get(team.id) || [],
         })).filter((team) => team.seat || team.balloons.length) };
     }
     if (type === 'announce') {
-        const first = new Set(firstSolves.map((row) => row.id));
+        const first = new Set(common.firstSolves.map((row) => row.id));
         const seen = new Set<string>();
         return outcomes.flatMap((row) => {
             const key = `${row.team_id}:${row.problem_id}`;
@@ -595,8 +510,8 @@ export function screenProjection(type: ScreenType, item: ScreenItem, data: Scree
             if (item.variant === 'first' && !first.has(row.submission_id)) return [];
             // An accept in an unlabelled column is announced without a problem, as the board shows it.
             return [{ id: row.submission_id, name: teams.get(row.team_id)?.displayName, time: row.timestamp,
-                problem: row.problem_id < shown ? venueProblems[row.problem_id] : null, first: first.has(row.submission_id) }];
+                problem: row.problem_id < shown ? problems[row.problem_id] : null, first: first.has(row.submission_id) }];
         }).slice(-20).reverse();
     }
-    return null;
+    return { ...common, contest, standings, results };
 }

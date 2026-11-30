@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { demoData } from './fixture';
 import { awardsFor, defaultSettings } from '../lib/settings';
 import { defaultResolverConfig, parseResolverConfig, prepareResolver, resolverBoards } from '../lib/resolver-data';
-import { computeCells } from '../resolver/server/lib/steps.js';
+import { computeCells } from '../resolver/server/lib/engine.js';
 import { ResolverSessions, resolverChunkBytes } from '../lib/resolver-sessions';
 import { previewDatabase } from '../preview/resolver-memory-db';
 
@@ -32,11 +32,6 @@ const context = { contestId: 'contest-a', ended: true, capturedAt: new Date('202
 const config = { ...defaultResolverConfig(settings, true), freezeMode: 'custom' as const, freezeAtSeconds: 2000 };
 function prepare(overrides = {}, data = demoData(), env = context) {
     return prepareResolver(data, resolverBoards(data, settings, true), { ...config, ...overrides }, env);
-}
-
-function prepareScript(overrides = {}) {
-    const data = demoData();
-    return prepareResolver(data, resolverBoards(data, settings, true), { ...config, ...overrides }, context);
 }
 
 describe('Resolver Hydro data adapter', () => {
@@ -139,7 +134,7 @@ describe('Resolver Hydro data adapter', () => {
         expect(frozen.results['3'][0].status).toBe('pending');
         expect(frozen.results['5'][0].status).toBe('pending');
         expect(payload.game.meta.pendingCount).toBe(2);
-        expect(payload.game.script.filter(event => event.type === 'reveal').map(event => event.teamId)).toEqual(expect.arrayContaining(['3', '5']));
+        expect(payload.game.steps.filter((step) => step.type === 'resolve').map((step) => step.teamId)).toEqual(expect.arrayContaining(['3', '5']));
     });
     it.each([
         ['WRONG_ANSWER', 1200], ['TIME_LIMIT_EXCEEDED', 1200], ['MEMORY_LIMIT_EXCEEDED', 1200],
@@ -208,9 +203,9 @@ describe('Resolver persistent session contract', () => {
     it('isolates administrators, contests, domains and multiple sessions of one administrator', async () => {
         const { db } = previewDatabase();
         const store = new ResolverSessions(db);
-        const a = await store.create(scope, prepareScript());
-        const b = await store.create({ ...scope, ownerId: 2 }, prepareScript());
-        const c = await store.create(scope, prepareScript());
+        const a = await store.create(scope, prepare());
+        const b = await store.create({ ...scope, ownerId: 2 }, prepare());
+        const c = await store.create(scope, prepare());
         expect(new Set([a._id, b._id, c._id]).size).toBe(3);
         expect((await store.list(scope)).map((row) => row.id).sort()).toEqual([a._id, c._id].sort());
         for (const changed of [{ ownerId: 2 }, { domainId: 'other' }, { contestId: 'other' }]) {
@@ -224,14 +219,14 @@ describe('Resolver persistent session contract', () => {
     it('prunes sessions idle past the retention period together with their snapshot blocks', async () => {
         const { db, tables } = previewDatabase();
         const store = new ResolverSessions(db);
-        const old = await store.create(scope, prepareScript());
-        const fresh = await store.create({ ...scope, ownerId: 2 }, prepareScript());
+        const old = await store.create(scope, prepare());
+        const fresh = await store.create({ ...scope, ownerId: 2 }, prepare());
         const day = 24 * 3600 * 1000;
         tables.get('xcpcio.resolver.sessions')!.get(old._id)!.updatedAt = new Date(Date.now() - 8 * day);
         expect(await store.prune(7 * day)).toBe(1);
         await expect(store.get(scope, old._id)).rejects.toThrow('不存在');
         expect([...tables.get('xcpcio.resolver.chunks')!.values()].every((block) => block.sessionId === fresh._id)).toBe(true);
-        expect((await store.read(await store.get({ ...scope, ownerId: 2 }, fresh._id))).game.script.length).toBeGreaterThan(0);
+        expect((await store.read(await store.get({ ...scope, ownerId: 2 }, fresh._id))).game.steps.length).toBeGreaterThan(0);
         // Opening a session counts as use and keeps it alive.
         tables.get('xcpcio.resolver.sessions')!.get(fresh._id)!.updatedAt = new Date(Date.now() - 6 * day);
         await store.get({ ...scope, ownerId: 2 }, fresh._id);
@@ -240,15 +235,15 @@ describe('Resolver persistent session contract', () => {
     it('keeps sessions indefinitely when automatic cleanup is disabled', async () => {
         const { db, tables } = previewDatabase();
         const store = new ResolverSessions(db);
-        const session = await store.create(scope, prepareScript());
+        const session = await store.create(scope, prepare());
         tables.get('xcpcio.resolver.sessions')!.get(session._id)!.updatedAt = new Date(0);
         expect(await store.prune(0)).toBe(0);
-        expect((await store.read(await store.get(scope, session._id))).game.script.length).toBeGreaterThan(0);
+        expect((await store.read(await store.get(scope, session._id))).game.steps.length).toBeGreaterThan(0);
     });
     it.each(['open', 'move'])('does not prune a session refreshed by a concurrent %s after the scan', async (operation) => {
         const { db, tables } = previewDatabase();
         const other = new ResolverSessions(db);
-        const session = await other.create(scope, prepareScript());
+        const session = await other.create(scope, prepare());
         tables.get('xcpcio.resolver.sessions')!.get(session._id)!.updatedAt = new Date(0);
         const original = db.collection.bind(db);
         vi.spyOn(db, 'collection').mockImplementation(((name: string) => {
@@ -260,7 +255,7 @@ describe('Resolver persistent session contract', () => {
                     cursor.toArray = async () => {
                         const rows = await toArray();
                         if (operation === 'open') await other.get(scope, session._id);
-                        else expect((await other.move(session, 1, 0)).status).toBe(200);
+                        else expect((await other.move(session, session.actions[1], 0)).status).toBe(200);
                         return rows;
                     };
                     return cursor;
@@ -269,12 +264,12 @@ describe('Resolver persistent session contract', () => {
             return collection;
         }) as unknown as typeof db.collection);
         expect(await new ResolverSessions(db).prune(86400000)).toBe(0);
-        expect((await other.read(await other.get(scope, session._id))).game.script.length).toBeGreaterThan(0);
+        expect((await other.read(await other.get(scope, session._id))).game.steps.length).toBeGreaterThan(0);
     });
     it('rejects an open if cleanup has already claimed the session', async () => {
         const { db, tables } = previewDatabase();
         const cleaner = new ResolverSessions(db);
-        const session = await cleaner.create(scope, prepareScript());
+        const session = await cleaner.create(scope, prepare());
         tables.get('xcpcio.resolver.sessions')!.get(session._id)!.updatedAt = new Date(0);
         const original = db.collection.bind(db);
         vi.spyOn(db, 'collection').mockImplementation(((name: string) => {
@@ -294,8 +289,8 @@ describe('Resolver persistent session contract', () => {
     it('retries an interrupted cleanup and preserves unfinished snapshot writes', async () => {
         const { db, tables } = previewDatabase();
         const store = new ResolverSessions(db);
-        const session = await store.create(scope, prepareScript());
-        const writing = await store.create(scope, prepareScript());
+        const session = await store.create(scope, prepare());
+        const writing = await store.create(scope, prepare());
         const rows = tables.get('xcpcio.resolver.sessions')!;
         rows.get(session._id)!.updatedAt = new Date(0);
         Object.assign(rows.get(writing._id)!, { updatedAt: new Date(0), ready: false });
@@ -309,26 +304,26 @@ describe('Resolver persistent session contract', () => {
     it('persists an immutable copy and resumes through a fresh store instance', async () => {
         const { db } = previewDatabase();
         const first = new ResolverSessions(db);
-        const payload = prepareScript();
+        const payload = prepare();
         const session = await first.create(scope, payload);
         payload.snapshot.teams[0].name = 'changed';
-        payload.game.script.length = 0;
+        payload.game.steps.length = 0;
         const second = new ResolverSessions(db);
-        const result = await second.move(await second.get(scope, session._id), 1, 0);
+        const result = await second.move(await second.get(scope, session._id), session.actions[1], 0);
         expect(result.status).toBe(200);
         const resumed = await first.get(scope, session._id);
-        expect(resumed.index).toBe(1);
+        expect(resumed.index).toBe(session.actions[1]);
         expect(resumed.revision).toBe(1);
         expect((await second.read(resumed)).snapshot.teams[0].name).not.toBe('changed');
-        expect((await second.read(resumed)).game.script.length).toBeGreaterThan(0);
+        expect((await second.read(resumed)).game.steps.length).toBeGreaterThan(0);
     });
     it('only accepts one concurrent write per revision and returns current progress on conflict', async () => {
         const { db } = previewDatabase();
         const first = new ResolverSessions(db);
         const second = new ResolverSessions(db);
-        const session = await first.create(scope, prepareScript());
+        const session = await first.create(scope, prepare());
         const results = await Promise.all([
-            first.move(session, 1, 0), second.move(session, 2, 0),
+            first.move(session, session.actions[1], 0), second.move(session, session.actions[2], 0),
         ]);
         expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
         expect(results[1].playback).toEqual(results[0].playback);
@@ -337,7 +332,7 @@ describe('Resolver persistent session contract', () => {
     it('chunks oversized UTF-8 snapshots, reconstructs them and removes all blocks', async () => {
         const { db, tables } = previewDatabase();
         const store = new ResolverSessions(db);
-        const payload = prepareScript();
+        const payload = prepare();
         payload.snapshot.name = '中文'.repeat(resolverChunkBytes);
         const session = await store.create(scope, payload);
         expect(session.chunks).toBeGreaterThan(4);
@@ -357,7 +352,7 @@ describe('Resolver persistent session contract', () => {
             return collection;
         }) as unknown as typeof db.collection);
         const store = new ResolverSessions(db);
-        await expect(store.create(scope, prepareScript())).rejects.toThrow('write failed');
+        await expect(store.create(scope, prepare())).rejects.toThrow('write failed');
         expect(tables.get('xcpcio.resolver.sessions')!.size).toBe(0);
         expect(tables.get('xcpcio.resolver.chunks')!.size).toBe(0);
     });
@@ -377,7 +372,7 @@ describe('Resolver persistent session contract', () => {
             return collection;
         }) as unknown as typeof db.collection);
         const store = new ResolverSessions(db);
-        const session = await store.create(scope, prepareScript());
+        const session = await store.create(scope, prepare());
         await expect(store.remove(session)).rejects.toThrow('delete failed');
         await expect(store.get(scope, session._id)).rejects.toThrow('删除');
         expect(await store.list(scope)).toHaveLength(1);
@@ -396,8 +391,8 @@ it('matches every recorded modified upstream file hash', () => {
 });
 
 import { matchPhoto } from '../resolver/public/js/photo-matching.js';
-import { actionIndicesFor, awardStops, nextAwardStop, confirmPrevious, operationsFor } from '../resolver/public/js/playback-model.js';
-import { usableAsset } from '../resolver/server/lib/contest-model.js';
+import { actionIndicesFor, awardStops, nextAwardStop, confirmPrevious } from '../resolver/public/js/playback-model.js';
+import { usableAsset } from '../resolver/server/lib/engine.js';
 import { decodeTeamPhoto, ResolverPhotos, photoUrl } from '../lib/resolver-photos';
 
 describe('队伍照片和主持控制', () => {
@@ -454,16 +449,15 @@ describe('队伍照片和主持控制', () => {
         expect(await collection.countDocuments({ contestKey: 's/c' })).toBe(1);
     });
     it('stops on the previous visible action in reveal order, omitting setup and non-tier awards', () => {
-        const game = prepareScript().game;
+        const game = prepare().game;
         game.contest.awards = [{ id: 'bronze-medal', teamIds: ['b', 'c'] }, { id: 'high-honors', teamIds: ['h'] },
             { id: 'first-solve-a', teamIds: ['x'] }, { id: 'silver-medal', teamIds: ['s'] }, { id: 'winner', teamIds: ['s'] }];
-        game.script = [{ type: 'board' }, { type: 'bottom' }, ...['x', 'h', 'b', 'c', 's'].map((teamId, i) => ({
-            type: 'focus' as const, teamId, row: 4 - i, auto: false,
-        })), { type: 'finale', podium: [] }];
-        const actions = actionIndicesFor(game.script);
-        expect(awardStops(game)).toEqual([2, 3, 5]);
-        expect(nextAwardStop(game, actions, 2)).toBe(3);
-        expect(nextAwardStop(game, actions, 5)).toBeNull();
+        game.steps = [{ type: 'presentation', screen: 'scoreboard' }, { type: 'selectTeam', role: 'setup', teamIds: ['b'] },
+            ...['x', 'h', 'b', 'c', 's'].flatMap(id => [{ type: 'scroll' }, { type: 'delay' }, { type: 'selectTeam', teamIds: [id] }])];
+        const actions = actionIndicesFor(game.steps);
+        expect(awardStops(game)).toEqual([5, 8, 14]);
+        expect(nextAwardStop(game, actions, actions.indexOf(5))).toBe(8);
+        expect(nextAwardStop(game, actions, actions.indexOf(14))).toBeNull();
         expect(confirmPrevious(null, 0)).toBe(false);
         expect(confirmPrevious(0, 1500)).toBe(true);
         expect(confirmPrevious(20, 1521)).toBe(false);
@@ -474,50 +468,52 @@ import { teamJump, hasRows } from '../resolver/public/js/playback-model.js';
 import { cropBox } from '../resolver/public/js/image-upload.js';
 
 describe('奖区边界与按队跳转', () => {
-    const real = () => prepareScript({ freezeAtSeconds: 2000 }).game;
+    const real = () => prepare({ freezeAtSeconds: 2000 }).game;
+    const rowsOf = (game: ReturnType<typeof real>) => game.steps.map((step, index) => ({ step, index }))
+        .filter(({ step }) => step.type === 'selectTeam' && Number.isInteger(step.row));
     it('stops each award zone before the cursor first reaches its lowest row, with every lower row resolved', () => {
         const game = real();
-        const operations = operationsFor(game);
-        const rows = operations.filter(operation => operation.type === 'focus');
+        const actions = actionIndicesFor(game.steps);
+        const rows = rowsOf(game);
         const stops = awardStops(game);
         expect(stops.length).toBeGreaterThan(1);
         for (const stop of stops) {
-            const next = operations[stop + 1];
-            if (next.type !== 'focus') throw new Error('Missing focus after the award boundary');
-            const { row } = next;
+            const next = game.steps[actions[actions.indexOf(stop) + 1]];
+            expect(next).toMatchObject({ type: 'selectTeam', selectType: 'NORMAL' });
+            const row = next.row as number;
             // The cursor had not reached this row before the stop, and it is the lowest row of some award zone.
-            expect(rows.filter(({ position }) => position <= stop).every(focus => focus.row > row)).toBe(true);
-            const finals = operations.filter(operation => operation.type === 'honor');
+            expect(rows.filter(({ index }) => index <= stop).every(({ step }) => (step.row as number) > row)).toBe(true);
+            const finals = rows.filter(({ step }) => step.selectType !== 'NORMAL').map(({ step }) => ({ team: (step.teamIds as string[])[0], row: step.row as number }));
             const awards = game.contest.awards as { id: string; teamIds: string[] }[];
             const zone = awards.filter(a => /medal|winner|honors|podium|rank/.test(a.id))
-                .some(a => Math.max(...finals.filter(f => a.teamIds.includes(f.teamId)).map(f => f.row)) === row);
+                .some(a => Math.max(...finals.filter(f => a.teamIds.includes(f.team)).map(f => f.row)) === row);
             expect(zone).toBe(true);
         }
         // A medal team selected low before climbing no longer places its tier's stop inside a lower zone.
         expect(new Set(stops).size).toBe(stops.length);
         expect([...stops].sort((a, b) => a - b)).toEqual(stops);
     });
-    it('omits jumps and award boundaries when there are no rows', () => {
+    it('keeps the 2.0.0 rule for sessions without rows', () => {
         const game = real();
-        game.script = [{ type: 'board' }, { type: 'finale', podium: [] }];
+        game.steps = game.steps.map(({ row: _row, ...step }) => step);
         expect(hasRows(game)).toBe(false);
-        expect(awardStops(game)).toEqual([]);
-        expect(teamJump(game, actionIndicesFor(game.script), 0, 10)).toBeNull();
+        expect(awardStops(game).length).toBeGreaterThan(0);
+        expect(teamJump(game, actionIndicesFor(game.steps), 0, 10)).toBeNull();
     });
     it('jumps ten rows forward short of the top row, and back to where the cursor was', () => {
         const game = real();
-        const actions = actionIndicesFor(game.script);
-        const operations = operationsFor(game);
-        const rows = operations.filter(operation => operation.type === 'focus');
-        const top = rows.find(({ row }) => row === 0)!.position;
+        const actions = actionIndicesFor(game.steps);
+        const rows = rowsOf(game).filter(({ step }) => step.selectType === 'NORMAL');
+        const top = rows.find(({ step }) => step.row === 0)!.index;
         // Fewer than ten rows: forward stops before the top row is selected.
-        expect(teamJump(game, actions, 0, 10)).toBe(top - 1);
-        expect(teamJump(game, actions, top - 1, 10)).toBeNull();
+        expect(teamJump(game, actions, 0, 10)).toBe(actions[actions.indexOf(top) - 1]);
+        expect(teamJump(game, actions, actions.indexOf(actions[actions.indexOf(top) - 1]), 10)).toBeNull();
         const two = teamJump(game, actions, 0, 2)!;
-        expect(operations[two + 1]).toMatchObject({ type: 'focus', row: rows[0].row + 1 - 2 });
+        const next = game.steps[actions[actions.indexOf(two) + 1]];
+        expect(next.row).toBe((rows[0].step.row as number) + 1 - 2);
         const end = actions.length - 1;
         const back = teamJump(game, actions, end, -2)!;
-        expect(operations[back + 1]).toMatchObject({ type: 'focus', row: 2 });
+        expect(game.steps[actions[actions.indexOf(back) + 1]]).toMatchObject({ type: 'selectTeam', row: 2 });
         expect(teamJump(game, actions, 0, -10)).toBeNull();
     });
     it('frames a 4:3 crop on the focus, clamped to the picture', () => {

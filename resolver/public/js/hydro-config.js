@@ -1,7 +1,6 @@
 import { ratioMeter } from './hydro-ui.js';
-import { ResolverStage } from './render/renderer.js';
-import { operationsFor, startIndexFor } from './playback-model.js';
-import { PLAYBACK_SPEEDS, playbackSpeedOption } from './playback-options.js';
+import { ResolverStage, rendererKind } from './render/renderer.js';
+import { actionIndicesFor, startIndexFor } from './playback-model.js';
 
 const runtime = JSON.parse(document.getElementById('resolver-runtime').textContent);
 const form = document.getElementById('resolver-form');
@@ -46,7 +45,7 @@ function readConfig() {
         const field = form.elements.namedItem(key);
         if (!field) continue;
         if (field.type === 'checkbox') result[key] = field.checked;
-        else if (field.type === 'number' || key === 'autoplaySpeed') result[key] = field.value === '' ? null : Number(field.value);
+        else if (field.type === 'number') result[key] = field.value === '' ? null : Number(field.value);
         else result[key] = field.value ?? initial;
     }
     return result;
@@ -137,8 +136,10 @@ function showPreviewPosition() {
 
 function resetPreview() {
     if (!game || !view) return;
-    position = Math.max(0, startIndexFor(game));
-    view.seek(actions, position);
+    const index = rendererKind(game.options.renderer) !== '2d' ? startIndexFor(game)
+        : game.steps.findIndex((step) => step.type === 'presentation' && step.screen === 'scoreboard');
+    position = Math.max(0, actions.indexOf(index));
+    view.seek(game.steps, actions[position]);
     showPreviewPosition();
 }
 
@@ -188,18 +189,18 @@ async function refreshPreview() {
         if (data.config) updateAwards(selectedBoard(), data.config);
         clearPreview();
         game = data.game;
-        actions = operationsFor(game);
+        actions = actionIndicesFor(game.steps);
         position = 0;
         let fallback = '';
         previewStage = new ResolverStage(document.getElementById('preview-screen'), game,
-            () => ({ operations: actions, index: position }), (_surface, installed, reason) => {
+            () => ({ steps: game.steps, index: actions[position] ?? -1 }), (_surface, installed, reason) => {
                 view = installed;
                 fallback = reason;
                 if (reason) previewStatus.textContent = reason;
             });
         await previewStage.select(game.options.renderer);
         if (number !== requestNumber) return;
-        await view.ready?.();
+        await view.ready();
         if (number !== requestNumber) return;
         resetPreview();
         previewStatus.textContent = fallback || '预览已更新';
@@ -266,14 +267,12 @@ document.getElementById('contest-title').textContent = runtime.title;
 document.getElementById('back-link').href = runtime.contestUrl;
 const select = form.elements.boardId;
 for (const board of runtime.boards) select.add(new Option(board.name, board.id));
-for (const { label, value } of PLAYBACK_SPEEDS) form.elements.autoplaySpeed.add(new Option(label, String(value)));
 document.getElementById('session-retention').dataset.help = runtime.sessionDays > 0
     ? `会话连续 ${runtime.sessionDays} 天没有打开或推进后会自动删除。` : '会话永久保留，可由创建者手动删除。';
 for (const [key, value] of Object.entries(runtime.config)) {
     const field = form.elements.namedItem(key);
     if (!field) continue;
     if (field.type === 'checkbox') field.checked = value;
-    else if (key === 'autoplaySpeed') field.value = String(playbackSpeedOption(value).value);
     else field.value = value ?? '';
 }
 // Without a contest freeze time the only workable source is a freeze point for this resolve.
@@ -321,12 +320,12 @@ document.getElementById('refresh-sessions').addEventListener('click', loadSessio
 document.getElementById('preview-reset').addEventListener('click', resetPreview);
 document.getElementById('preview-prev').addEventListener('click', () => {
     if (!view || position <= 0) return;
-    view.seek(actions, --position);
+    view.seek(game.steps, actions[--position]);
     showPreviewPosition();
 });
 document.getElementById('preview-next').addEventListener('click', () => {
     if (!view || position >= actions.length - 1) return;
-    view.applyOperation(actions[++position]);
+    view.applyStep(game.steps[actions[++position]]);
     showPreviewPosition();
 });
 function frame(now) {

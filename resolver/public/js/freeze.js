@@ -21,7 +21,7 @@ export function unjudgedCount(contest) {
 }
 
 export function withFreezeOptions(contest, options) {
-  // Rehearsals skip unjudged submissions before resolving.
+  // Like ICPC Tools `--test`, unjudged submissions are discarded before resolving;
   // otherwise they would stay pending with no step that can ever reveal them.
   const unjudged = unjudgedCount(contest);
   if (unjudged) contest = { ...contest, submissions: contest.submissions.filter((s) => s.status !== 'pending'), discardedUnjudged: unjudged };

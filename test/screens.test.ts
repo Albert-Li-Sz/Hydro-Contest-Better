@@ -2,12 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { defaultSettings } from '../lib/settings';
 import { resolverBoards } from '../lib/resolver-data';
 import { broadcastRows, decodePoster, defaultScreenConfig, hiddenBeforeStart, normalizeScreenConfig, presentationItem, saveScreenConfig,
-    reactionPlaylist, screenCategories, screenData, screenProblemColors, screenProjection, screenTypes, type ScreenProblemStats, type ScreenSubmission } from '../lib/screens-data';
+    reactionPlaylist, screenCategories, screenData, screenProjection, screenTypes } from '../lib/screens-data';
 import { hideProblemLabels } from '../lib/ccpc-board';
-import { problemColorsBoard } from '../lib/screen-problem-colors';
 import { ScreenDevices, pairingAlphabet, pairingCode, deviceItem, deviceState, remoteAcks, screenClient, screenOnline, screenThumb, writeHeartbeat } from '../lib/screen-devices';
 import { scalableTypes } from '../lib/screens-data';
-import { ScreenPresentation } from '../resolver/public/js/render/screen-presentation.js';
+import { PortHost } from '../resolver/public/js/render/presentation-ports.js';
 import { previewDatabase } from '../preview/resolver-memory-db';
 import { demoData } from './fixture';
 
@@ -16,29 +15,13 @@ const env = { logoNames: { 南京晓庄学院: '0123456789ab' }, locked: true, f
 const highlighted = (result: ReturnType<typeof screenData>) => Object.entries(result.results)
     .flatMap(([id, cells]) => cells.map((cell: any, index: number) => (cell.firstToSolve ? `${id}:${index}` : null))).filter(Boolean);
 
-it('sends configured colors only for visible problem labels, keeping their original identity', () => {
-    const data = demoData();
-    const [first, , third] = data.contest.problem_id as string[];
-    const palette = [{ hex: '#112233', name: '深蓝' }, null, { hex: '#334455', name: '灰蓝' }];
-    const board = problemColorsBoard(data, [third, '', first], palette);
-    expect(board.contest.problem_id).toEqual([third, first]);
-    expect(board.contest.balloon_color).toMatchObject([
-        { background_color: '#334455', name: '灰蓝' }, { background_color: '#112233', name: '深蓝' },
-    ]);
-    expect(board.teams).toEqual([]);
-    expect(board.submissions).toEqual([]);
-    expect(screenProblemColors(board)).toEqual({ perTeam: false, problemColors: [
-        { label: third, color: '#334455', name: '灰蓝' }, { label: first, color: '#112233', name: '深蓝' },
-    ] });
-});
-
 describe('big-screen configuration', () => {
     it('starts from usable defaults and keeps earlier values for omitted fields', () => {
         const base = defaultScreenConfig();
         expect(base.items.tiles.variant).toBe('standings');
         expect(base.items.queue).toMatchObject({ variant: 'queue', boardId: 'all' });
         expect(normalizeScreenConfig({ items: { queue: { variant: 'teams' } } }).items.queue.variant).toBe('teams');
-        // A resolver screen saved by an early version with the CCPCOJ 二代 style named '3d'.
+        // A resolver screen saved by v2.5 with the CCPCOJ 二代 style named '3d'.
         expect(normalizeScreenConfig({ items: { resolver: { variant: '3d' } } }).items.resolver.variant).toBe('ccpcoj2');
         expect(normalizeScreenConfig({ items: { resolver: { variant: 'ccpcoj' } } }).items.resolver.variant).toBe('ccpcoj');
         expect(() => normalizeScreenConfig({ items: { resolver: { variant: 'webgl' } } })).toThrow('样式');
@@ -64,8 +47,8 @@ describe('big-screen configuration', () => {
         expect(presentationItem('countdown', config.items.countdown, data).targetTime).toBe(data.contest.end_time * 1000);
         const custom = normalizeScreenConfig({ items: { countdown: { target: 'custom', targetTime: '2026-10-27T03:00:00Z' } } });
         expect(presentationItem('countdown', custom.items.countdown, data)).toMatchObject({ type: 'countdown', variant: 'digital', targetTime: Date.parse('2026-10-27T03:00:00Z') });
-        expect(presentationItem('scoreboard', config.items.scoreboard, data)).toMatchObject({ type: 'scoreboard', boardId: 'all' });
-        expect(presentationItem('queue', config.items.queue, data)).toMatchObject({ type: 'queue', variant: 'queue' });
+        expect(presentationItem('scoreboard', config.items.scoreboard, data)).toEqual({ type: 'scoreboard' });
+        expect(presentationItem('queue', config.items.queue, data)).toEqual({ type: 'queue', variant: 'queue' });
     });
 });
 
@@ -160,8 +143,8 @@ describe('big-screen data', () => {
         expect(result.contest.teams.map((team: { id: string }) => team.id).sort()).toEqual(['1', '4', '7']);
         expect(result.standings.find((row) => row.teamId === '4')?.rank).toBe('*');
         expect(result.standings.find((row) => row.teamId === '1')?.rank).toBe(1);
-        expect(result.contest.teams.find((team: { id: string }) => team.id === '1')?.logo).toBe('/hydro-resolver/logos/0123456789ab.webp');
-        expect(result.contest.teams.every((team: { logo: string | null }) => team.logo?.startsWith('/hydro-resolver/'))).toBe(true);
+        expect(result.contest.teams.find((team: { id: string }) => team.id === '1').logo).toBe('/hydro-resolver/logos/0123456789ab.webp');
+        expect(result.contest.teams.every((team: { logo: string }) => team.logo.startsWith('/hydro-resolver/'))).toBe(true);
     });
     it('keeps frozen results pending and computes first solves from visible results only', () => {
         const data = demoData();
@@ -171,29 +154,13 @@ describe('big-screen data', () => {
         expect(result.frozen).toBe(true);
         expect(result.results['8'][0]).toMatchObject({ status: 'pending' });
         expect(result.firstSolves.map((row: any) => row.teamId)).not.toContain('8');
-        const config = defaultScreenConfig();
-        const queue = screenProjection('queue', config.items.queue, result) as { recentSubmissions: ScreenSubmission[] };
-        expect(queue.recentSubmissions.at(-1)).toEqual({ teamId: '8', problemId: '0', status: 'pending', contestTime: 14_460_000 });
-        expect(result.timing.startTime).toBe(data.contest.start_time * 1000);
+        expect(result.stats.submissions.length % 7).toBe(0);
+        // The queue reads these: a judging or frozen submission is code 2, never its hidden verdict.
+        expect(result.stats.submissions.slice(-7)[3]).toBe(2);
+        expect(result.contest.submissions.at(-1)).toMatchObject({ id: 'late', status: 'pending' });
+        expect(result.clock.startTime).toBe(new Date(data.contest.start_time * 1000).toISOString());
     });
-
-    it('keeps already-judged failures distinct from unjudged runs through freeze', () => {
-        const data = demoData();
-        const freeze = 4 * 3600 * 1000;
-        data.contest.frozen_time = 3600;
-        data.submissions.push(
-            { submission_id: 'early-rejected', team_id: '8', problem_id: 0, timestamp: freeze - 1000, status: 'REJECTED' },
-            { submission_id: 'early-incorrect', team_id: '8', problem_id: 1, timestamp: freeze, status: 'INCORRECT' },
-            { submission_id: 'late-correct', team_id: '8', problem_id: 2, timestamp: freeze + 1000, status: 'CORRECT' },
-        );
-        const config = defaultScreenConfig();
-        const view = screenData(data, null, env);
-        const queue = screenProjection('queue', config.items.queue, view) as { recentSubmissions: ScreenSubmission[] };
-        expect(queue.recentSubmissions.slice(-3).map(({ status }) => status)).toEqual(['failed', 'failed', 'pending']);
-        const { problemStats } = screenProjection('problem-stats', config.items['problem-stats'], view) as { problemStats: ScreenProblemStats[] };
-        expect(problemStats.map(({ failed, pending }) => [failed, pending])).toEqual([[1, 0], [1, 0], [0, 1]]);
-    });
-    it('keeps anonymous CCPC positions outside the public problem statistics and submissions', () => {
+    it('treats unlabelled columns of the CCPC 新榜单模式 as positions, not problems', async () => {
         // A is solved by three teams (shown); B, C and D first by teams 1, 2 and 3, each in its own row's column 1.
         const run = (id: string, team: string, problem: number, minute: number) =>
             ({ submission_id: id, team_id: team, problem_id: problem, timestamp: minute * 60_000, status: 'CORRECT' });
@@ -211,48 +178,32 @@ describe('big-screen data', () => {
         expect((screenProjection('announce', config.items.announce, view) as any[]).map((row) => [row.name, row.problem?.label ?? null, row.first]))
             .toEqual([['许青', null, false], ['陈言', null, false], ['林澈', null, false], ['陈言', 'A', false], ['周宁', null, false], ['周宁', 'A', false], ['林澈', 'A', true]]);
         expect(screenProjection('outcomes', { ...config.items.outcomes, variant: 'problem' }, view)).toEqual([{ label: 'A', counts: { CORRECT: 3 } }]);
-        expect(screenProjection('problem-stats', config.items['problem-stats'], view)).toMatchObject({
-            problemStats: [{ problemId: '0', label: 'A', submissions: 3, solved: 3, failed: 0, pending: 0 }],
-        });
-        const scoreboard = screenProjection('scoreboard', config.items.scoreboard, view);
-        expect(scoreboard).toMatchObject({ contest: { problems: [
-            { id: '0', label: 'A' }, ...Array.from({ length: 3 }, () => ({ id: '', label: '' })),
-        ] }, hiddenFrom: 1 });
-        const queue = screenProjection('queue', config.items.queue, view) as { recentSubmissions: ScreenSubmission[] };
-        const named = queue.recentSubmissions.filter(row => 'problemId' in row);
-        const anonymous = queue.recentSubmissions.filter(row => !('problemId' in row));
-        expect(named.map(row => row.problemId)).toEqual(['0', '0', '0']);
-        expect(anonymous).toHaveLength(4);
-        expect(anonymous.every(row => Object.keys(row).sort().join(',') === 'contestTime,status,teamId')).toBe(true);
-        const first = screenProjection('first-solves', config.items['first-solves'], view);
-        expect(first).toMatchObject({ firstSolves: [{ teamId: '1', problemId: '0', contestTime: 180_000 }] });
+        const stats = screenProjection('problem-stats', config.items['problem-stats'], view) as any;
+        expect(stats.contest.problems.map((problem: { label: string }) => problem.label)).toEqual(['A']);
+        expect(stats.stats.submissions.length).toBe(3 * 7);
+        expect(Object.values(stats.results).every((cells: any) => cells.length === 1)).toBe(true);
+        // The scoreboard keeps every column; the queue and the other ICPC Tools views find no first solve past them.
+        expect((screenProjection('scoreboard', config.items.scoreboard, view) as any).contest.problems).toHaveLength(4);
+        const { ContestView } = await import('../resolver/public/js/render/java-contest.js');
+        const fts = new ContestView(screenProjection('queue', config.items.queue, view)).getAllSubmissions()
+            .filter((row: { firstToSolve: boolean }) => row.firstToSolve).map((row: { teamId: string; problemIndex: number }) => `${row.teamId}:${row.problemIndex}`);
+        expect(fts).toEqual(['1:0']);
+        const board = new ContestView(screenProjection('scoreboard', config.items.scoreboard, view));
+        expect([0, 1, 2, 3].map((index) => board.getProblemSummary(index).numSolved)).toEqual([3, 0, 0, 0]);
+        // Before any problem is shown there is no problem to count.
         const none = screenData(hideProblemLabels(data, { enabled: true, reveal: 10, revealBasis: 'count' }), null, env);
-        expect(screenProjection('problem-stats', config.items['problem-stats'], none)).toMatchObject({ problemStats: [] });
+        expect(() => screenProjection('problem-stats', config.items['problem-stats'], none)).toThrow('题号公开前不显示各题统计');
         expect(() => screenProjection('outcomes', { ...config.items.outcomes, variant: 'problem' }, none)).toThrow('题号公开前不显示各题统计');
         expect(screenProjection('outcomes', config.items.outcomes, none)).not.toHaveLength(0);
     });
 });
 
 describe('big-screen clocks', () => {
-    it('paints full hours in the normal, upcoming and finished contest clock', async () => {
-        const clock = new ScreenPresentation();
-        const painted: string[] = [];
-        const ctx = new Proxy({
-            canvas: { width: 1920, height: 1080, dataset: {}, setAttribute() {} },
-            measureText: (label: string) => ({ width: label.length * 12 }),
-            fillText: (label: string) => painted.push(label),
-        }, { get: (target, key) => Reflect.get(target, key) ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
-        const startTime = 1_800_000_000_000;
-        const endTime = startTime + 96 * 3600 * 1000;
-        await clock.setState({ type: 'clock', data: { timing: { startTime, endTime } } });
-        const paint = (serverTime: number) => {
-            painted.length = 0;
-            expect(clock.render(ctx, { width: 1920, height: 1080, elapsed: 0, now: serverTime, serverTime })).toBe(true);
-            return painted;
-        };
-        expect(paint(startTime - 50 * 3600 * 1000)).toEqual(expect.arrayContaining(['50:00:00', '距比赛开始']));
-        expect(paint(endTime - 1000)).toEqual(expect.arrayContaining(['95:59:59', '比赛已进行']));
-        expect(paint(endTime + 3600 * 1000)).toEqual(expect.arrayContaining(['96:00:00', '比赛已结束']));
+    it('keep the full hour count for multi-day contests instead of wrapping at 48 hours', async () => {
+        const { formatTime } = await import('../resolver/public/js/render/java-contest.js');
+        expect(formatTime((95 * 3600 + 59 * 60 + 59) * 1000, true)).toBe('95:59:59');
+        expect(formatTime(-((50 * 3600) * 1000), true)).toBe('-50:00:00');
+        expect(formatTime(-59000, true)).toBe('-0:00:59');
     });
 });
 
@@ -395,7 +346,18 @@ describe('配对大屏', () => {
         expect(() => screenThumb({ ...html('<p>x</p>'), type: 'nope' }, now)).toThrow();
         expect(() => screenThumb({ ...html('<p>x</p>'), width: 0 }, now)).toThrow();
     });
-    it('allows scaling each publicly selectable screen type', () => {
-        expect(scalableTypes).toEqual(new Set(screenTypes));
+    it('zooms the ICPC scoreboard family by showing fewer rows and leaves other canvas screens alone', () => {
+        expect([...scalableTypes].every(type => screenTypes.includes(type))).toBe(true);
+        for (const type of ['clock', 'countdown', 'tiles', 'message', 'logo-wall']) expect(scalableTypes.has(type as never)).toBe(false);
+        const ctx = new Proxy({}, { get: (_target, key) => key === 'canvas' ? {} : () => ({ width: 0 }) }) as unknown as CanvasRenderingContext2D;
+        const host = new PortHost(() => null);
+        const draw = (scale: number) => {
+            try { host.render(ctx, { contest: { problems: [], teams: [] }, standings: [] }, { type: 'scoreboard' }, '', { width: 1920, height: 1080, now: 0, elapsed: 0, words: {}, scale }); } catch { /* the stub cannot paint */ }
+            return (host as unknown as { instance: { teamsPerScreen: number } }).instance.teamsPerScreen;
+        };
+        expect(draw(1)).toBe(12);
+        expect(draw(1.5)).toBe(8);
+        expect(draw(0.6)).toBe(20);
+        expect(draw(2)).toBe(6);
     });
 });

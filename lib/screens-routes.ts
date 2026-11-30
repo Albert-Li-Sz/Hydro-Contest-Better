@@ -4,23 +4,18 @@ import path from 'node:path';
 import {
     ContestModel, Context, getAlphabeticId, Handler, NotFoundError, ObjectId, param, PERM, PRIV, ProblemModel, TaskModel, Tdoc, Types,
 } from 'hydrooj';
-import { boardBalloon, UNSET_PROBLEM_COLOR, type BoardData } from './board';
-import { hydroColor, type BalloonColor } from './balloons';
+import { problemColor, type BoardData } from './board';
 import type { BoardSettings } from './settings';
 import { toScriptJson } from './settings';
 import { resolverBoards, resolverCodeBase } from './resolver-data';
 import { awardsFor } from './settings';
 import { ResolverSessions } from './resolver-sessions';
-import { currentResolverGame } from './resolver-presentation';
-import { upgradeResolverSession } from './resolver-session-migration';
-import { labelsHidden } from './ccpc-board';
-import { problemColorsBoard } from './screen-problem-colors';
 import type { BalloonScreenData } from './balloon-routes';
 import type { ContestLinks } from './links';
 import {
     broadcastRows, decodePoster, imageBytes, defaultScreenConfig, groupSources, hiddenBeforeStart, intervalTypes, isPosterId, judgeScreen,
     eligibleScreenReaction, maxPosterImages, reactionPlaylist, type ScreenReaction, normalizeScreenConfig, presentationItem, problemRows, saveScreenConfig, screenCategories, ScreenConfig,
-    screenData, ScreenError, screenLabels, screenProblemColors, screenProjection, ScreenType, screenTypes, screenVariants, standingsTypes, scalableTypes,
+    screenData, ScreenError, screenLabels, screenProjection, ScreenType, screenTypes, screenVariants, standingsTypes, scalableTypes,
 } from './screens-data';
 import { judgeHealth } from './manage/judges';
 import type { MonitorMachine } from './monitor';
@@ -57,7 +52,7 @@ export function applyScreens(ctx: Context, dependencies: {
     /** 气球配送 (lib/balloon-routes.ts): its balloons and colours, when the contest uses it. */
     balloons?: (tdoc: Tdoc) => Promise<BalloonScreenData | null>;
     /** 气球配送's colour for each problem, or `perTeam` when every team has its own mapping. */
-    balloonColors?: (tdoc: Tdoc) => Promise<{ colors: (BalloonColor | null)[]; perTeam: boolean } | null>;
+    balloonColors?: (tdoc: Tdoc) => Promise<{ colors: string[]; perTeam: boolean } | null>;
     /** The contest's no-login links, revoked together after the contest (lib/links.ts). */
     links?: ContestLinks<Tdoc>;
 }) {
@@ -65,7 +60,7 @@ export function applyScreens(ctx: Context, dependencies: {
     ctx.on('app/started', () => devices.ensureIndexes());
     const collection = ctx.db.collection('xcpcio.screens');
     const media = ctx.db.collection('xcpcio.screens.media');
-    const sessions = new ResolverSessions(ctx.db, { upgrade: upgradeResolverSession });
+    const sessions = new ResolverSessions(ctx.db);
     const logoNames = JSON.parse(fs.readFileSync(path.join(__dirname, '../logos/index.json'), 'utf8')).names;
     const codeBase = resolverCodeBase(JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8')).version);
     const key = (tdoc: Tdoc) => `${tdoc.domainId}/${tdoc.docId}`;
@@ -141,17 +136,17 @@ export function applyScreens(ctx: Context, dependencies: {
     }
 
     const labelsOf = (tdoc: Tdoc) => tdoc.pids.map((_, index) => getAlphabeticId(index));
+    const colorsOf = (tdoc: Tdoc) => tdoc.pids.map((pid) => problemColor(tdoc.balloon?.[pid]));
     /** The balloons' colours: 气球配送's when the contest uses it; none when each team has its own mapping. */
     const balloonColorsOf = async (tdoc: Tdoc) => {
         const own = await cached(`${key(tdoc)}|balloon-colors`, async () => (await dependencies.balloonColors?.(tdoc)) ?? null);
-        return own ?? { perTeam: false, colors: tdoc.pids.map(pid => hydroColor(tdoc.balloon?.[pid])) };
+        return { perTeam: !!own?.perTeam, colors: colorsOf(tdoc).map((color, index) => (own?.perTeam ? '' : own?.colors[index] || color)) };
     };
 
     function contestClock(tdoc: Tdoc): BoardData {
         return { contest: { contest_name: tdoc.title, problem_quantity: tdoc.pids.length, problem_id: labelsOf(tdoc),
-            balloon_color: tdoc.pids.map(pid => boardBalloon(tdoc.balloon?.[pid])),
-            start_time: tdoc.beginAt.getTime() / 1000, end_time: tdoc.endAt.getTime() / 1000,
-            frozen_time: tdoc.lockAt ? Math.max(0, (tdoc.endAt.getTime() - tdoc.lockAt.getTime()) / 1000) : 0 }, teams: [], submissions: [] };
+            balloon_color: colorsOf(tdoc).map((background_color) => ({ background_color })),
+            start_time: tdoc.beginAt.getTime() / 1000, end_time: tdoc.endAt.getTime() / 1000 }, teams: [], submissions: [] };
     }
 
     class ScreensHandler extends Handler {
@@ -350,9 +345,7 @@ export function applyScreens(ctx: Context, dependencies: {
             if (!session) {
                 return { ...base, notice: item.sessionId ? '滚榜会话已结束或删除，请重新投屏' : '等待主持人投到观众屏' };
             }
-            const packet = await sessions.audience(session, known, revision, index);
-            if ('game' in packet) packet.game = currentResolverGame(packet.game);
-            return { ...base, ...packet, renderer: item.variant, session: session._id };
+            return { ...base, renderer: item.variant, session: session._id, ...await sessions.audience(session, known, revision, index) };
         }
         // Like the public board, standings stay hidden until the contest starts.
         if (hiddenBeforeStart.has(type) && !ContestModel.canShowScoreboard.call(handler, tdoc, false)) {
@@ -374,30 +367,14 @@ export function applyScreens(ctx: Context, dependencies: {
                 await ContestModel.getMultiClarification(tdoc.domainId, tdoc.docId, 0), tdoc.pids, labelsOf(tdoc),
             ));
             else if (type === 'problem-list') payload = await cached(`${key(tdoc)}|problems`, async () => problemRows(tdoc.pids,
-                await ProblemModel.getList(tdoc.domainId, tdoc.pids, true, false, ['docId', 'title', 'config'], true),
-                (await balloonColorsOf(tdoc)).colors.map(color => color?.hex ?? UNSET_PROBLEM_COLOR), labelsOf(tdoc),
+                await ProblemModel.getList(tdoc.domainId, tdoc.pids, true, false, ['docId', 'title', 'config'], true), (await balloonColorsOf(tdoc)).colors, labelsOf(tdoc),
             ));
-            else if (type === 'problem-colors') {
-                const [{ perTeam, colors }, settings] = await Promise.all([balloonColorsOf(tdoc), dependencies.loadSettings(tdoc)]);
-                if (perTeam) payload = screenProblemColors(contest, { perTeam: true });
-                else {
-                    let visible = contest.contest.problem_id as string[];
-                    if (labelsHidden(settings.ccpcBoard, tdoc, Date.now())) {
-                        const publicBoard = await cached(`${key(tdoc)}|color-labels`, () => dependencies.loadData(tdoc, false, false, false));
-                        visible = (publicBoard.contest.problem_id as string[]).slice(0, publicBoard.hiddenFrom);
-                    }
-                    payload = screenProblemColors(problemColorsBoard(contest, visible, colors));
-                }
-            }
             else if (type === 'judges') payload = await cached('judges', async () => {
                 const now = Date.now();
                 const [machines, count] = await Promise.all([dependencies.machines(now), TaskModel.count({ type: 'judge' })]);
                 return judgeScreen(judgeHealth(now, machines, count), count);
             });
-            else if (!standingsTypes.has(type)) {
-                const timing = screenData(contest, null, { logoNames, locked: ContestModel.isLocked(tdoc), firstSolve: false, unofficialFirstSolve: false });
-                payload = screenProjection(type, item, timing);
-            }
+            else if (!standingsTypes.has(type)) payload = screenData(contest, null, { logoNames, locked: false, firstSolve: false, unofficialFirstSolve: false });
             else {
                 const boardId = item.boardId;
                 const locked = ContestModel.isLocked(tdoc);

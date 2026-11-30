@@ -13,7 +13,7 @@ import {
 import {
     BalloonError, balloonKey, balloonLook, defaultReceiptConfig, dueBalloons, firstBalloons, firstNumbers, normalizeBalloonSettings, pickTarget, problemColors,
     reconcile, ticketLines, ticketReady, ticketTargets, testTicketLines, zoneOf,
-    type BalloonColor, type BalloonSettings, type ReceiptConfig, type ReceiptPrinter, type StoredBalloon, type TicketStatus,
+    type BalloonSettings, type ReceiptConfig, type ReceiptPrinter, type StoredBalloon, type TicketStatus,
 } from './balloons';
 import { gbkAvailable, receiptJob, type ReceiptJob } from './escpos';
 import { ONLINE_MS, preferenceOf, seatOf, type PrinterPreference } from './print';
@@ -759,12 +759,12 @@ export function applyBalloons(ctx: Context, dependencies: {
                 colors: problemColors(settings, tdoc.pids, tdoc.balloon as Record<string, unknown> | undefined).map((color) => color?.hex || ''),
             };
         },
-        /** 题目与气球颜色 and 题目列表: the colours 气球配送 hands out, or `perTeam` when each team has its own. */
-        async screenColors(tdoc: Tdoc): Promise<{ colors: (BalloonColor | null)[]; perTeam: boolean } | null> {
+        /** 题目列表: the colours 气球配送 hands out, or `perTeam` when each team has its own. */
+        async screenColors(tdoc: Tdoc): Promise<{ colors: string[]; perTeam: boolean } | null> {
             const settings = settingsOf(await settingsColl.findOne({ _id: contestKey(tdoc) }) as SettingsDoc | null, tdoc);
             if (!settings.enabled) return null;
             if (settings.teamColors) return { colors: [], perTeam: true };
-            return { colors: problemColors(settings, tdoc.pids, tdoc.balloon), perTeam: false };
+            return { colors: problemColors(settings, tdoc.pids, tdoc.balloon as Record<string, unknown> | undefined).map((color) => color?.hex || ''), perTeam: false };
         },
     };
 }

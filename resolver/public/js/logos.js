@@ -1,5 +1,5 @@
 /* HydroXCPCIO: plugin-local resource paths. */
-export const DEFAULT_SCHOOL_LOGO = '/hydro-resolver/assets/img/resolver-school.svg';
+export const DEFAULT_SCHOOL_LOGO = '/hydro-resolver/assets/img/icpc-logo.png';
 
 export function logoSource(url) {
   if (!url || url === DEFAULT_SCHOOL_LOGO) return 'default';
