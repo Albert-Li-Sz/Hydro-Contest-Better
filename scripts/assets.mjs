@@ -4,12 +4,13 @@ import { cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/pro
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkPackage } from './manage-addon.mjs';
+import { checkPackage, resolverAssetDirectory } from './manage-addon.mjs';
 import { patchBoardFilter, patchBoardEngine, patchBoardInk, patchBoardLayouts, patchBoardSharing } from '../lib/patch-engine.mjs';
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { version } = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+const { version } = pkg;
 if (!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version)) throw new Error('无效的插件版本号');
 // Published archives carry the built assets, while their large build inputs only live in the checkout.
 if (!existsSync(path.join(root, 'resolver/public/assets')) && !existsSync(path.join(root, 'live/dist'))) {
@@ -88,7 +89,7 @@ const resolverTarget = path.join(root, 'public/hydro-resolver');
 await rm(resolverTarget, { recursive: true, force: true });
 // Scripts and styles live under the plugin version so an upgrade is never served from Hydro's
 // one-day static cache. Images, fonts and logos keep stable paths: saved sessions refer to them.
-const resolverCode = path.join(resolverTarget, version);
+const resolverCode = path.join(resolverTarget, resolverAssetDirectory(pkg));
 await mkdir(resolverCode, { recursive: true });
 await cp(path.join(root, 'resolver/public'), resolverTarget, { recursive: true, filter: (source) => !/\.css$/.test(source) && path.relative(path.join(root, 'resolver/public'), source).split(path.sep)[0] !== 'js' });
 await cp(path.join(root, 'resolver/public/js'), path.join(resolverCode, 'js'), { recursive: true });

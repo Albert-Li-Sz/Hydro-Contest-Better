@@ -72,6 +72,12 @@ function run(command, args, quiet = false) {
     if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} 执行失败${quiet ? `\n${result.stderr || result.stdout}` : ''}`);
 }
 
+export function resolverAssetDirectory(pkg) {
+    const suffix = pkg.resolverAssetSuffix ?? '';
+    if (typeof suffix !== 'string' || !/^(?:-r[1-9]\d*)?$/.test(suffix)) throw new Error('无效的静态资源修订号');
+    return pkg.version + suffix;
+}
+
 export function checkPackage(directory) {
     const pkg = readJson(path.join(directory, 'package.json'));
     if (pkg.name !== packageName || pkg.main !== 'index.ts' || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(pkg.version)) {
@@ -79,6 +85,7 @@ export function checkPackage(directory) {
     }
     const manifest = readJson(path.join(directory, 'public/hydro-xcpcio/manifest.json'));
     if (manifest.base !== pkg.version) throw new Error('安装包版本与静态资源版本不一致，请重新打包');
+    const resolver = `public/hydro-resolver/${resolverAssetDirectory(pkg)}`;
     const files = [
         'index.ts', 'install.sh', 'scripts/manage-addon.mjs',
         `public/hydro-xcpcio/${pkg.version}/${manifest.js}`,
@@ -86,13 +93,12 @@ export function checkPackage(directory) {
         `public/hydro-xcpcio/${pkg.version}/award-policy.mjs`,
         `public/hydro-xcpcio/${pkg.version}/standings.js`,
         `public/hydro-xcpcio/${pkg.version}/trophies.js`,
-        `public/hydro-resolver/${pkg.version}/js/play.js`,
+        `${resolver}/js/play.js`,
         'public/hydro-resolver/logos/index.json',
         'public/hydro-live/admin/index.html', 'public/hydro-live/overlay/index.html',
     ];
     const [major, minor] = pkg.version.split('.').map(Number);
     if (major > 1 || major === 1 && minor >= 21) {
-        const resolver = `public/hydro-resolver/${pkg.version}`;
         files.push(
             'lib/recording-routes.ts', 'lib/reactions-routes.ts',
             `${resolver}/js/hydro-capture-recorder.js`, `${resolver}/js/hydro-recording-buffer.js`, `${resolver}/js/hydro-recording-media.js`,

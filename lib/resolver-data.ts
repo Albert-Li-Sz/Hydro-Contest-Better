@@ -5,10 +5,11 @@ import type { BoardAwards, BoardSettings, MedalPool } from './settings';
 import { awardsFor, boardMedalCounts, medalCounts } from './settings';
 import type { ResolverBoard, ResolverConfig, ResolverContest, ResolverPayload } from './resolver-types';
 import { buildGame } from '../resolver/server/lib/engine.js';
+import pkg from '../package.json';
 
 export const resolverAssetBase = '/hydro-resolver';
-/** Scripts and styles are published per plugin version (see scripts/assets.mjs). */
-export const resolverCodeBase = (version: string) => `${resolverAssetBase}/${version}`;
+/** A reissued package must bypass the original release's cached scripts and their module imports. */
+export const resolverCodeBase = (version: string) => `${resolverAssetBase}/${version}${version === pkg.version ? pkg.resolverAssetSuffix : ''}`;
 const pendingStatuses = new Set(['PENDING']);
 const exemptStatuses = new Set(['CORRECT', 'COMPILATION_ERROR', 'PRESENTATION_ERROR', 'CANCELED']);
 

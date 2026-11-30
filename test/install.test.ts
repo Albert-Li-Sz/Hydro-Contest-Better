@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import pkg from '../package.json';
+import { resolverCodeBase } from '../lib/resolver-data';
 
 const packageName = 'hydro-scoreboard-xcpcio-plus';
 let directory: string;
@@ -22,9 +24,10 @@ function registry(entries?: string[]) {
     return JSON.parse(fs.readFileSync(file, 'utf8')) as string[];
 }
 
-function makePackage(folder: string, version = '0.8.1') {
+function makePackage(folder: string, version = '0.8.1', resolverAssetSuffix = '') {
     const files = ['index.ts', 'public', 'scripts/manage-addon.mjs', 'install.sh', 'README.md'];
-    write(path.join(folder, 'package.json'), JSON.stringify({ name: packageName, version, main: 'index.ts', files }));
+    write(path.join(folder, 'package.json'), JSON.stringify({ name: packageName, version, main: 'index.ts', files,
+        ...(resolverAssetSuffix && { resolverAssetSuffix }) }));
     write(path.join(folder, 'index.ts'), `export const version = '${version}';`);
     write(path.join(folder, 'README.md'), 'Fixture');
     for (const file of ['install.sh', 'scripts/manage-addon.mjs']) write(path.join(folder, file), fs.readFileSync(file, 'utf8'));
@@ -32,7 +35,7 @@ function makePackage(folder: string, version = '0.8.1') {
     for (const file of [
         `public/hydro-xcpcio/${version}/app.js`, `public/hydro-xcpcio/${version}/app.css`,
         `public/hydro-xcpcio/${version}/award-policy.mjs`, `public/hydro-xcpcio/${version}/standings.js`, `public/hydro-xcpcio/${version}/trophies.js`,
-        `public/hydro-resolver/${version}/js/play.js`, 'public/hydro-resolver/logos/index.json',
+        `public/hydro-resolver/${version}${resolverAssetSuffix}/js/play.js`, 'public/hydro-resolver/logos/index.json',
         'public/hydro-live/admin/index.html', 'public/hydro-live/overlay/index.html',
     ]) write(path.join(folder, file), '{}');
 }
@@ -108,6 +111,7 @@ describe('安装脚本', () => {
             'licenses/Resolver-Web-Apache-2.0.txt', 'licenses/Resolver-original-MIT.txt',
             'public/hydro-resolver/assets/font/ContestHeros-Regular.otf', 'licenses/GUST-FONT-LICENSE.txt',
             'licenses/ICPC-Software-License.txt',
+            `public${resolverCodeBase(pkg.version)}/js/play.js`,
         ]));
         const untar = spawnSync('tar', ['-xzf', path.join(directory, manifest.filename), '-C', directory], {
             encoding: 'utf8', timeout: 45_000,
@@ -118,6 +122,18 @@ describe('安装脚本', () => {
         const supplied = fs.readFileSync(path.resolve(__dirname, '../resolver/public/assets/img/id.png'));
         for (const name of ['id.png', 'icpc-logo.png']) expect(fs.readFileSync(path.join(assets, name)).equals(supplied)).toBe(true);
     }, 140_000);
+
+    it('同版本重发时保留注册路径并替换滚榜静态资源目录', () => {
+        const first = path.join(directory, 'first');
+        const reissue = path.join(directory, 'reissue');
+        makePackage(first, '1.0.0');
+        makePackage(reissue, '1.0.0', '-r2');
+        expect(invoke('install', [], {}, first).status).toBe(0);
+        expect(invoke('upgrade', [], {}, reissue).status).toBe(0);
+        expect(registry().filter(entry => entry === target)).toHaveLength(1);
+        expect(fs.existsSync(path.join(target, 'public/hydro-resolver/1.0.0-r2/js/play.js'))).toBe(true);
+        expect(fs.existsSync(path.join(target, 'public/hydro-resolver/1.0.0/js/play.js'))).toBe(false);
+    });
 
     it('从解压目录安装并注册绝对路径，按指定进程名重启', () => {
         const result = invoke('install', ['--service', 'hydro-contest']);
