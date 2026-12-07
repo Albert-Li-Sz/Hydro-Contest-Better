@@ -82,8 +82,7 @@ export function createResultsPreview(env: Environment, version: string, db = pre
     }
 
     return {
-        handle, current, sources: async () => [{ id: 'current', name: '当前成绩' }, ...(await store.list(scope)).map(snapshotOption)],
-        readSource: async (data: BoardData, settings: BoardSettings, id: string) => id === 'current' ? current(data, settings) : store.read(scope, id),
+        handle,
         unlock: (data: BoardData, settings: BoardSettings) => capture(current(data, settings), 'unlock', 'demo-unlock'),
     };
 }

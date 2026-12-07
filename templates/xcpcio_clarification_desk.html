@@ -1,110 +1,131 @@
 {% set page_name = 'contest_xcpcio_clarification_desk' %}
 {% extends "layout/basic.html" %}
 {% block content %}
-<link rel="stylesheet" href="{{ codeBase }}/hydro-config.css">
 <link rel="stylesheet" href="{{ codeBase }}/clarification-desk.css">
-<div class="row resolver-config" id="hydro-resolver-config"><div class="medium-12 columns" id="clarification-desk">
-  <section class="section visible">
-    <div class="section__header resolver-heading">
-      <div><h1 class="section__title">答疑与公告</h1><p class="resolver-muted"><span id="desk-title"></span><span id="desk-viewer"></span></p></div>
-      <div class="desk-actions">
-        <button class="button" id="desk-sound" aria-pressed="false" type="button">提示音</button>
-        {% if manager %}<a class="button" href="control#venue">比赛配置</a><a class="button" id="desk-native">原生答疑</a>{% endif %}
-        <a class="button" id="desk-back">返回比赛</a>
+<div class="row" id="clarification-desk">
+  <aside class="medium-3 medium-push-9 columns">
+    <div class="section side visible">
+      <div class="section__header">
+        <h1 class="section__title">答疑与公告</h1>
+        <p class="supplementary"><span id="desk-title"></span><span id="desk-viewer"></span></p>
       </div>
-    </div>
-    <div class="section__body desk-body">
-      <div class="desk-metrics" aria-label="答疑统计">
-        <div><span>待回复</span><strong id="desk-pending-count">—</strong></div>
-        <div><span>已回复</span><strong id="desk-answered-count">—</strong></div>
-        <div><span>平均响应时间</span><strong id="desk-response">—</strong></div>
-      </div>
-      <div class="desk-toolbar">
-        <div class="desk-navigation" aria-label="答疑台视图">
-          <button class="button primary" type="button" data-desk-tab="pending" aria-pressed="true">待回复</button>
-          <button class="button" type="button" data-desk-tab="answered" aria-pressed="false">已回复</button>
-          <button class="button" type="button" data-desk-tab="announcements" aria-pressed="false">公告</button>
-          {% if manager %}<button class="button" type="button" data-desk-tab="settings" aria-pressed="false">设置</button>{% endif %}
-        </div>
-        <label for="desk-subject" id="desk-subject-label">分类 <select id="desk-subject"></select></label>
-      </div>
-      <p id="desk-status" role="status">加载中…</p>
-      <div id="desk-questions">
-        <div class="desk-queue-layout">
-          <ul id="desk-queue" class="desk-queue" aria-label="提问"></ul>
-          <article id="desk-question" aria-label="提问详情">
-            <p class="resolver-muted" id="desk-no-selection"></p>
-            <div id="desk-question-detail" hidden>
-              <h2 id="desk-question-title"></h2>
-              <p class="desk-meta" id="desk-question-meta"></p>
-              <p class="desk-message" id="desk-question-text"></p>
-              <div id="desk-existing-reply" hidden>
-                <h3>裁判回复</h3>
-                <p class="desk-message" id="desk-existing-text"></p>
-              </div>
-              <form id="desk-reply" hidden>
-                <div class="desk-actions">
-                  <button class="button" type="button" id="desk-claim">标记处理中</button>
-                  <button class="button" type="button" id="desk-release" hidden>释放认领</button>
-                </div>
-                <label for="desk-reply-text">私下回复</label>
-                <select id="desk-preset" aria-label="套用回复模板"></select>
-                <textarea id="desk-reply-text" rows="3" maxlength="2000" required></textarea>
-                <label class="desk-checkbox"><input type="checkbox" id="desk-public"> 同时向全体发布公告</label>
-                <div id="desk-public-fields" hidden>
-                  <label for="desk-public-text">公开公告内容</label>
-                  <p class="desk-meta">公开内容不要包含队名和提问原文。</p>
-                  <textarea id="desk-public-text" rows="3" maxlength="2000"></textarea>
-                  <label class="desk-checkbox" id="desk-public-live-label" hidden><input type="checkbox" id="desk-public-live"> 同时推送至直播滚动条（5 分钟）</label>
-                </div>
-                <button class="button primary" type="submit" id="desk-send">发送回复</button>
-              </form>
-            </div>
-          </article>
-        </div>
-        <details class="desk-statistics"><summary>各分类的提问数</summary><div id="desk-count-by-subject"></div></details>
-      </div>
-      <div id="desk-announcements" hidden>
+      <ol class="menu" aria-label="答疑台视图">
+        <li class="menu__item"><button class="menu__link active" type="button" data-desk-tab="pending" aria-pressed="true">待回复</button></li>
+        <li class="menu__item"><button class="menu__link" type="button" data-desk-tab="answered" aria-pressed="false">已回复</button></li>
+        <li class="menu__item"><button class="menu__link" type="button" data-desk-tab="announcements" aria-pressed="false">公告</button></li>
+        {% if manager %}<li class="menu__item"><button class="menu__link" type="button" data-desk-tab="settings" aria-pressed="false">设置</button></li>{% endif %}
+        <li class="menu__seperator"></li>
         {% if manager %}
-        <form id="desk-announcement-form" class="desk-panel">
-          <h2>发布全体公告</h2>
-          <div class="desk-form-row">
-            <label>公告分类 <select id="desk-announcement-subject"></select></label>
-            <label>公告模板 <select id="desk-announcement-preset"></select></label>
-          </div>
-          <label for="desk-announcement-text">公告内容</label>
-          <textarea id="desk-announcement-text" rows="4" maxlength="2000" required></textarea>
-          <label id="desk-announcement-live-label" class="desk-checkbox" hidden><input type="checkbox" id="desk-announcement-live"> 同时推送至直播滚动条（5 分钟）</label>
-          <button class="button primary" type="submit">向全体发布</button>
-        </form>
+        <li class="menu__item"><a class="menu__link" href="control#venue">比赛配置</a></li>
+        <li class="menu__item"><a class="menu__link" id="desk-native">原生答疑</a></li>
         {% endif %}
-        <ul class="desk-history" id="desk-announcement-history" aria-label="已发布公告"></ul>
-      </div>
-      {% if manager %}
-      <div id="desk-settings" hidden>
-        <form id="desk-settings-form" class="desk-panel">
-          <h2>回复模板与封榜提醒</h2>
-          <label for="desk-reply-templates">回复模板</label>
-          <textarea id="desk-reply-templates" rows="6" maxlength="5020"></textarea>
-          <label for="desk-freeze-minutes">封榜前自动提醒（分钟，0 为关闭）</label>
-          <input type="number" id="desk-freeze-minutes" min="0" max="120" required>
-          <p class="desk-meta" id="desk-freeze-state"></p>
-          <button class="button primary" type="submit">保存设置</button>
-        </form>
-        <form id="desk-links-form" class="desk-panel">
-          <h2>答疑员链接</h2>
-          <div class="desk-form-row">
-            <label>名称 <input id="desk-link-name" maxlength="60" required></label>
-            <label>负责题目 <select id="desk-link-subject" required></select></label>
-          </div>
-          <button class="button primary" type="submit">生成答疑员链接</button>
-        </form>
-        <ul class="desk-history" id="desk-link-list" aria-label="已生成的答疑员链接"></ul>
-      </div>
-      {% endif %}
+        <li class="menu__item"><a class="menu__link" id="desk-back">返回比赛</a></li>
+      </ol>
     </div>
-  </section>
-</div></div>
+    <section class="section side visible">
+      <div class="section__header"><h2 class="section__title">答疑统计</h2></div>
+      <div class="section__body">
+        <dl class="large horizontal">
+          <dt>待回复</dt><dd id="desk-pending-count">—</dd>
+          <dt>已回复</dt><dd id="desk-answered-count">—</dd>
+          <dt>平均响应时间</dt><dd id="desk-response">—</dd>
+        </dl>
+        <button class="rounded button" id="desk-sound" aria-pressed="false" type="button">开启提示音</button>
+        <p id="desk-status" class="supplementary" role="status">加载中…</p>
+      </div>
+    </section>
+  </aside>
+  <div class="medium-9 medium-pull-3 columns">
+    <div id="desk-questions">
+      <section class="section visible">
+        <div class="section__header"><h2 class="section__title" id="desk-queue-title">待回复</h2></div>
+        <div class="section__body"><label id="desk-subject-label">分类<select id="desk-subject" class="select"></select></label></div>
+        <ol id="desk-queue" class="menu" aria-label="提问"></ol>
+      </section>
+      <section class="section visible" aria-label="提问详情">
+        <div class="section__header"><h2 id="desk-question-title" class="section__title">提问详情</h2></div>
+        <div class="section__body">
+          <p class="supplementary" id="desk-no-selection">请选择一条提问。</p>
+          <div id="desk-question-detail" hidden>
+            <p class="supplementary" id="desk-question-meta"></p>
+            <div class="typo richmedia" id="desk-question-text"></div>
+            <div id="desk-existing-reply" hidden>
+              <h3>裁判回复</h3>
+              <div class="typo richmedia" id="desk-existing-text"></div>
+            </div>
+            <form id="desk-reply" hidden>
+              <div>
+                <button class="rounded button" type="button" id="desk-claim">标记处理中</button>
+                <button class="rounded button" type="button" id="desk-release" hidden>释放认领</button>
+              </div>
+              <label for="desk-preset">套用回复模板</label><select class="select" id="desk-preset"></select>
+              <label for="desk-reply-text">私下回复（Markdown）</label>
+              <textarea class="textbox" id="desk-reply-text" rows="4" maxlength="2000" required></textarea>
+              <label><input type="checkbox" id="desk-public"> 同时向全体发布公告</label>
+              <div id="desk-public-fields" hidden>
+                <label for="desk-public-text">公开公告内容</label>
+                <textarea class="textbox" id="desk-public-text" rows="3" maxlength="2000" aria-describedby="desk-public-hint"></textarea>
+                <p class="supplementary" id="desk-public-hint">公开内容不要包含队名和提问原文。</p>
+                <label id="desk-public-live-label" hidden><input type="checkbox" id="desk-public-live"> 同时推送至直播滚动条（5 分钟）</label>
+              </div>
+              <button class="rounded primary button" type="submit" id="desk-send">发送回复</button>
+            </form>
+          </div>
+        </div>
+      </section>
+      <section class="section visible"><details class="section__body">
+        <summary>各分类的提问数</summary><ul class="section__list" id="desk-count-by-subject"></ul>
+      </details></section>
+    </div>
+    <div id="desk-announcements" hidden>
+      {% if manager %}
+      <section class="section visible">
+        <div class="section__header"><h2 class="section__title">发布全体公告</h2></div>
+        <form id="desk-announcement-form" class="section__body">
+          <div class="row">
+            <div class="medium-6 columns"><label>公告分类<select class="select" id="desk-announcement-subject"></select></label></div>
+            <div class="medium-6 columns"><label>公告模板<select class="select" id="desk-announcement-preset"></select></label></div>
+          </div>
+          <label for="desk-announcement-text">公告内容（Markdown）</label>
+          <textarea class="textbox" id="desk-announcement-text" rows="4" maxlength="2000" required></textarea>
+          <label id="desk-announcement-live-label" hidden><input type="checkbox" id="desk-announcement-live"> 同时推送至直播滚动条（5 分钟）</label>
+          <button class="rounded primary button" type="submit">向全体发布</button>
+        </form>
+      </section>
+      {% endif %}
+      <section class="section visible">
+        <div class="section__header"><h2 class="section__title">已发布公告</h2></div>
+        <ul class="section__list" id="desk-announcement-history" aria-label="已发布公告"></ul>
+      </section>
+    </div>
+    {% if manager %}
+    <div id="desk-settings" hidden>
+      <section class="section visible">
+        <div class="section__header"><h2 class="section__title">回复模板与封榜提醒</h2></div>
+        <form id="desk-settings-form" class="section__body">
+          <label for="desk-reply-templates">回复模板（每行一条）</label>
+          <textarea class="textbox" id="desk-reply-templates" rows="6" maxlength="5020"></textarea>
+          <label for="desk-freeze-minutes">封榜前自动提醒（分钟，0 为关闭）</label>
+          <input class="textbox" type="number" id="desk-freeze-minutes" min="0" max="120" required>
+          <p class="supplementary" id="desk-freeze-state"></p>
+          <button class="rounded primary button" type="submit">保存设置</button>
+        </form>
+      </section>
+      <section class="section visible">
+        <div class="section__header"><h2 class="section__title">答疑员链接</h2></div>
+        <form id="desk-links-form" class="section__body">
+          <div class="row">
+            <div class="medium-6 columns"><label>名称<input class="textbox" id="desk-link-name" maxlength="60" required></label></div>
+            <div class="medium-6 columns"><label>负责题目<select class="select" id="desk-link-subject" required></select></label></div>
+          </div>
+          <button class="rounded primary button" type="submit">生成答疑员链接</button>
+        </form>
+        <ul class="section__list" id="desk-link-list" aria-label="已生成的答疑员链接"></ul>
+      </section>
+    </div>
+    {% endif %}
+  </div>
+</div>
 <script type="application/json" id="clarification-desk-runtime">{{ runtimeJson | safe }}</script>
 <script type="module" src="{{ codeBase }}/js/clarification-desk.js"></script>
 {% endblock %}

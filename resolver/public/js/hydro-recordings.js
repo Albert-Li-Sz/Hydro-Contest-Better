@@ -195,7 +195,7 @@ function showSettings(panel, state, data, captureBase = runtime.base) {
         const total = Object.values(info.sources).reduce((sum, n) => sum + n, 0);
         const pct = info.utilization;
         const utilization = el('span', { class: 'record-utilization' }, '峰值占上行 ',
-            ratioMeter('峰值占上行', pct == null ? null : pct * 100, { shape: 'ring', tone: pct < .6 ? 'ok' : pct <= .8 ? 'warn' : 'bad' }),
+            ratioMeter('峰值占上行', pct == null ? null : pct * 100, { tone: pct < .6 ? 'ok' : pct <= .8 ? 'warn' : 'bad' }),
             helpTip('峰值占上行', '预计峰值带宽除以赛场上行带宽。超过 100% 时可能出现上传积压。'));
         estimate.replaceChildren(el('p', { text: data.stats.teams + ' 支队伍 · 比赛 ' + (data.stats.seconds / 3600).toFixed(1) + ' 小时 · ' + (info.real ? '按实际提交速度推算' : '按赛前提交数估计') }),
             toolbar(el('strong', { text: '平均 ' + num(info.averageMbps) + ' Mbps' }), el('strong', { text: '峰值 ' + num(info.peakMbps) + ' Mbps' + (measuredPeak ? ' · 实测峰值系数 ' + num(measuredPeak) : '') }), utilization,
@@ -363,7 +363,7 @@ export function installRecordingTabs(state, loadCapture) {
         const current = ++generation;
         clearInterval(timer);
         for (const [id, item] of buttons) {
-            item.classList.toggle('is-active', id === key);
+            item.classList.toggle('primary', id === key);
             item.setAttribute('aria-selected', String(id === key));
         }
         root.hidden = key !== 'capture';

@@ -10,7 +10,6 @@ import { BoardSettings, checkBoardNames, defaultSettings, normalizeSettings, pru
 import { buildRosterTeam, defaultProfileFields, FilterField, rosterFields } from './lib/roster';
 import { replacementRequest } from './lib/access';
 import { loadBoardProfiles, describeTeam, memberIds, type TeamEntry } from './lib/teams';
-import { applyCeremony } from './lib/ceremony-routes';
 import { applyPerspective } from './lib/perspective';
 import { applyResolver } from './lib/resolver-routes';
 import { applyReactions } from './lib/reactions-routes';
@@ -22,7 +21,6 @@ import { applyResults } from './lib/results-routes';
 import { removeRetiredCertificates } from './lib/retired-certificates';
 import { applyJury } from './lib/jury';
 import { applyJuryRoutes, juryStore } from './lib/jury-routes';
-import { applyIntegrity } from './lib/integrity-routes';
 import { applyCcs } from './lib/ccs/routes';
 import { applyManage } from './lib/manage-routes';
 import { applySubmit } from './lib/submit-routes';
@@ -399,12 +397,10 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
     applyOverview(ctx, { loadSettings, loadData });
     const results = applyResults(ctx, { loadSettings, loadData, statusOf: boardStatus, resolver });
     ctx.on('app/started', () => removeRetiredCertificates(ctx.db));
-    applyCeremony(ctx, results);
     // 选手视角: Hydro's contest pages as one team sees them (team names as on the board, identities shown).
     applyPerspective(ctx, { teams: async (tdoc) => (await loadData(tdoc, true, true)).teams
         .map((team) => ({ uid: Number(team.team_id), name: team.name, school: team.organization || '' })).filter((team) => Number.isSafeInteger(team.uid)) });
     const juryRoutes = applyJuryRoutes(ctx, { store: jury, loadData: (tdoc) => loadData(tdoc, true, true, true), snapshot: results.snapshot });
-    applyIntegrity(ctx, { loadData: (tdoc) => loadData(tdoc, true, true, true), snapshot: results.snapshot, jury: jury.load });
     applyCcs(ctx, { loadSettings, loadData: rawData, loadJury: jury.load });
     applyManage(ctx, { machines: monitor.machines, links, beforeRejudge: results.beforeRejudge, holdForRejudge: juryRoutes.holdForRejudge });
     applyPresence(ctx, links);
@@ -415,6 +411,7 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
         : null;
     applyClarificationDesk(ctx, { links, liveTicker: live?.announceOnTicker });
     applyControl(ctx, {
+        loadAwardData: (tdoc, settings) => loadData(tdoc, true, false, false, settings),
         loadSettings, saveSettings, reactions, balloons: balloons.control, capture: live?.capture ?? null, live: !!live, review: results.reviewSummary,
     });
     ctx.Route('contest_xcpcio_plus_public', '/contest/:tid/xcpcio-public', PublicBoardHandler);

@@ -191,8 +191,6 @@ if (root) {
     const markDirty = () => {
         if (dirty) return;
         dirty = true; savedNotice.hidden = true; saveHint.textContent = '有未保存的更改';
-        // The bar stands out while there is something to save.
-        saveHint.closest('.xp-savebar').classList.add('xp-savebar--dirty');
     };
     form.addEventListener('input', (event) => { if (!event.target.closest('.xp-search, .xp-value-search, .xp-filter-panel')) markDirty(); });
     form.addEventListener('change', (event) => { if (!event.target.closest('.xp-search, .xp-filter-panel')) markDirty(); });
@@ -293,6 +291,25 @@ if (root) {
         names.dataset.list = '1';
         namesWrapper.append(names); choices.append(namesWrapper); fields.podiumNames = names; trophyFields.push(namesWrapper);
         parent.append(choices);
+        const quotaRow = make('div', undefined, 'xp-inline-fields');
+        let quotaInputs = [];
+        const readQuotas = () => quotaInputs.map(input => Number(input.value));
+        const renderQuotas = (counts) => {
+            quotaRow.replaceChildren();
+            quotaInputs = names.value.trim().split(/[、,，;；\s]+/).filter(Boolean).map((name, index) => {
+                const caption = name + '奖杯数量';
+                const label = make('label', caption, 'xp-field');
+                const input = make('input', undefined, 'textbox');
+                input.type = 'number'; input.required = true; input.min = '0'; input.max = '100000'; input.step = '1';
+                input.value = String(counts[index] ?? 1); input.disabled = names.disabled;
+                input.setAttribute('aria-label', caption);
+                label.append(input); quotaRow.append(label);
+                return input;
+            });
+        };
+        renderQuotas(initial.podiumCounts || []);
+        names.addEventListener('change', () => renderQuotas(readQuotas()));
+        parent.append(quotaRow); trophyFields.push(quotaRow);
         // ICPC World Finals Honors: the last place of each tier.
         const honors = initial.honors || { enabled: false, highest: 25, high: 50, standard: 100 };
         const honorsRow = make('div', undefined, 'xp-inline-fields xp-honors');
@@ -329,6 +346,7 @@ if (root) {
                 medalFixed: readFixed(Object.fromEntries(medals.map((key) => [key, fields[key]]))) } : {}),
                 ...Object.fromEntries(Object.entries(fields).filter(([key]) => !medals.includes(key)).map(([key, input]) => [key,
                     input.type === 'checkbox' ? input.checked : input.dataset.list ? input.value.split(/[、,，;；\s]+/).filter(Boolean) : input.value.trim()])),
+                podiumCounts: readQuotas(),
                 honors: readHonors() }),
             set: (values) => {
                 for (const [key, input] of Object.entries(fields)) {
@@ -337,6 +355,7 @@ if (root) {
                     if (input.type === 'checkbox') input.checked = value; else input.value = Array.isArray(value) ? value.join('、') : value;
                     input.dispatchEvent(new Event('change'));
                 }
+                if (values.podiumCounts) renderQuotas(values.podiumCounts);
                 if (values.honors) {
                     honorsEnabled.checked = !!values.honors.enabled;
                     for (const [key, { input }] of Object.entries(honorsPlaces)) if (values.honors[key]) input.value = String(values.honors[key]);
@@ -348,7 +367,7 @@ if (root) {
                 if (basis && values.medalBasis) { basis.value = values.medalBasis; basis.dispatchEvent(new Event('change')); }
             },
             disable: (disabled) => {
-                for (const input of [...Object.values(fields), ...basis ? [basis, base, rounding] : [], honorsEnabled, ...Object.values(honorsPlaces).map(({ input }) => input),
+                for (const input of [...Object.values(fields), ...quotaInputs, ...basis ? [basis, base, rounding] : [], honorsEnabled, ...Object.values(honorsPlaces).map(({ input }) => input),
                     ...medals.map((key) => fields[key]?.fixedSelect).filter(Boolean)]) input.disabled = disabled;
             },
         };
@@ -526,7 +545,7 @@ if (root) {
         }
         undo.addEventListener('click', () => { selected = beforeBulk; undo.disabled = true; show(); });
         bulk.append(undo);
-        if (stale.length) card.append(make('p', `${stale.length} 名成员已不在参赛名单（ID ${stale.join(', ')}），保存后将从此分榜移除。`, 'xp-notice'));
+        if (stale.length) card.append(make('blockquote', `${stale.length} 名成员已不在参赛名单（ID ${stale.join(', ')}），保存后将从此分榜移除。`, 'warn'));
         details.append(summary, search, filterPanel, bulk, list); card.append(details); container.append(card); applyFilters();
         editor.read = () => ({ id: board.id, name: name.value.trim(), teamIds: [...selected],  });
         editors.push(editor); name.addEventListener('input', () => { checkNames(); refreshAwardEditors(); });

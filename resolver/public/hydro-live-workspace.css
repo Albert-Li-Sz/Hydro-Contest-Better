@@ -1,5 +1,3 @@
-.live-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-.live-workspace > .section { margin: 0; min-width: 0; }
 .live-workspace .live-source { display: grid; gap: 1rem; }
 .live-workspace .live-source .resolver-actions { margin-top: 0; }
 .live-workspace .live-address { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }

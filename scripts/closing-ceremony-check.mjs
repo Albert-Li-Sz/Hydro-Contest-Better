@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { powerPointExport } from './resolver-ccpcoj-check.mjs';
 import { actionIndicesFor, awardStops, teamJump } from '../resolver/public/js/playback-model.js';
 
 const contest = '/contest/demo';
@@ -84,61 +81,6 @@ async function resolver(context, base, image) {
     const photo = await page.evaluate(() => window.paintedTeamPhoto);
     assert.ok((await context.request.get(photo)).ok());
     return { url: photo, page };
-}
-
-async function slides(context, browser, base, folder, image) {
-    const snap = await context.request.post(base + contest + '/results', { form: { snapshotName: '闭幕式定稿' }, maxRedirects: 0 });
-    const source = new URL(snap.headers().location, base).searchParams.get('before');
-    assert.ok(source);
-    const page = await context.newPage();
-    await page.goto(base + contest + '/ceremony?source=' + source);
-    await page.locator('#ceremony-strip .ce-thumb').first().waitFor();
-    assert.equal(await page.locator('[name=source]').inputValue(), source);
-    assert.equal(await page.locator('#ceremony-stage .cs-cover h1').count(), 1);
-    await page.getByLabel('海蓝').check();
-    await page.getByLabel('队员', { exact: true }).check();
-    await page.locator('#ceremony-background').setInputFiles(image);
-    await page.locator('#ceremony-stage .ceremony-slide[data-background]').waitFor();
-    await page.getByRole('button', { name: '保存设置' }).click();
-    await page.getByText('设置已保存').waitFor();
-    await page.reload();
-    await page.locator('#ceremony-stage .ceremony-slide[data-theme=blue][data-background]').waitFor();
-    assert.ok(await page.getByLabel('队员', { exact: true }).isChecked());
-    // Keys reach the slides only while the stage has focus or is full screen.
-    await page.locator('h1.section__title').click();
-    await page.keyboard.press('b'); assert.equal(await page.locator('#ceremony-stage[data-black]').count(), 0);
-    await page.locator('#ceremony-play').click();
-    assert.ok(await page.evaluate(() => !!document.fullscreenElement));
-    const count = page.locator('#ceremony-count');
-    await page.keyboard.press('PageDown'); assert.match(await count.innerText(), /^2 \/ /);
-    await page.keyboard.press('b'); assert.ok(await page.locator('#ceremony-stage[data-black]').count());
-    await page.keyboard.press('b'); await page.keyboard.press('End');
-    const last = (await count.innerText()).split(' / '); assert.equal(last[0], last[1]);
-    await page.keyboard.press('Home'); assert.match(await count.innerText(), /^1 \/ /);
-    await page.keyboard.press('f');
-    await powerPointExport(page, folder);
-    const ready = page.waitForEvent('download');
-    await page.locator('#ceremony-export').click();
-    const local = path.join(folder, '颁奖.html'); await (await ready).saveAs(local);
-    const offline = await browser.newContext({ offline: true });
-    try {
-        const playback = await offline.newPage();
-        const external = [];
-        playback.on('request', request => { if (/^https?:/.test(request.url())) external.push(request.url()); });
-        await playback.goto(pathToFileURL(local).href);
-        assert.ok(await playback.evaluate(async () => (await document.fonts.load('16px "Contest Heros"')).length));
-        assert.ok((await playback.locator('style').textContent()).includes('GUST Font License'));
-        const text = () => playback.locator('main .ceremony-slide').innerText();
-        const first = await text();
-        assert.match(await playback.locator('.ceremony-slide').evaluate(el => el.style.backgroundImage), /data:image/);
-        await playback.keyboard.press('PageDown');
-        assert.notEqual(await text(), first);
-        await playback.waitForFunction(() => document.querySelector('.cs-plate strong')?.textContent);
-        await playback.waitForFunction(() => [...document.images].some(img => img.src.startsWith('data:image/') && img.naturalWidth > 0));
-        await playback.keyboard.press('Home'); assert.equal(await text(), first);
-        assert.deepEqual(external, []);
-    } finally { await offline.close(); }
-    await page.close();
 }
 
 async function audience(context, base, save) {
@@ -243,7 +185,7 @@ async function devices(context, browser, base, photo) {
     } finally { await booth.close(); await second.close(); await admin.close(); }
 }
 
-export async function closingCeremony(browser, base, folder) {
+export async function closingCeremony(browser, base) {
     const context = await browser.newContext();
     const settings = { manualBoards: [], participationBoards: true, schoolBoards: true, publicAccess: true, showIdentity: true, firstSolve: true, medals: { gold: 1, silver: 1, bronze: 2 }, podiumEnabled: true };
     const save = async patch => {
@@ -255,8 +197,7 @@ export async function closingCeremony(browser, base, folder) {
         const image = { name: 'photo.png', mimeType: 'image/png', buffer: await readFile(new URL('../resolver/public/assets/img/id.png', import.meta.url)) };
         const photo = await resolver(context, base, image);
         await audience(context, base, save); await save({});
-        await slides(context, browser, base, folder, image);
         await devices(context, browser, base, photo);
-        console.log('Closing ceremony: award photo paint, offline playback, audience projection, device pairing and revocation passed');
+        console.log('Closing ceremony: award photo paint, audience projection, device pairing and revocation passed');
     } finally { await context.close(); }
 }

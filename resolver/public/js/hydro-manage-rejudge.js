@@ -30,7 +30,7 @@ const searchResults = el('ul', { class: 'manage-search', role: 'listbox', hidden
 const picked = el('div', { class: 'manage-picked' });
 
 for (const [value, label] of scopes) {
-    scopeBox.append(el('button', { type: 'button', role: 'radio', text: label, 'data-scope': value, onclick: () => setScope(value) }));
+    scopeBox.append(el('button', { class: 'button', type: 'button', role: 'radio', text: label, 'data-scope': value, onclick: () => setScope(value) }));
 }
 
 const quick = (text, codes) => el('button', {
@@ -74,7 +74,7 @@ function setScope(scope) {
     state.scope = scope;
     for (const button of scopeBox.children) {
         button.setAttribute('aria-checked', String(button.dataset.scope === scope));
-        button.setAttribute('aria-selected', String(button.dataset.scope === scope));
+        button.classList.toggle('primary', button.dataset.scope === scope);
     }
     contestPanel.hidden = scope !== 'contest';
     problemPanel.hidden = scope !== 'problems';
@@ -109,7 +109,7 @@ function renderContestProblems() {
 const problemName = (problem) => `${problem.pid || `#${problem.docId}`} ${problem.title}`;
 
 function renderPicked() {
-    picked.replaceChildren(...state.picked.size ? [...state.picked.values()].map((problem) => el('span', { class: 'manage-tag manage-chip' },
+    picked.replaceChildren(...state.picked.size ? [...state.picked.values()].map((problem) => el('span', { class: 'problem__tag-item manage-tag manage-chip' },
         el('span', { text: problemName(problem) }),
         el('button', { type: 'button', class: 'manage-chip__remove', 'aria-label': `移除 ${problemName(problem)}`, text: '×', onclick: () => { state.picked.delete(problem.docId); renderPicked(); renderResults(lastResults); } })))
         : [el('span', { class: 'resolver-muted manage-small', text: '尚未选择题目' })]);
@@ -209,7 +209,7 @@ function describe(summary, title) {
         summary.total ? el('div', { class: 'manage-scroll' }, el('table', { class: 'data-table' },
             el('thead', {}, el('tr', {}, el('th', { text: '按结果' }), el('th', { text: '数量' }))),
             el('tbody', {}, ...statusRows.map(([code, count]) => el('tr', {}, el('td', { text: statusLabel.get(Number(code)) || `状态 ${code}` }), el('td', { text: count })))))) : null,
-        shown.length ? el('p', { class: 'resolver-muted' }, '按题目：', ...shown.map((problem) => el('span', { class: 'manage-tag', title: problem.title || undefined, text: `${problem.label} × ${problem.count}` })),
+        shown.length ? el('p', { class: 'resolver-muted' }, '按题目：', ...shown.map((problem) => el('span', { class: 'problem__tag-item manage-tag', title: problem.title || undefined, text: `${problem.label} × ${problem.count}` })),
             summary.byProblem.length > shown.length ? el('span', { text: `……共 ${summary.byProblem.length} 题` }) : null) : null,
     );
 }
@@ -256,7 +256,7 @@ const historyState = { view: 'list', page: 1, job: null, jobPage: 1, changedOnly
 /** replaceChildren without the empty entries optional parts leave. */
 const fill = (node, ...children) => node.replaceChildren(...children.filter((child) => child !== null && child !== undefined && child !== false));
 const tone = (code) => (code === 1 ? 'manage-tag--ok' : code === 8 || code === 10 ? 'manage-tag--warn' : code === null ? '' : 'manage-tag--bad');
-const statusTag = (code) => el('span', { class: `manage-tag ${tone(code)}`, text: code === null ? '评测中' : statusShortName(code), title: code === null ? undefined : statusLabel.get(code) });
+const statusTag = (code) => el('span', { class: `problem__tag-item manage-tag ${tone(code)}`, text: code === null ? '评测中' : statusShortName(code), title: code === null ? undefined : statusLabel.get(code) });
 const shortNames = { 0: 'WAIT', 1: 'AC', 2: 'WA', 3: 'TLE', 4: 'MLE', 5: 'OLE', 6: 'RE', 7: 'CE', 8: 'SE', 9: 'CANCELED', 10: 'UKE', 11: 'HACKED', 30: 'IGN', 31: 'PE' };
 const statusShortName = (code) => shortNames[code] ?? `#${code}`;
 
@@ -281,9 +281,9 @@ async function loadHistory() {
                 el('tbody', {}, ...data.jobs.length ? data.jobs.map((job) => el('tr', {},
                     el('td', { class: 'manage-nowrap manage-small', text: formatTime(job.createdAt) }),
                     el('td', { text: job.operator }),
-                    el('td', {}, job.description, job.failed ? el('span', { class: 'manage-tag manage-tag--warn', text: `${job.failed} 题跳过` }) : null),
+                    el('td', {}, job.description, job.failed ? el('span', { class: 'problem__tag-item manage-tag manage-tag--warn', text: `${job.failed} 题跳过` }) : null),
                     el('td', { text: job.total }),
-                    el('td', {}, job.changed ? el('span', { class: 'manage-tag manage-tag--bad', text: `${job.changed} 条变化` }) : el('span', { class: 'manage-dim', text: job.pending ? '—' : '无变化' })),
+                    el('td', {}, job.changed ? el('span', { class: 'problem__tag-item manage-tag manage-tag--bad', text: `${job.changed} 条变化` }) : el('span', { class: 'manage-dim', text: job.pending ? '—' : '无变化' })),
                     el('td', { class: 'manage-nowrap', text: job.pending ? `评测中 ${job.total - job.pending} / ${job.total}` : '已完成' }),
                     el('td', { class: 'col-actions' }, el('button', { class: 'button', type: 'button', text: '查看变化', onclick: () => openJob(job._id) })),
                 )) : [el('tr', {}, el('td', { class: 'manage-empty', colspan: 7, text: '还没有重测记录' }))]))),

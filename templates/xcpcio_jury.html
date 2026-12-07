@@ -1,16 +1,27 @@
 {% set page_name = 'contest_xcpcio_jury' %}
 {% extends "layout/basic.html" %}
 {% block content %}
-<link rel="stylesheet" href="{{ codeBase }}/hydro-config.css">
-<link rel="stylesheet" href="{{ codeBase }}/hydro-manage.css">
-<div class="row resolver-config xcpcio-manage xcpcio-jury" id="hydro-resolver-config"><div class="medium-12 columns">
-  <section class="section visible">
-    <div class="section__header resolver-heading">
-      <div><h1 class="section__title">裁判操作</h1><p class="resolver-muted">{{ tdoc.title }}</p></div>
+<link rel="stylesheet" href="{{ codeBase }}/hydro-jury.css">
+
+<div class="row" id="jury">
+  <aside class="medium-3 medium-push-9 columns">
+    <div class="section side visible">
+      <div class="section__header"><h1 class="section__title">裁判操作</h1><p class="supplementary">{{ tdoc.title }}</p></div>
+      <ol class="menu" id="jury-menu">
+        <li class="menu__item"><a class="menu__link" href="#holds">暂缓公布</a></li>
+        <li class="menu__item"><a class="menu__link" href="#credits">计时补偿</a></li>
+        {% if canVerdict %}<li class="menu__item"><a class="menu__link" href="#verdicts">人工改判</a></li>{% endif %}
+        <li class="menu__item"><a class="menu__link" href="#log">操作记录</a></li>
+        <li class="menu__seperator"></li>
+        <li class="menu__item"><a class="menu__link" href="control#work">赛事工作台</a></li>
+      </ol>
     </div>
-    <div class="section__body" id="manage-root"><p class="resolver-muted">加载中…</p></div>
-  </section>
-</div></div>
+  </aside>
+  <div class="medium-9 medium-pull-3 columns">
+    <p id="jury-status" class="supplementary" role="status">加载中…</p>
+    <div id="jury-panel"></div>
+  </div>
+</div>
 <script type="application/json" id="manage-runtime">{{ runtimeJson | safe }}</script>
 <script type="module" src="{{ codeBase }}/js/hydro-jury.js"></script>
 {% endblock %}

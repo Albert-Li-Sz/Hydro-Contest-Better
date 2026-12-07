@@ -109,14 +109,17 @@ export function adminChannel(name: string) {
 export const overlayControlChannel = 'hydroControl';
 
 const shellCache = new Map<string, string>();
-/** A built ICPC Live page, told where its backend lives. */
-export function shell(app: 'overlay' | 'admin', runtime: LiveUrls, title: string, serverNow = Date.now()) {
+function appShell(app: 'overlay' | 'admin') {
     let html = shellCache.get(app);
     if (!html) {
         html = fs.readFileSync(path.join(liveAssets, app, 'index.html'), 'utf8');
         shellCache.set(app, html);
     }
-    const injected = '<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">'
+    return html;
+}
+
+function bootstrap(app: 'overlay' | 'admin', runtime: LiveUrls, serverNow: number) {
+    return '<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">'
         // WebSocket addresses follow the page's own scheme and host (also behind an HTTPS proxy).
         + `<script>window.__HYDRO_LIVE__=${toScriptJson(runtime)};(function(c){var o=(location.protocol==='https:'?'wss://':'ws://')+location.host;`
         + 'c.adminWs=o+c.adminWs;c.overlayWs=o+c.overlayWs;c.captureWs=o+c.captureWs;'
@@ -134,6 +137,21 @@ export function shell(app: 'overlay' | 'admin', runtime: LiveUrls, title: string
         + '</script>'
         + (app === 'overlay' && runtime.controlWs && runtime.version
             ? `<script type="module" src="${resolverCodeBase(encodeURIComponent(runtime.version))}/js/hydro-live-overlay.js"></script>` : '');
+}
+
+/** Render the upstream director controls inside the same themed document as the other device pages. */
+export function liveAdminPage(runtime: LiveUrls, title: string, codeBase: string) {
+    const head = appShell('admin');
+    const entry = head.match(/<script\b[^>]*\bsrc="(\/hydro-live\/admin\/assets\/[\w.-]+\.js)"/)?.[1];
+    const css = head.match(/<link\b[^>]*\bhref="(\/hydro-live\/admin\/assets\/[\w.-]+\.css)"/)?.[1];
+    if (!entry || !css) throw new Error('无法识别 ICPC Live 导播台的静态资源');
+    return { title, codeBase, entry, css, bootstrap: bootstrap('admin', runtime, Date.now()) };
+}
+
+/** The transparent OBS document owns the entire viewport. */
+export function shell(app: 'overlay', runtime: LiveUrls, title: string, serverNow = Date.now()) {
+    const html = appShell(app);
+    const injected = bootstrap(app, runtime, serverNow);
     const escapedTitle = `<title>${title.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</title>`;
     return html
         .replace(/<link rel="manifest"[^>]*>/g, '')

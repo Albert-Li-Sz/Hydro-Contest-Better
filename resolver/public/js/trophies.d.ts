@@ -5,7 +5,7 @@ export interface TrophyRow {
     school: string;
     lastAcceptMs: number | null;
 }
-export interface TrophyOptions { basis?: 'team' | 'school'; tie?: 'lastAccept' | 'shared'; names?: readonly string[] }
+export interface TrophyOptions { basis?: 'team' | 'school'; tie?: 'lastAccept' | 'shared'; names?: readonly string[]; counts?: readonly number[] }
 export const TROPHY_DEFAULTS: Readonly<Required<TrophyOptions>>;
 export function awardPlaces<T extends TrophyRow>(rows: T[], same: (a: T, b: T) => boolean): Map<string, { rank: number; school: number; position: number }>;
 export function schoolRanks<T extends TrophyRow>(rows: T[], same: (a: T, b: T) => boolean): Map<string, number>;

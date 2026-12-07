@@ -105,7 +105,7 @@ function medalChain(settings: BoardSettings, pool: MedalPool, group?: string): A
         // Medals go to official teams that solved something, as on the board (cappedMedals).
         if (count > 0) awards.push({ id: `${key}-medal`, citation, chainLimit: total, minScore: 1, tiebreakMode } as const);
     }
-    const podium = rules.podiumEnabled ? { hydroPodium: { basis: rules.podiumBasis, tie: rules.podiumTie, names: rules.podiumNames } } : {};
+    const podium = rules.podiumEnabled ? { hydroPodium: { basis: rules.podiumBasis, tie: rules.podiumTie, names: rules.podiumNames, counts: rules.podiumCounts } } : {};
     const honors = rules.honors?.enabled ? { hydroHonors: { highest: rules.honors.highest, high: rules.honors.high, standard: rules.honors.standard } } : {};
     return awards.length || rules.podiumEnabled || rules.honors?.enabled
         ? [{ awards, excludedGroups: rules.unofficialMedals ? [] : ['unofficial'], hydroUnofficialMedals: rules.unofficialMedals, hydroMedalRanking: rules.medalRanking, ...podium, ...honors, ...group ? { groups: [group] } : {} }] : [];

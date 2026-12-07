@@ -1,6 +1,6 @@
 {
   "name": "hydro-scoreboard-xcpcio-plus",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "resolverAssetSuffix": "",
   "description": "Hydro XCPCIO 榜单增强、赛后滚榜、场馆大屏、ICPC Live 直播与 CCS Contest API 2026-01",
   "repository": {
@@ -97,6 +97,7 @@
     "hydrooj": ">=5.0.0-beta.11 <6"
   },
   "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^26.6.6",
     "@types/nunjucks": "^3.2.6",
     "@types/ws": "8.18.2",
@@ -104,6 +105,7 @@
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "hydrooj": "5.1.0",
+    "markdown-it": "^15.0.3",
     "nunjucks": "^3.2.4",
     "playwright-core": "1.65.1",
     "tsx": "^4.20.0",

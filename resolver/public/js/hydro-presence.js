@@ -71,7 +71,7 @@ const sound = $('sound');
 let soundOn = false;
 try { soundOn = localStorage.getItem('xcpcio-presence-sound') === '1'; } catch { /* stays off */ }
 let audio = null;
-const renderSound = () => { sound.setAttribute('aria-pressed', String(soundOn)); sound.classList.toggle('is-on', soundOn); };
+const renderSound = () => { sound.setAttribute('aria-pressed', String(soundOn)); sound.classList.toggle('primary', soundOn); };
 sound.addEventListener('click', () => {
     soundOn = !soundOn;
     try { localStorage.setItem('xcpcio-presence-sound', soundOn ? '1' : '0'); } catch { /* this page only */ }
@@ -99,51 +99,43 @@ let known = null;
 let last = null;
 
 function counts(data) {
-    const chips = [];
-    if (data.phase === 'before') chips.push(el('span', { class: 'presence-count is-checkin' }, el('b', { text: `${data.checkedIn} / ${data.total}` }), '签到'));
+    const items = [];
+    if (data.phase === 'before') items.push('签到 ' + data.checkedIn + ' / ' + data.total);
     for (const state of ['online', 'weak', 'offline', 'never']) {
         if (!data.counts[state] && state !== 'online') continue;
-        chips.push(el('span', { class: `presence-count state-${state}` }, el('i'), el('b', { text: data.counts[state] }), data.phase === 'before' && state === 'never' ? '未签到' : labels[state]));
+        const name = data.phase === 'before' && state === 'never' ? '未签到' : labels[state];
+        items.push(name + ' ' + data.counts[state]);
     }
-    if (data.phase === 'ended') chips.push(el('span', { class: 'presence-count is-ended', text: '比赛已结束' }));
-    $('counts').replaceChildren(...chips);
+    if (data.phase === 'ended') items.push('比赛已结束');
+    $('counts').replaceChildren(...items.map(text => el('li', { text })));
 }
 
-function note(team, now) {
-    // How long a quiet computer has been silent matters more than its capture state.
-    if (team.state === 'weak' || team.state === 'offline') return `${ago(now - team.lastSeen)}前`;
-    if (team.capture) return captureLabels[team.capture];
-    return '';
-}
+const seatTone = { online: 'pass', weak: 'progress', offline: 'fail', never: 'pending' };
 
 function tile(team, now, phase) {
-    const classes = ['presence-seat', `state-${team.state}`];
-    if (team.alerts.length) classes.push('has-alert');
-    if (phase === 'before' && team.state === 'never') classes.push('is-missing');
-    return el('button', {
-        type: 'button', class: classes.join(' '), 'data-uid': team.uid,
-        'aria-label': [team.seat || '无座位', team.name, team.capture ? captureLabels[team.capture] : labels[team.state]].join(' '), onclick: () => details(team.uid),
-    },
-    el('span', { class: 'presence-seat__seat', text: team.seat || '—' }),
-    el('span', { class: 'presence-seat__name', text: team.name }),
-    el('span', { class: 'presence-seat__note' }, note(team, now),
-        team.alerts.length ? el('span', { class: 'presence-mark is-alert', text: team.alerts.length }) : null));
+    const state = phase === 'before' && team.state === 'never' ? '未签到' : labels[team.state];
+    const quiet = (team.state === 'weak' || team.state === 'offline') && team.lastSeen;
+    const detail = [state, quiet ? ago(now - team.lastSeen) + '前' : null, team.capture ? captureLabels[team.capture] : null,
+        team.alerts.length ? team.alerts.length + ' 条告警' : null].filter(Boolean).join(' · ');
+    return el('button', { type: 'button', class: 'button presence-seat', 'data-uid': team.uid,
+        onclick: () => details(team.uid) },
+        el('b', { text: team.seat || '无座位' }), el('span', { text: team.name }),
+        el('small', { class: 'record-status--text ' + seatTone[team.state], text: detail }));
 }
 
 function map(data) {
-    $('map').replaceChildren(...data.zones.map((zone) => el('section', { class: 'presence-zone' },
-        el('h2', { text: zone.zone === null ? '无座位' : zone.zone || '—' }),
-        el('div', { class: 'presence-grid' }, ...zone.teams.map((team) => tile(team, data.now, data.phase))))));
-    if (!data.zones.length) $('map').replaceChildren(el('p', { class: 'resolver-muted', text: '暂无参赛队伍' }));
+    $('map').replaceChildren(...data.zones.map((zone) => el('section', { class: 'section visible' },
+        el('div', { class: 'section__header' }, el('h2', { class: 'section__title', text: zone.zone === null ? '无座位' : zone.zone || '—' })),
+        el('div', { class: 'section__body presence-grid' }, ...zone.teams.map((team) => tile(team, data.now, data.phase))))));
+    if (!data.zones.length) $('map').replaceChildren(el('div', { class: 'section visible' }, el('p', { class: 'section__body supplementary', text: '暂无参赛队伍' })));
 }
 
 function alerts(data) {
-    $('alerts').replaceChildren(...data.alerts.map((alert) => el('li', { class: `presence-alert kind-${alert.kind}` },
-        el('button', { type: 'button', onclick: () => details(alert.uid) },
-            el('span', { class: 'presence-alert__seat', text: alert.seat || '—' }),
-            el('span', { class: 'presence-alert__name', text: alert.name }),
-            el('span', { class: 'presence-alert__text', text: alert.since ? `${alert.text} ${ago(data.now - alert.since)}` : alert.text })))));
-    $('alerts').closest('aside').classList.toggle('is-empty', !data.alerts.length);
+    const items = data.alerts.map((alert) => el('li', { class: 'menu__item presence-alert' },
+        el('button', { type: 'button', class: 'menu__link', onclick: () => details(alert.uid) },
+            el('b', { text: [alert.seat, alert.name].filter(Boolean).join(' · ') }),
+            el('span', { class: 'supplementary', text: alert.since ? alert.text + ' ' + ago(data.now - alert.since) : alert.text }))));
+    $('alerts').replaceChildren(...(items.length ? items : [el('li', { class: 'section__body supplementary', text: '暂无告警' })]));
 }
 
 function details(uid) {
@@ -162,7 +154,7 @@ function details(uid) {
     const issues = (last.alerts || []).filter((alert) => alert.uid === uid);
     const dialog = el('dialog', { class: 'presence-dialog' }, el('form', { method: 'dialog' },
         el('h2', { text: `${team.seat || '无座位'} · ${team.name}` }),
-        issues.length ? el('ul', { class: 'presence-issues' }, ...issues.map((alert) => el('li', { class: `kind-${alert.kind}`, text: alert.text }))) : null,
+        issues.length ? el('ul', { class: 'typo' }, ...issues.map((alert) => el('li', { class: 'record-status--text progress', text: alert.text }))) : null,
         el('dl', {}, ...rows.flatMap(([term, value]) => [el('dt', { text: term }), el('dd', { text: value })])),
         el('div', { class: 'resolver-actions' }, runtime.seatsUrl ? el('a', { class: 'button', href: runtime.seatsUrl, text: '座位与 IP' }) : null, el('button', { class: 'button primary', text: '关闭' }))));
     document.getElementById('hydro-resolver-config').append(dialog);
@@ -184,10 +176,10 @@ async function refresh() {
         if (known && soundOn && [...keys].some((key) => !known.has(key))) beep();
         known = keys;
         $('updated').textContent = `${clock(data.now)} 更新`;
-        $('updated').classList.remove('presence-stale');
+        $('updated').classList.remove('text-red');
     } catch (error) {
         $('updated').textContent = `更新失败：${error.message}`;
-        $('updated').classList.add('presence-stale');
+        $('updated').classList.add('text-red');
     }
 }
 

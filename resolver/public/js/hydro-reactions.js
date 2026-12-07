@@ -63,8 +63,9 @@ async function save(name, payload) {
 }
 function render() {
     const nav = document.getElementById('rx-tabs');
-    if (!nav.childElementCount) nav.append(...tabs.map(([id, label]) => el('a', { href: '#' + id, text: label })));
+    if (!nav.childElementCount) nav.append(...tabs.map(([id, label]) => el('a', { class: 'button', href: '#' + id, text: label })));
     for (const link of nav.children) {
+        link.classList.toggle('primary', link.hash === '#' + tab);
         if (link.hash === '#' + tab) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
     }
@@ -92,7 +93,7 @@ function render() {
                 ['待处理', data.stats?.waiting ?? videos.filter((v) => ['waiting', 'stale'].includes(v.state)).length],
                 ['渲染中', data.stats?.rendering ?? videos.filter((v) => v.state === 'rendering').length],
                 ['一小时内完成', done],
-                ['一小时失败率', ratioMeter('渲染失败率', done + fail ? fail / (done + fail) * 100 : null, { shape: 'ring', tone: fail ? 'bad' : 'ok' })],
+                ['一小时失败率', ratioMeter('渲染失败率', done + fail ? fail / (done + fail) * 100 : null, { tone: fail ? 'bad' : 'ok' })],
             ].map(([name, value]) => el('div', {}, el('dt', { text: name }), el('dd', {}, value)))),
             ...data.workers
                 .filter((w) => w.current && Date.now() - w.lastSeen < 60000)
@@ -136,22 +137,20 @@ function render() {
     }
     const maxPage = data.paging?.pages ?? Math.max(1, Math.ceil(rows.length / 40));
     page = Math.min(maxPage, page);
-    const list = el('div', { class: 'rx-library' },
-        el('div', { class: 'rx-video-row rx-list-head', 'aria-hidden': true },
-            ...['提交', '版式', '状态', '操作'].map((text) => el('span', { text }))));
+    const list = el('tbody');
     for (const v of data.paging ? videos : rows.slice((page - 1) * 40, page * 40)) {
         const more = el('details', { class: 'rx-more' }, el('summary', { 'aria-label': v.team + '的更多操作' }, '更多'),
-            el('div', {}, v.url ? el('a', { href: v.url + '?download=1', text: '下载 MP4' }) : null,
+            el('div', { class: 'rx-actions' }, v.url ? el('a', { class: 'button', href: v.url + '?download=1', text: '下载 MP4' }) : null,
                 button('重渲染', () => save('retry', { id: v.id })),
                 button(v.hidden ? '恢复' : '撤下', () => save(v.hidden ? 'restore' : 'hide', { id: v.id }))));
-        list.append(el('article', { class: 'rx-video-row' },
-            el('div', {}, el('strong', { text: v.team }), el('small', { text: v.problem + ' · ' + v.verdict + ' · ' + formatTime(v.submittedAt) })),
-            el('span', { class: 'rx-video-layout', text: v.layoutName }),
-            el('div', {}, el('span', { class: 'rx-state', 'data-state': v.hidden ? 'hidden' : v.state,
-                text: v.hidden ? '已撤下' : states[v.state] || v.state }), v.error ? el('small', { class: 'rx-error', text: v.error }) : null),
-            el('div', { class: 'rx-video-actions' }, v.url ? button('预览', () => play(v, true, false)) : null, more)));
+        list.append(el('tr', {},
+            el('td', {}, el('strong', { text: v.team }), el('small', { text: v.problem + ' · ' + v.verdict + ' · ' + formatTime(v.submittedAt) })),
+            el('td', { text: v.layoutName }),
+            el('td', {}, v.hidden ? '已撤下' : states[v.state] || v.state, v.error ? el('small', { class: 'text-red', text: v.error }) : null),
+            el('td', {}, v.url ? button('预览', () => play(v, true, false)) : null, more)));
     }
-    root.append(list);
+    root.append(el('div', { class: 'rx-table' }, el('table', { class: 'data-table' },
+        el('thead', {}, el('tr', {}, ...['提交', '版式', '状态', '操作'].map(text => el('th', { scope: 'col', text })))), list)));
     if (maxPage > 1)
         root.append(
             pageControls(page, maxPage, (number) => {
@@ -162,7 +161,7 @@ function render() {
 }
 let justIssued = null;
 function workers() {
-    const name = el('input', { type: 'text', maxlength: 80, placeholder: '例如：赛场媒体机 A', 'aria-label': '媒体机名称' });
+    const name = el('input', { class: 'textbox', type: 'text', maxlength: 80, placeholder: '例如：赛场媒体机 A', 'aria-label': '媒体机名称' });
     async function issue(kind, params) {
         const result = await action(kind, { ...params, origin: location.origin });
         justIssued = { id: result.id, revision: result.revision, code: result.code };
@@ -289,7 +288,7 @@ function publication() {
                 c[k] = e.target.checked;
             },
         });
-        fields.append(field(title, input));
+        fields.append(el('label', { class: 'checkbox rx-check' }, input, title));
     }
     function choice(k, title, options) {
         fields.append(
@@ -334,7 +333,7 @@ function publication() {
             'div',
             { class: 'rx-actions' },
             button('保存公开设置', () => save('public', { settings: c })),
-            data.config.enabled ? el('a', { href: runtime.base, text: '打开公开页', target: '_blank', rel: 'noopener' }) : null,
+            data.config.enabled ? el('a', { class: 'button', href: runtime.base, text: '打开公开页', target: '_blank', rel: 'noopener' }) : null,
         ),
     );
 }

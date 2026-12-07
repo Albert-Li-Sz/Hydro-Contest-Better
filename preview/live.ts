@@ -8,7 +8,7 @@ import type { BoardSettings } from '../lib/settings';
 import { toScriptJson } from '../lib/settings';
 import { resolverBoards, resolverCodeBase } from '../lib/resolver-data';
 import {
-    adminApi, adminChannel, adminRuntime, builtinMediaNames, defaultVisualConfig, liveUrls, overlayApi, overlayChannel, overlayControlChannel, previewRuntime, readBuiltinMedia, shell, storeName,
+    adminApi, adminChannel, adminRuntime, builtinMediaNames, defaultVisualConfig, liveAdminPage, liveUrls, overlayApi, overlayChannel, overlayControlChannel, previewRuntime, readBuiltinMedia, shell, storeName,
 } from '../lib/live/api';
 import { LiveHub } from '../lib/live/hub';
 import { OverlayClients, OverlayError, OVERLAY_STATUS_MS, overlayTokenHash, type OverlayEndpoint } from '../lib/live/overlay-clients';
@@ -150,7 +150,10 @@ export function createLivePreview(env: Environment, logoNames: Record<string, st
             return true;
         }
         if (url.pathname === `${base}/live/admin` || url.pathname.startsWith(`${base}/live/admin/`)) {
-            html(response, shell('admin', adminRuntime(urls()), `${contest.title} · 直播导播台`));
+            html(response, env.render('xcpcio_live_admin.html', {
+                ...liveAdminPage(adminRuntime(urls()), `${contest.title} · 直播导播台`, codeBase),
+                handler: { user: { theme: url.searchParams.get('theme') === 'dark' ? 'dark' : 'default' } },
+            }));
             return true;
         }
         if (url.pathname === `${base}/live/preview`) {

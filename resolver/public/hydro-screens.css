@@ -10,7 +10,7 @@
 #hydro-screens .screen-poster-controls label { display: block; }
 #hydro-screens .screen-posters { display: flex; flex-wrap: wrap; gap: 12px; list-style: none; margin: .5em 0 0; }
 #hydro-screens .screen-posters li { display: grid; gap: 4px; width: 110px; }
-#hydro-screens .screen-posters img { width: 110px; height: 72px; object-fit: contain; background: #171e2a; border-radius: 3px; }
+#hydro-screens .screen-posters img { width: 110px; height: 72px; object-fit: contain; background: #171e2a; }
 #hydro-screens .screen-posters button { margin: 0; }
 #hydro-screens #screen-preview { width: min(1120px, 94vw); max-height: 94vh; }
 #hydro-screens #screen-preview .screen-preview-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -29,7 +29,7 @@
 .device-row { display:grid; grid-template-columns:176px minmax(0,1fr); gap:.4rem .9rem; align-items:start; padding:.8rem 0; border-bottom:1px solid #8884; }
 .device-main { display:grid; gap:.4rem; min-width:0; }
 .device-status, .device-controls { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; }
-.device-thumb { display:grid; place-items:center; width:176px; aspect-ratio:16/9; padding:0; border:0; border-radius:4px; overflow:hidden; background:#000; cursor:zoom-in; }
+.device-thumb { display:grid; place-items:center; width:176px; aspect-ratio:16/9; padding:0; border:0; overflow:hidden; background:#000; cursor:zoom-in; }
 .device-thumb img { display:block; max-width:100%; max-height:100%; object-fit:contain; }
 .device-thumb-html, .device-thumb-large .device-thumb-html { position:relative; display:block; overflow:hidden; background:#000; pointer-events:none; }
 .device-thumb-html iframe { position:absolute; left:0; top:0; border:0; transform-origin:0 0; }
@@ -37,9 +37,7 @@
 .device-thumb-large img { display:block; max-width:min(960px, calc(100vw - 96px)); }
 .device-remote { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem; }
 .device-remote .button { margin:0; min-width:2.6em; }
-.device-row.device-remote-on .device-thumb { outline:2px solid #3b7fc4; outline-offset:2px; }
 .device-receipt { margin-left:.4rem; font-variant-numeric:tabular-nums; }
-.device-row [aria-pressed=true] { background:#3b7fc4; border-color:#3b7fc4; color:#fff; }
 @media (max-width:640px) { .device-row { grid-template-columns:1fr; } }
 .device-row .textbox, .device-row .select { width:auto; max-width:100%; margin:0; }
 .device-row .device-name { width:9em; }

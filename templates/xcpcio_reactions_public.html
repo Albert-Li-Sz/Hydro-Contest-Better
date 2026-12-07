@@ -1,6 +1,19 @@
-<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ title }} · 反应视频</title>
-<link rel="stylesheet" href="{{ codeBase }}/hydro-reactions.css"></head><body class="rx-public">
-<main id="hydro-resolver-config"><header><h1>反应视频</h1><p>{{ title }}</p></header><div id="rx-filters" class="rx-tools"></div>
-<p role="status" id="rx-status"></p><div id="rx-root" class="rx-wall">加载中…</div></main>
-<script type="application/json" id="manage-runtime">{{ runtimeJson | safe }}</script><script type="module" src="{{ codeBase }}/js/hydro-reactions-public.js"></script>
-</body></html>
+{% set page_name = 'contest_xcpcio_reactions_public' %}
+{% extends "layout/basic.html" %}
+{% block content %}
+<link rel="stylesheet" href="{{ codeBase }}/hydro-config.css">
+<link rel="stylesheet" href="{{ codeBase }}/hydro-reactions.css">
+<div class="row" id="hydro-resolver-config"><div class="medium-12 columns">
+  <section class="section visible">
+    <header class="section__header"><h1 class="section__title">反应视频</h1></header>
+    <div class="section__body">
+      <p>{{ title }}</p>
+      <div id="rx-filters" class="rx-tools"></div>
+      <p role="status" id="rx-status"></p>
+    </div>
+    <div id="rx-root" class="section__body">加载中…</div>
+  </section>
+</div></div>
+<script type="application/json" id="manage-runtime">{{ runtimeJson | safe }}</script>
+<script type="module" src="{{ codeBase }}/js/hydro-reactions-public.js"></script>
+{% endblock %}

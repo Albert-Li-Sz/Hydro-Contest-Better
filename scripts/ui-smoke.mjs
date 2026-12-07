@@ -25,16 +25,16 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const contest = '/contest/demo';
 const screen = `${contest}/screen/preview0000000000000000000000000000000000000000`;
 const themed = [
-    `${contest}/scoreboard/xcpcio-plus`, `${contest}/scoreboard/xcpcio-plus?view=audience&running=1`, `${contest}/ceremony`, `${contest}/perspective`, `${contest}/xcpcio-settings`, `${contest}/resolver`, `${contest}/screens`,
+    `${contest}/scoreboard/xcpcio-plus`, `${contest}/scoreboard/xcpcio-plus?view=audience&running=1`, `${contest}/perspective`, `${contest}/xcpcio-settings`, `${contest}/resolver`, `${contest}/screens`,
     `${contest}/live`, `${contest}/live/capture`, `${contest}/monitor`, `${contest}/presence`, `${contest}/overview`, `${contest}/balloons`,
     '/manage/xcpcio-onsite', '/manage/xcpcio-logos', '/manage/xcpcio-users', '/manage/xcpcio-users#seats', '/manage/xcpcio-judges', '/manage/xcpcio-rejudge', '/manage/xcpcio-printers',
     `${contest}/clarification-desk`, ...['recordings', 'settings', 'tests'].map((tab) => `${contest}/live/capture#${tab}`),
     `${contest}/reactions/manage`, `${contest}/reactions/manage/layouts`, `${contest}/reactions`,
-    `${contest}/jury`, `${contest}/integrity`,
+    `${contest}/jury`,
     `${contest}/results`, `${contest}/control`, ...['access', 'venue', 'media', 'recording', 'work'].map(key => `${contest}/control#${key}`), `${contest}/rejudge-review`,
+    `${contest}/live/admin`, ...['controls', 'capture', 'scoreboard', 'ticker', 'teamSpotlight', 'contestInfo'].map(page => `${contest}/live/admin/${page}`),
 ];
-const plain = ['/xcpcio-screen', `${contest}/live-capture/me?as=1`, `${contest}/problems?as=1`, `${contest}/presence?phase=before`,
-    ...['controls', 'capture', 'scoreboard', 'ticker', 'teamSpotlight', 'contestInfo'].map((page) => `${contest}/live/admin/${page}`), `${contest}/live/admin`];
+const plain = ['/xcpcio-screen', `${contest}/live-capture/me?as=1`, `${contest}/problems?as=1`, `${contest}/presence?phase=before`];
 const screens = ['scoreboard', 'leaders', 'tiles', 'first-solves', 'queue', 'clock', 'countdown', 'message', 'resolver', 'problem-stats',
     'rank-trend', 'outcomes', 'groups', 'logo-wall', 'team-intro', 'floor', 'balloons', 'announce', 'judges', 'poster',
     'clarifications', 'problem-list', 'reactions'].map((type) => `${screen}/${type}`);
@@ -196,7 +196,40 @@ async function configuration(context, base) {
     const where = 'control';
     const control = await open(context, base, `${contest}/control?phase=sealed`, where);
     const category = (label) => control.getByRole('navigation', { name: '比赛配置分类' }).getByRole('link', { name: label });
+    const controlUrl = base + contest + '/control';
+    const tie = control.getByRole('checkbox', { name: '并列同奖', exact: true });
+    const setTies = (medalSameScore, podiumTie) => context.request.post(controlUrl, {
+        data: { operation: 'board', payload: JSON.stringify({ medalSameScore, podiumTie }) }, failOnStatusCode: true,
+    });
+    const { board: initial } = await (await context.request.get(controlUrl + '/data')).json();
+    let writes = 0;
+    const trackWrite = req => { if (req.method() === 'POST' && req.url().split('?')[0] === controlUrl) writes++; };
+    control.on('request', trackWrite);
+    for (const medalsShared of [true, false]) {
+        await setTies(medalsShared, medalsShared ? 'lastAccept' : 'shared');
+        await control.reload();
+        await tie.waitFor();
+        check(where, await tie.evaluate(box => box.indeterminate), 'different medal and trophy rules should show a mixed checkbox');
+        const description = await control.locator('#control-award-ties').innerText();
+        check(where, description.includes(medalsShared ? '奖牌并列同奖' : '奖杯并列同奖'), 'mixed award description shows the wrong shared award');
+    }
+    check(where, writes === 0, 'opening the quick settings wrote a mixed tie policy');
+    for (const shared of [true, false]) {
+        const loaded = control.waitForResponse(r => r.url().split('?')[0] === controlUrl + '/data');
+        await tie.click();
+        const { board } = await (await loaded).json();
+        await control.locator('#manage-root:not([inert])').waitFor();
+        check(where, board.medalSameScore === shared && board.podiumTie === (shared ? 'shared' : 'lastAccept'), 'quick toggle did not persist both award tie rules');
+        check(where, await tie.isChecked() === shared && !(await tie.evaluate(box => box.indeterminate)), 'saved award tie rules still show a mixed or incorrect checkbox');
+    }
+    check(where, writes === 2, 'each tie change should save both rules in one request');
+    control.off('request', trackWrite);
+    await setTies(initial.medalSameScore, initial.podiumTie);
     await category('公开与访问').click();
+    for (const [title, label] of [['榜单与接口', '访问地址与最终结果'], ['画面与视频', '视频公开与下载权限']]) {
+        const group = control.locator('section').filter({ has: control.getByRole('heading', { name: title }) });
+        await group.locator('.section__footer').getByRole('link', { name: label, exact: true }).and(control.locator('a.button')).waitFor();
+    }
     const help = control.getByRole('button', { name: '公开选手屏幕帮助' });
     await help.hover();
     await control.getByRole('tooltip').waitFor();
@@ -442,10 +475,10 @@ async function interactions(browser, base) {
         const intro = balloons.getByRole('button', { name: '开启气球配送' });
         if (await intro.count()) await intro.click();
         await balloons.waitForTimeout(1500);
-        const cards = await balloons.locator('.balloon-card').count();
+        const cards = await balloons.locator('[aria-label="按队伍配送"] tbody tr').count();
         check(where, cards > 0, 'no balloons after enabling');
         if (cards) {
-            await balloons.locator('.balloon-card button.balloon-pill').first().click();
+            await balloons.locator('[aria-label="按队伍配送"] button.balloon-pill').first().click();
             await balloons.waitForTimeout(1200);
             check(where, (await balloons.locator('[role=status]').first().innerText()).includes('已标记送达'), 'delivering a balloon did not report');
         }
@@ -462,10 +495,34 @@ async function interactions(browser, base) {
         try {
             const desk = await open(phone, base, `${contest}/balloon-desk/desk00000000000000000000000000000000`, where);
             await desk.waitForTimeout(1500);
-            check(where, (await desk.locator('.balloon-card').count()) > 0, 'the volunteer page lists no balloons');
+            check(where, (await desk.locator('[aria-label="按队伍配送"] tbody tr').count()) > 0, 'the volunteer page lists no balloons');
             check(where, (await desk.getByRole('tab', { name: '设置' }).count()) === 0, 'volunteers see the settings');
             await checkLayout(desk, where);
         } finally { await phone.close(); }
+        where = 'jury';
+        const judges = await open(context, base, `${contest}/jury`, where);
+        await judges.getByLabel('原因', { exact: true }).fill('检查题目');
+        await judges.getByRole('button', { name: '暂缓公布' }).click();
+        await judges.getByRole('button', { name: '公布', exact: true }).click();
+        await judges.locator('#jury-confirm').getByLabel('原因').fill('核对完成');
+        await judges.getByRole('button', { name: '恢复公布', exact: true }).click();
+        await judges.getByText('已恢复公布。', { exact: true }).waitFor();
+        await judges.getByRole('link', { name: '计时补偿' }).click();
+        await judges.getByLabel('停机开始（时:分）').fill('0:05');
+        await judges.getByLabel('原因', { exact: true }).fill('更换设备');
+        await judges.getByRole('button', { name: '登记补偿' }).click();
+        await judges.getByRole('button', { name: '撤销', exact: true }).click();
+        await judges.locator('#jury-confirm').getByLabel('原因').fill('复核结束');
+        await judges.getByRole('button', { name: '撤销补偿', exact: true }).click();
+        await judges.getByText('已撤销补偿。', { exact: true }).waitFor();
+        await judges.getByRole('link', { name: '人工改判' }).click();
+        await judges.getByRole('button', { name: '改判', exact: true }).first().click();
+        await judges.getByLabel('当前账号密码').waitFor();
+        await judges.getByRole('button', { name: '取消', exact: true }).click();
+        await judges.getByRole('link', { name: '操作记录' }).click();
+        await judges.getByRole('cell', { name: '核对完成' }).waitFor();
+        await checkLayout(judges, where);
+        await judges.close();
         // 答疑台: claim a question through a scoped link, reply and verify what goes public.
         where = 'clarification desk';
         const deskPage = await open(context, base, `${contest}/clarification-desk`, where);
@@ -491,20 +548,23 @@ async function interactions(browser, base) {
         check(where, !await deskPage.getByRole('button', { name: '发送回复', exact: true }).isEnabled(), 'another judge could reply to a claimed question');
         await juryPage.bringToFront();
         await juryPage.getByLabel('套用回复模板').selectOption('请仔细阅读题面');
+        check(where, await juryPage.locator('#desk-reply-text').inputValue() === '请仔细阅读题面', 'template did not fill the reply');
+        await juryPage.locator('#desk-reply-text').fill('请**仔细阅读**题面，使用 `long long`。');
         await juryPage.getByLabel('同时向全体发布公告').check();
-        await juryPage.getByLabel('公开公告内容').fill('A 题的输入以题面描述为准。');
+        await juryPage.getByLabel('公开公告内容').fill('A 题的输入以**题面描述**为准。');
         await juryPage.getByRole('button', { name: '发送回复并公告' }).click();
         await juryPage.getByText('已发送回复并发布公告。').waitFor();
         await juryPage.getByRole('button', { name: '已回复', exact: true }).click();
         await juryPage.locator('[data-question]').click();
-        check(where, await juryPage.locator('#desk-existing-text').innerText() === '请仔细阅读题面', 'template reply did not persist');
+        await juryPage.locator('#desk-existing-text strong').filter({ hasText: '仔细阅读' }).waitFor();
+        check(where, await juryPage.locator('#desk-existing-text code').innerText() === 'long long', 'private Markdown reply did not render');
         await juryPage.close();
         await deskPage.getByRole('button', { name: '公告', exact: true }).click();
-        await deskPage.getByText('A 题的输入以题面描述为准。', { exact: true }).waitFor();
+        await deskPage.locator('#desk-announcement-history strong').filter({ hasText: '题面描述' }).waitFor();
         const screenData = await context.request.get(`${base}${screen}/clarifications/data`).then((response) => response.json());
-        check(where, screenData.data?.some((row) => row.text === 'A 题的输入以题面描述为准。')
-            && !screenData.data?.some((row) => row.text === '请仔细阅读题面'), 'screen did not honor public and private text');
-        await deskPage.getByLabel('公告内容', { exact: true }).fill('现场通知：请保持安静。');
+        check(where, screenData.data?.some((row) => row.text === 'A 题的输入以**题面描述**为准。')
+            && !screenData.data?.some((row) => row.text.includes('long long')), 'screen did not honor public and private text');
+        await deskPage.getByLabel('公告内容（Markdown）', { exact: true }).fill('现场通知：请保持安静。');
         await deskPage.locator('#desk-announcement-form').getByLabel('同时推送至直播滚动条（5 分钟）').check();
         await deskPage.getByRole('button', { name: '向全体发布' }).click();
         await deskPage.getByText('现场通知：请保持安静。', { exact: true }).waitFor();
@@ -553,6 +613,21 @@ try {
     const mode = process.env.UI_SMOKE;
     if (!mode) await sweep(browser, base);
     if (!mode || mode === 'board') await boardFilterCheck(browser, base);
+    if (!mode || mode === 'overview') {
+        const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+        try {
+            await page.goto(base + contest + '/overview?theme=dark');
+            await page.locator('#rank tbody tr').first().waitFor();
+            check('overview', await page.locator('html').evaluate(el => el.classList.contains('theme--dark')), 'standalone theme missing');
+            await page.getByRole('button', { name: '全屏', exact: true }).click();
+            await page.getByRole('button', { name: '退出全屏' }).waitFor();
+            await page.keyboard.press('f');
+            await page.getByRole('button', { name: '全屏', exact: true }).waitFor();
+            await page.setViewportSize({ width: 375, height: 812 });
+            await page.waitForFunction(() => document.querySelector('#lock-at').getBoundingClientRect().right <= innerWidth);
+            await checkLayout(page, 'mobile overview');
+        } finally { await page.close(); }
+    }
     if (mode === 'control') {
         const context = await browser.newContext();
         try { await configuration(context, base); } finally { await context.close(); }
@@ -563,7 +638,7 @@ try {
     if (!mode || mode === 'resolver') console.log('Resolver audience', JSON.stringify(await resolverAudience(browser, base)));
     if (!mode || mode === 'live') { await broadcastStyles(browser, base); await liveOverlays(browser, base, contest); }
     if (!mode || mode === 'interactions' || mode === 'recording') await interactions(browser, base);
-    if (!mode || mode === 'ceremony') await closingCeremony(browser, base, path.dirname(statePath));
+    if (!mode || mode === 'ceremony') await closingCeremony(browser, base);
     if (process.env.BASELINE_PREVIEW) console.log('Resolver v1.18.0', JSON.stringify(await resolverAudience(browser, process.env.BASELINE_PREVIEW, true)));
 } finally {
     await browser?.close();

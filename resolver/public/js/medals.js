@@ -7,7 +7,7 @@ export const MEDAL_DEFAULTS = Object.freeze({
   goldCitation: '金奖', silverCitation: '银奖', bronzeCitation: '铜奖', medalSameScore: true, unofficialMedals: false,
   podiumEnabled: false, championCitation: '冠军', runnerUpCitation: '亚军', thirdPlaceCitation: '季军',
   // HydroXCPCIO: trophies by team or school rank, how tied teams receive them, and their names; medals by school rank.
-  podiumBasis: 'team', podiumTie: 'lastAccept', podiumNames: null, medalRanking: 'team',
+  podiumBasis: 'team', podiumTie: 'lastAccept', podiumNames: null, podiumCounts: null, medalRanking: 'team',
   // HydroXCPCIO: ICPC World Finals Honors by place (honors.js).
   honorsEnabled: false, honorsHighest: HONORS_DEFAULTS.highest, honorsHigh: HONORS_DEFAULTS.high, honorsStandard: HONORS_DEFAULTS.standard,
   firstSolveMode: 'imported', firstSolveProblemIds: Object.freeze([]), firstSolveIncludeUnrank: false,
@@ -17,7 +17,7 @@ export function normalizeMedalOptions(raw = {}) {
   const options = { ...MEDAL_DEFAULTS, medalMode: raw.medalMode === 'custom' ? 'custom' : 'imported' };
   for (const tier of ['gold', 'silver', 'bronze']) {
     const count = raw[`${tier}Count`];
-    if (count != null && count !== '' && Number.isFinite(Number(count))) options[`${tier}Count`] = Math.max(0, Math.min(10000, Math.trunc(Number(count))));
+    if (count != null && count !== '' && Number.isFinite(Number(count))) options[`${tier}Count`] = Math.max(0, Math.min(100000, Math.trunc(Number(count))));
     if (typeof raw[`${tier}Citation`] === 'string') options[`${tier}Citation`] = raw[`${tier}Citation`].trim().slice(0, 80) || MEDAL_DEFAULTS[`${tier}Citation`];
   }
   options.unofficialMedals = raw.unofficialMedals === true;
@@ -32,6 +32,9 @@ export function normalizeMedalOptions(raw = {}) {
   if (Array.isArray(raw.podiumNames)) {
     const names = raw.podiumNames.filter((name) => typeof name === 'string' && name.trim()).map((name) => name.trim().slice(0, 80)).slice(0, 10);
     if (names.length) options.podiumNames = names;
+  }
+  if (Array.isArray(raw.podiumCounts)) {
+    options.podiumCounts = raw.podiumCounts.slice(0, 10).map(count => Number.isSafeInteger(count) && count >= 0 && count <= 100000 ? count : 1);
   }
   if (typeof raw.honorsEnabled === 'boolean') options.honorsEnabled = raw.honorsEnabled;
   for (const key of ['honorsHighest', 'honorsHigh', 'honorsStandard']) {
@@ -85,7 +88,7 @@ function medalAwards(options, standings, contest = {}) {
 function podiumAwards(options, standings, contest = {}) {
   const names = options.podiumNames || [options.championCitation, options.runnerUpCitation, options.thirdPlaceCitation];
   const ids = ['champion', 'runner-up', 'third-place'];
-  return trophyWinners(trophyRows(contest, standings), { basis: options.podiumBasis, tie: options.podiumTie, names },
+  return trophyWinners(trophyRows(contest, standings), { basis: options.podiumBasis, tie: options.podiumTie, names, counts: options.podiumCounts },
     (a, b) => sameStanding(contest, a, b)).map((trophy) => ({
     id: `podium-${ids[trophy.place] ?? `place-${trophy.place + 1}`}`, citation: trophy.name,
     teamIds: trophy.teamIds, displayMode: 'detail', awardType: trophy.place === 0 ? 'winner' : 'rank',

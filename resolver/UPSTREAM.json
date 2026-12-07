@@ -68,7 +68,7 @@
       "source": "public/js/display-settings.js",
       "destination": "resolver/public/js/display-settings.js",
       "sha256": "d0637f1b0c6903db9033c40590b3b346f3679035aca18af03a89e7748b5e8c77",
-      "modifiedSha256": "542887a905594f6e52759bab8c498d92569cd60b5be71006bdb58fe8e8a477c3"
+      "modifiedSha256": "f914b90381e5ecaaae4da7bcdd52b0de212455a8da32e95a50d3688c41d254b4"
     },
     {
       "source": "public/js/freeze.js",
@@ -92,13 +92,13 @@
       "source": "public/js/medals.js",
       "destination": "resolver/public/js/medals.js",
       "sha256": "f26b721870dc3b4704b17d695c057bf4c26362c5a621111d5149d33adc29cd65",
-      "modifiedSha256": "efbf3ca2e44aebfc871f8072907e3010275035b6148a649a58fe0f06484b5d04"
+      "modifiedSha256": "7362bca29f98b25ed957afff959e7a496629179e4285f990ed96c7a221555be3"
     },
     {
       "source": "public/js/play.js",
       "destination": "resolver/public/js/play.js",
       "sha256": "f567d13c8cf76352d046dbe9a3e98ddd0c097c2e46b093c25da3f719fd09f65f",
-      "modifiedSha256": "0b8c77181a42c43c179db6eb92340c6e32d3fb7d74080360f69f1dba6c249e63"
+      "modifiedSha256": "344b3af40dbc061fb68dcdfaf343da02de3246e8656115c01a4340d104ba49e7"
     },
     {
       "source": "public/js/playback-model.js",
@@ -158,7 +158,7 @@
       "source": "public/play.html",
       "destination": "templates/xcpcio_resolver_play.html",
       "sha256": "b99524cc2d9c548b978de1bb6d6efd39b12f5debf907bf5e693cd3a8683b30b7",
-      "modifiedSha256": "51453e3e4a44591efdce342c9473df71069abdd2e12e751578e095690536a428"
+      "modifiedSha256": "0962cdc04c8d4a668fc156892545a28ec11b0a7584b3c83f0778d5b7fbfbe266"
     },
     {
       "source": "server/lib/engine.js",

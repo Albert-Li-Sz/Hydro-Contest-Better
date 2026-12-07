@@ -79,7 +79,7 @@
 
 - `public/js/standings.js` 增加 CCPC 同分规则（`tieBreak: 'ccpc'`）：罚时按分钟计，与 ICPC 相同；题数和总用时都相同则并列，并列队伍按最晚一次通过时间（秒）先后排列。`scoreTeam()` 输出 `lastSolutionSeconds`。
 - 新增 `public/js/trophies.js`：学校名次（CCPC 基本规则 4.2）和奖杯（按队伍或学校名次；并列时最晚通过早者得或共享），榜单、滚榜、Live、CCS 与成绩导出共用。
-- `public/js/medals.js` 的奖杯改用 `trophies.js`，支持 `podiumBasis`、`podiumTie`、`podiumNames`；奖牌可按学校名次授予（`medalRanking: 'school'`）。
+- `public/js/medals.js` 的奖杯改用 `trophies.js`，支持奖杯排名依据、并列规则、名称及每档数量（`podiumCounts`）。旧配置每档各发一个。奖牌可按学校名次授予（`medalRanking: 'school'`）。
 - `server/lib/engine.js` 的 `normalizeContest()` 保留 `tieBreak: 'ccpc'` 与队伍的 `schoolKey`。
 
 ## 奖项与颁奖台本

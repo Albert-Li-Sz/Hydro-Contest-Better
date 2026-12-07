@@ -45,8 +45,6 @@ const MAX_DEVICES = 1000;
 export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
     const raw = (name: string): any => ctx.db.collection(name as never);
     const devices = raw('xcpcio.live.capture');
-    // 诚信复核 (lib/integrity.ts): when a capture machine starts or stops having more than one screen.
-    const signals = raw('xcpcio.integrity.signals');
     const configs = raw('xcpcio.live.capture.config');
     const on = ctx.on.bind(ctx) as unknown as (name: string, listener: (...args: any[]) => unknown) => () => void;
     on('app/started', async () => {
@@ -356,7 +354,6 @@ export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
         closingReason = 'offline';
         lastMetrics = 0;
         lastStatusWrite = 0;
-        lastSignalWrite = 0;
         closed = false;
         endpoint?: Parameters<CaptureRelay['attachDevice']>[1];
         recheck?: NodeJS.Timeout;
@@ -425,20 +422,13 @@ export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
                 const streams = (Array.isArray(message.streams) ? message.streams : []).filter((stream): stream is CaptureStream => captureStreams.includes(stream as CaptureStream));
                 const screen = typeof message.screen === 'string' ? message.screen.slice(0, 40) : '';
                 const current = [...new Set(streams)].sort();
-                const extended = typeof message.extended === 'boolean' ? message.extended : undefined;
                 const key = `${current.join(',')}|${screen}`;
                 const changed = key !== this.reported;
                 // Throttle unchanged periodic heartbeats to at most once every 2s per device.
-                if (!changed && extended === undefined && now - this.lastStatusWrite < 2000) return;
+                if (!changed && now - this.lastStatusWrite < 2000) return;
                 this.lastStatusWrite = now;
-                const before = extended === undefined ? null : await devices.findOne({ _id: this.deviceId }, { projection: { 'client.extended': 1, name: 1 } }) as { client?: { extended?: boolean }; name?: string } | null;
                 await devices.updateOne({ _id: this.deviceId, connection: this.endpoint?.connection },
-                    { $set: { lastSeen: new Date(), streams: current, 'client.screen': screen, ...extended === undefined ? {} : { 'client.extended': extended } } });
-                if (extended !== undefined && before && before.client?.extended !== extended && this.endpoint && now - this.lastSignalWrite >= 2000) {
-                    this.lastSignalWrite = now;
-                    await signals.insertOne({ _id: String(new ObjectId()), contestKey: this.endpoint.contestKey, teamUid: this.recordingTeam, device: this.deviceId,
-                        deviceName: before.name || '', kind: 'extended', value: extended, at: now });
-                }
+                    { $set: { lastSeen: new Date(), streams: current, 'client.screen': screen } });
                 // Reports come every few seconds; staff hear only about a change.
                 if (changed && this.endpoint) relay.devicesChanged(this.endpoint.contestKey);
                 this.reported = key;

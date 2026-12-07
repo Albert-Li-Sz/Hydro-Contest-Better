@@ -38,7 +38,7 @@ export function schoolRanks(rows, same) {
   return new Map(rows.filter((row) => row.official).map((row) => [row.teamId, places.get(row.teamId).school]));
 }
 
-export const TROPHY_DEFAULTS = Object.freeze({ basis: 'team', tie: 'lastAccept', names: Object.freeze(['冠军', '亚军', '季军']) });
+export const TROPHY_DEFAULTS = Object.freeze({ basis: 'team', tie: 'lastAccept', names: Object.freeze(['冠军', '亚军', '季军']), counts: Object.freeze([1, 1, 1]) });
 
 /**
  * 冠军、亚军、季军 (or the names the contest sets): official teams that solved something, by team rank, or with
@@ -48,6 +48,8 @@ export const TROPHY_DEFAULTS = Object.freeze({ basis: 'team', tie: 'lastAccept',
  */
 export function trophyWinners(rows, options = TROPHY_DEFAULTS, same) {
   const names = Array.isArray(options.names) ? options.names : TROPHY_DEFAULTS.names;
+  let total = 0;
+  const limits = names.map((_, index) => total += options.counts?.[index] ?? 1);
   const schools = new Set();
   const candidates = rows.filter((row) => {
     if (!row.official || row.solved <= 0) return false;
@@ -57,8 +59,8 @@ export function trophyWinners(rows, options = TROPHY_DEFAULTS, same) {
     return true;
   });
   const winners = names.map((name, place) => ({ name, place, teamIds: [] }));
-  let place = 0;
-  for (let start = 0; start < candidates.length && place < names.length;) {
+  let position = 0;
+  for (let start = 0; start < candidates.length && position < total;) {
     let end = start + 1;
     while (end < candidates.length && same(candidates[start], candidates[end])) end++;
     const tied = candidates.slice(start, end);
@@ -73,9 +75,10 @@ export function trophyWinners(rows, options = TROPHY_DEFAULTS, same) {
       }
     }
     for (const part of parts) {
-      if (place >= names.length) break;
-      winners[place].teamIds.push(...part.map((row) => row.teamId));
-      place += part.length;
+      const tier = limits.findIndex((limit) => position < limit);
+      if (tier < 0) break;
+      for (const row of part) winners[tier].teamIds.push(row.teamId);
+      position += part.length;
     }
     start = end;
   }

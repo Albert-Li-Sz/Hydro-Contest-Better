@@ -535,7 +535,10 @@ function buildAwards(source: CcsSource, view: View, teams: Team[]): Award[] {
         }
         return toCcs(tied.map(({ id }) => id));
     };
-    awards.unshift({ id: 'winner', citation: '冠军', team_ids: leaders(official.map((team) => team.id), 'all') });
+    const mainAwards = awardsFor(source.settings, 'all');
+    const winners = mainAwards.podiumEnabled ? awards.find((award) => award.id === 'podium-1')?.team_ids ?? []
+        : leaders(official.map((team) => team.id), 'all');
+    awards.unshift({ id: 'winner', citation: '冠军', team_ids: winners });
     if (awardsFor(source.settings, 'all').firstSolve) {
         const ftsRules = awardsFor(source.settings, 'all');
         const eligible = new Set(info.teams.filter(team => !team.isOutOfContest || ftsRules.unofficialFirstSolve).map(team => team.id));

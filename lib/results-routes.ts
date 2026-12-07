@@ -429,11 +429,11 @@ export function applyResults(ctx: Context, dependencies: {
         const sessions = await dependencies.resolver?.ofContest(tdoc) ?? [];
         return { changes: review.changes.length, pending: review.pending, stale: staleSessions(sessions, lastChange(review.changes)).length };
     }
-    /** Capture the current results before a jury or integrity decision. */
+    /** Capture the current results before a jury decision. */
     async function snapshotNow(tdoc: Tdoc, label: string, operator: number) {
         const id = resultKey(scopeFor(tdoc), `manual-${randomUUID()}`);
         await capture(tdoc, id, 'manual', { label, operator });
         return id;
     }
-    return { beforeRejudge, reviewSummary, snapshot: snapshotNow, readSource, sources };
+    return { beforeRejudge, reviewSummary, snapshot: snapshotNow };
 }

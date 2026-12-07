@@ -78,9 +78,10 @@ export function openDialog({ title, body = [], confirm = '确定', submit, extra
     const error = el('p', { class: 'manage-error', role: 'alert', hidden: true });
     const ok = el('button', { class: 'button primary', type: 'submit', text: confirm });
     const cancel = el('button', { class: 'button', type: 'button', text: '取消' });
-    const actions = el('div', { class: 'resolver-actions' }, ...extra, extra.length ? el('span', { class: 'manage-spacer' }) : null, cancel, ok);
-    const form = el('form', { method: 'dialog' }, el('h2', { text: title }), ...body, error, actions);
-    const dialog = el('dialog', {}, form);
+    const actions = el('div', { class: 'dialog__action' }, ...extra, extra.length ? el('span', { class: 'manage-spacer' }) : null, cancel, ok);
+    const form = el('form', { method: 'dialog', class: 'dialog__content' },
+        el('div', { class: 'dialog__body' }, el('h1', { text: title }), ...body, error), actions);
+    const dialog = el('dialog', { class: 'dialog withBg', 'aria-label': title }, form);
     $('hydro-resolver-config').append(dialog);
     const close = () => { dialog.close(); dialog.remove(); };
     cancel.addEventListener('click', close);

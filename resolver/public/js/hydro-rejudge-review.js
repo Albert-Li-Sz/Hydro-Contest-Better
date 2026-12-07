@@ -10,10 +10,10 @@ const status = el('p', { class: 'resolver-muted', role: 'status', hidden: true }
 let data = null;
 
 const clock = (seconds) => `${Math.floor(seconds / 3600)}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-const tag = (text, tone = '') => el('span', { class: `manage-tag ${tone}`, text });
+const tag = (text, tone = '') => el('span', { class: `problem__tag-item manage-tag ${tone}`, text });
 
 function chip(text, active, onclick) {
-    return el('button', { type: 'button', class: `manage-filter${active ? ' is-active' : ''}`, 'aria-pressed': active ? 'true' : 'false', text, onclick });
+    return el('button', { type: 'button', class: active ? 'button primary' : 'button', 'aria-pressed': active ? 'true' : 'false', text, onclick });
 }
 
 function toggle(set, value) {

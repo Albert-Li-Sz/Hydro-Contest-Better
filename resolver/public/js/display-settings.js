@@ -11,18 +11,18 @@ export function setupDisplay() {
   const viewport = stage.parentElement;
   let settings = readDisplaySettings();
   const panel = document.createElement('dialog');
-  panel.className = 'display-dialog'; panel.setAttribute('aria-labelledby', 'display-title');
-  panel.innerHTML = `<form method="dialog">
-    <div class="help-head"><h2 id="display-title">画面设置</h2><button class="button" value="close" aria-label="关闭校准设置">关闭</button></div>
-    <p class="help-note">画面设置保存在本浏览器的当前滚榜会话中。</p>
+  panel.className = 'section visible display-dialog'; panel.setAttribute('aria-labelledby', 'display-title');
+  panel.innerHTML = `<form class="section__body" method="dialog">
+    <div class="help-head"><h2 id="display-title" class="section__title">画面设置</h2><button class="rounded button" value="close" aria-label="关闭校准设置">关闭</button></div>
+    <p class="supplementary">画面设置保存在本浏览器的当前滚榜会话中。</p>
     <div id="resolver-style-controls"></div>
     <label>渲染分辨率<select class="select" name="resolution"><option value="1080p">1080p · 1920 × 1080</option><option value="1440p">2K · 2560 × 1440（推荐）</option><option value="2160p">4K · 3840 × 2160</option></select></label>
     <label>输出区域<select class="select" name="region"><option value="full">整个屏幕</option><option value="top">上半屏</option><option value="bottom">下半屏</option><option value="left">左半屏</option><option value="right">右半屏</option><option value="tl">左上四分之一</option><option value="tr">右上四分之一</option><option value="bl">左下四分之一</option><option value="br">右下四分之一</option><option value="custom">自定义区域</option></select></label>
     <fieldset id="display-custom"><legend>区域百分比</legend><div class="display-grid"><label>左边距 %<input class="textbox" name="x" type="number" min="0" max="90" step="0.1"></label><label>上边距 %<input class="textbox" name="y" type="number" min="0" max="90" step="0.1"></label><label>宽度 %<input class="textbox" name="width" type="number" min="10" max="100" step="0.1"></label><label>高度 %<input class="textbox" name="height" type="number" min="10" max="100" step="0.1"></label></div></fieldset>
     <div class="display-grid"><label>画面比例<select class="select" name="aspect"><option value="16:9">16:9（标准）</option><option value="4:3">4:3</option><option value="21:9">21:9</option><option value="32:9">32:9（超宽屏）</option><option value="auto">适应输出区域</option></select></label><label>安全边距 %<input class="textbox" name="margin" type="number" min="0" max="15" step="0.5"></label></div>
-    <p id="display-size" class="help-note" role="status"></p><p id="display-storage" class="help-note" role="status"></p>
-    <p class="help-note">分辨率按 16:9 标注，实际像素随比例调整。使用校准图检查 LED 边界。</p>
-    <div class="share-actions"><button type="button" class="button" id="display-test">显示校准图</button><button type="button" class="button" id="display-reset">恢复默认</button></div>
+    <p id="display-size" class="supplementary" role="status"></p><p id="display-storage" class="supplementary" role="status"></p>
+    <p class="supplementary">分辨率按 16:9 标注，实际像素随比例调整。使用校准图检查 LED 边界。</p>
+    <div class="share-actions"><button type="button" class="rounded button" id="display-test">显示校准图</button><button type="button" class="rounded button" id="display-reset">恢复默认</button></div>
   </form>`;
   playerRoot.append(panel);
   const test = document.createElement('canvas'); test.id = 'calibration'; test.hidden = true;

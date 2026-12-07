@@ -63,20 +63,16 @@ function render() {
     const pages = data.paging?.pages ?? Math.max(1, Math.ceil(selected.length / 40));
     page = data.paging?.page ?? Math.min(page, pages);
     const visible = data.paging ? selected : selected.slice((page - 1) * 40, page * 40);
-    root.replaceChildren(
-        ...visible.map((v) =>
-            el(
-                'article',
-                { class: 'rx-card' },
-                el('small', { text: formatTime(v.submittedAt) }),
-                el('h2', { text: v.team }),
-                v.school ? el('p', { text: v.school }) : null,
-                el('p', {}, v.firstSolve ? el('strong', { text: '一血 · ' }) : null, v.problem + ' · ' + v.verdict),
-                button('播放', () => show(v)),
-            ),
-        ),
-    );
-    if (!visible.length) root.textContent = '暂无可播放的视频';
+    if (visible.length) {
+        const headings = ['提交时间', '队伍／学校', '题目', '结果', '操作'];
+        root.replaceChildren(el('div', { class: 'rx-table' }, el('table', { class: 'data-table' },
+            el('thead', {}, el('tr', {}, ...headings.map(text => el('th', { scope: 'col', text })))),
+            el('tbody', {}, ...visible.map(v => el('tr', {},
+                el('td', { text: formatTime(v.submittedAt) }),
+                el('td', {}, v.team, v.school ? el('small', { text: v.school }) : null),
+                el('td', { text: v.problem }), el('td', { text: v.firstSolve ? '一血 · ' + v.verdict : v.verdict }),
+                el('td', {}, button('播放', () => show(v)))))))));
+    } else root.textContent = '暂无可播放的视频';
     pager.replaceChildren(
         ...(pages > 1
             ? [

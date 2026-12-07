@@ -4,8 +4,9 @@ import path from 'node:path';
 import {
     ContestModel, type Context, Handler, NotFoundError, ObjectId, param, PERM, PRIV, type Tdoc, Types, ValidationError,
 } from 'hydrooj';
+import type { BoardData } from './board';
 import { type BalloonSettings } from './balloons';
-import { contestPhase, medalTemplateOf, medalTemplates, patchBoard, presetIds, presetOf, presets, type PresetId } from './control';
+import { contestPhase, controlMedalCounts, patchBoard, presetIds, presetOf, presets, type PresetId } from './control';
 import { applyAutoUnfreeze } from './auto-unfreeze';
 import type { CaptureSettings } from './live/capture';
 import { resolverCodeBase } from './resolver-data';
@@ -20,6 +21,7 @@ class ControlError extends Error {
  * screens and 解除封榜 on one page, each saved through its own module; plus the rejudges waiting for review.
  */
 export function applyControl(ctx: Context, dependencies: {
+    loadAwardData: (tdoc: Tdoc, settings: BoardSettings) => Promise<BoardData>;
     loadSettings: (tdoc: Tdoc) => Promise<BoardSettings>;
     saveSettings: (tdoc: Tdoc, settings: BoardSettings, uid: number) => Promise<BoardSettings>;
     balloons: { get: (tdoc: Tdoc) => Promise<BalloonSettings>; save: (tdoc: Tdoc, input: unknown) => Promise<BalloonSettings> };
@@ -46,10 +48,10 @@ export function applyControl(ctx: Context, dependencies: {
             },
             preset: presetOf(board, balloons),
             presets: presetIds.map((id) => ({ id, name: presets[id].name })),
-            medalTemplate: medalTemplateOf(board),
-            medalTemplates,
             board: {
                 tieBreak: board.tieBreak, ccpcBoard: board.ccpcBoard, ignoreAfterAccept: board.ignoreAfterAccept, autoUnfreezeMinutes: board.autoUnfreezeMinutes,
+                medalCounts: board.medalBasis === 'count' ? board.medals : controlMedalCounts(board, await dependencies.loadAwardData(tdoc, board)),
+                podiumCounts: board.podiumCounts,
                 medals: board.medals, medalBasis: board.medalBasis, medalBase: board.medalBase, medalRounding: board.medalRounding, medalFixed: board.medalFixed, honors: board.honors,
                 medalRanking: board.medalRanking, medalSameScore: board.medalSameScore, unofficialMedals: board.unofficialMedals,
                 podiumEnabled: board.podiumEnabled, podiumBasis: board.podiumBasis, podiumTie: board.podiumTie, podiumNames: board.podiumNames,
@@ -64,7 +66,7 @@ export function applyControl(ctx: Context, dependencies: {
             review,
             links: {
                 settings: `${base}/xcpcio-settings`, board: `${base}/scoreboard/xcpcio-plus`, publicBoard: board.publicAccess ? `${base}/xcpcio-public` : null,
-                results: `${base}/results`, ceremony: `${base}/ceremony`, perspective: `${base}/perspective`, jury: `${base}/jury`, integrity: `${base}/integrity`, review: `${base}/rejudge-review`, resolver: `${base}/resolver`, screens: `${base}/screens`,
+                results: `${base}/results`, perspective: `${base}/perspective`, jury: `${base}/jury`, review: `${base}/rejudge-review`, resolver: `${base}/resolver`, screens: `${base}/screens`,
                 reactions: `${base}/reactions/manage`, balloons: `${base}/balloons`, live: dependencies.live ? `${base}/live` : null, capture: dependencies.capture ? `${base}/live/capture` : null,
                 presence: `${base}/presence`, monitor: `${base}/monitor`, overview: `${base}/overview`, desk: `${base}/clarification-desk`,
                 printers: systemAdmin ? '/manage/xcpcio-printers' : null, rejudge: systemAdmin ? '/manage/xcpcio-rejudge' : null,

@@ -74,6 +74,7 @@ export interface ResolverConfig {
     podiumBasis: 'team' | 'school';
     podiumTie: 'lastAccept' | 'shared';
     podiumNames: string[];
+    podiumCounts?: number[];
     medalRanking: 'team' | 'school';
     /** ICPC World Finals Honors by place (resolver/public/js/honors.js). */
     honorsEnabled?: boolean;

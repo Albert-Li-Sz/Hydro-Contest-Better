@@ -75,8 +75,9 @@ export interface BoardAwards {
     podiumEnabled: boolean;
     podiumBasis: PodiumBasis;
     podiumTie: PodiumTie;
-    /** One trophy per name, in order: 1 to 10 names. */
+    /** Trophy tiers in ranking order, with a quota for each name. */
     podiumNames: string[];
+    podiumCounts: number[];
     unofficialMedals: boolean;
     unofficialFirstSolve: boolean;
     honors: Honors;
@@ -175,7 +176,7 @@ export const defaultSettings: BoardSettings = {
     medalBasis: 'count', medalBase: 'solved', medalRounding: 'tier', medalFixed: noFixedMedals(), medalRanking: 'team',
     goldCitation: '金奖', silverCitation: '银奖', bronzeCitation: '铜奖',
     medalSameScore: true, firstSolve: false, podiumEnabled: false, unofficialMedals: false, unofficialFirstSolve: false,
-    podiumBasis: 'team', podiumTie: 'lastAccept', podiumNames: defaultPodiumNames, honors: defaultHonors(),
+    podiumBasis: 'team', podiumTie: 'lastAccept', podiumNames: defaultPodiumNames, podiumCounts: [1, 1, 1], honors: defaultHonors(),
     tieBreak: 'hydro',
     specialAwards: [],
     boardAwards: {},
@@ -259,7 +260,7 @@ function normalizeAwards(input: Record<string, unknown>, fallback: BoardAwards):
         goldCitation: fallback.goldCitation, silverCitation: fallback.silverCitation, bronzeCitation: fallback.bronzeCitation,
         medalSameScore: fallback.medalSameScore, firstSolve: fallback.firstSolve,
         podiumEnabled: fallback.podiumEnabled, podiumBasis: fallback.podiumBasis ?? 'team', podiumTie: fallback.podiumTie ?? 'lastAccept',
-        podiumNames: [...fallback.podiumNames ?? defaultPodiumNames], unofficialMedals: fallback.unofficialMedals ?? false, unofficialFirstSolve: fallback.unofficialFirstSolve,
+        podiumNames: [...fallback.podiumNames ?? defaultPodiumNames], podiumCounts: [], unofficialMedals: fallback.unofficialMedals ?? false, unofficialFirstSolve: fallback.unofficialFirstSolve,
         honors: normalizeHonors(input.honors, fallback.honors ?? defaultHonors()) };
     const choice = <K extends 'medalRanking' | 'podiumBasis' | 'podiumTie'>(key: K, allowed: BoardAwards[K][], label: string) => {
         if (input[key] === undefined) return;
@@ -276,6 +277,12 @@ function normalizeAwards(input: Record<string, unknown>, fallback: BoardAwards):
             return name.trim();
         });
     }
+    const countsByTier = input.podiumCounts ?? fallback.podiumCounts ?? [];
+    if (!Array.isArray(countsByTier) || countsByTier.length > 10
+        || countsByTier.some((count) => !Number.isSafeInteger(count) || count < 0 || count > 100000)) {
+        throw new Error('各档奖杯数量须为 0 至 100000 的整数');
+    }
+    result.podiumCounts = result.podiumNames.map((_, index) => countsByTier[index] ?? 1);
     for (const key of ['medalSameScore', 'firstSolve', 'podiumEnabled', 'unofficialMedals', 'unofficialFirstSolve'] as const) {
         if (input[key] === undefined) continue;
         if (typeof input[key] !== 'boolean') throw new Error(`${key} 必须是布尔值`);
@@ -401,7 +408,8 @@ export function awardsFor(settings: BoardSettings, boardId: string): BoardRules 
         goldCitation: settings.goldCitation, silverCitation: settings.silverCitation, bronzeCitation: settings.bronzeCitation,
         medalSameScore: settings.medalSameScore, firstSolve: settings.firstSolve,
         podiumEnabled: settings.podiumEnabled, podiumBasis: settings.podiumBasis ?? 'team', podiumTie: settings.podiumTie ?? 'lastAccept',
-        podiumNames: settings.podiumNames ?? defaultPodiumNames, unofficialMedals: settings.unofficialMedals ?? false, unofficialFirstSolve: settings.unofficialFirstSolve,
+        podiumNames: settings.podiumNames ?? defaultPodiumNames, podiumCounts: settings.podiumCounts ?? (settings.podiumNames ?? defaultPodiumNames).map(() => 1),
+        unofficialMedals: settings.unofficialMedals ?? false, unofficialFirstSolve: settings.unofficialFirstSolve,
         honors: settings.honors ?? defaultHonors(), tieBreak };
 }
 

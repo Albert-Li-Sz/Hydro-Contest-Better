@@ -7,22 +7,10 @@ const LATER_MS = 10 * 60_000;
 const SILENT_MS = 6000;
 
 const css = `
-.xcpcio-capture-chip { position: fixed; right: 16px; bottom: 16px; z-index: 2000; display: flex; align-items: center; gap: 6px; padding: 8px 14px; border: 0; border-radius: 999px; font: 13px/1.4 inherit; color: #fff; background: #d9534f; box-shadow: 0 4px 14px rgba(0,0,0,.25); cursor: pointer; }
-.xcpcio-capture-chip[data-state="recording"] { background: #3c9d4f; }
-.xcpcio-capture-chip[data-state="waiting"] { background: #e6a23c; }
-.xcpcio-capture-chip[role="status"] { max-width: calc(100vw - 32px); cursor: default; }
-.xcpcio-capture-chip[role="status"] a { color: inherit; text-decoration: underline; }
-.xcpcio-capture-chip.xcpcio-capture-toast { bottom: 64px; background: #37475a; }
-.xcpcio-capture-mask { position: fixed; inset: 0; z-index: 2001; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.55); }
-.xcpcio-capture-dialog { max-width: 520px; width: 100%; padding: 24px 26px; border-radius: 10px; color: #222; background: #fff; box-shadow: 0 12px 40px rgba(0,0,0,.35); font-size: 15px; line-height: 1.7; }
-.xcpcio-capture-dialog h2 { margin: 0 0 10px; font-size: 20px; }
-.xcpcio-capture-dialog[data-tone="bad"] h2 { color: #c9302c; }
-.xcpcio-capture-dialog ol { margin: 8px 0 12px; padding-left: 20px; }
-.xcpcio-capture-dialog .xcpcio-capture-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
-.xcpcio-capture-dialog button { font: inherit; padding: 7px 18px; border-radius: 4px; border: 1px solid #c8c8c8; background: #f5f5f5; color: #333; cursor: pointer; }
-.xcpcio-capture-dialog button.primary { border-color: #3b82c4; background: #3b82c4; color: #fff; }
-.xcpcio-capture-dialog .xcpcio-capture-hint { margin-top: 8px; font-size: 13px; color: #c9302c; }
-@media (prefers-color-scheme: dark) { .xcpcio-capture-dialog { color: #e8e8e8; background: #2b2f33; } .xcpcio-capture-dialog button { background: #3a3f44; color: #eee; border-color: #555; } }
+.xcpcio-capture-chip { position: fixed; left: auto; right: 1rem; bottom: 1rem; z-index: 2000; max-width: calc(100vw - 2rem); margin: 0; }
+.xcpcio-capture-chip.xcpcio-capture-toast { bottom: 4rem; }
+.xcpcio-capture-mask.dialog { display: flex; opacity: 1; padding: 1rem; z-index: 2001; }
+.xcpcio-capture-mask.dialog .dialog__content { min-width: 0; width: min(32rem, 100%); max-height: 100%; overflow: auto; }
 `;
 
 function element(tag, attrs = {}, ...children) {
@@ -39,7 +27,7 @@ function element(tag, attrs = {}, ...children) {
 export function installCapturePrompt(info) {
     if (!document.getElementById(STYLE_ID)) document.head.append(element('style', { id: STYLE_ID }, css));
     if (!window.isSecureContext) {
-        const notice = element('div', { class: 'xcpcio-capture-chip', role: 'status',
+        const notice = element('div', { class: 'notification xcpcio-capture-chip', role: 'status',
             text: '画面采集需要 HTTPS 地址，请向工作人员确认。' });
         try {
             const secureUrl = new URL(document.querySelector('link[rel="canonical"]')?.href);
@@ -59,7 +47,7 @@ export function installCapturePrompt(info) {
     const state = { lastAlive: 0, streams: [], connected: false, interrupted: false, dialog: null };
     const storage = (method, key, value) => { try { return sessionStorage[method](key, value); } catch { return null; } };
 
-    const chip = element('button', { type: 'button', class: 'xcpcio-capture-chip', 'aria-live': 'polite' });
+    const chip = element('button', { type: 'button', class: 'button xcpcio-capture-chip', 'aria-live': 'polite' });
     chip.addEventListener('click', () => (state.lastAlive && state.streams.length ? focusWindow() : showDialog()));
     document.body.append(chip);
 
@@ -69,7 +57,7 @@ export function installCapturePrompt(info) {
 
     function notice(text) {
         toast?.remove();
-        toast = element('div', { class: 'xcpcio-capture-chip xcpcio-capture-toast', role: 'status', text });
+        toast = element('div', { class: 'notification xcpcio-capture-chip xcpcio-capture-toast', role: 'status', text });
         document.body.append(toast);
         const shown = toast;
         setTimeout(() => { if (toast === shown) { toast.remove(); toast = null; } }, 6000);
@@ -111,18 +99,19 @@ export function installCapturePrompt(info) {
     function showDialog() {
         closeDialog();
         const interrupted = state.interrupted;
-        const hint = element('p', { class: 'xcpcio-capture-hint' });
-        const open = element('button', { type: 'button', class: 'primary', text: interrupted ? '重新开启' : '开启画面采集', onclick: () => openWindow(hint) });
-        const later = element('button', { type: 'button', text: '稍后', onclick: () => { storage('setItem', laterKey, String(Date.now())); closeDialog(); } });
-        const dialog = element('div', { class: 'xcpcio-capture-dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'xcpcio-capture-title', 'data-tone': interrupted ? 'bad' : '' },
-            element('h2', { id: 'xcpcio-capture-title', text: interrupted ? '画面采集已中断' : `本场比赛${info.recording ? '录制' : '采集'}${info.webcam === false ? '屏幕' : '屏幕和摄像头'}` }),
-            element('ol', {},
-                element('li', { text: `在弹出的窗口中点击“开始采集”，选择“整个屏幕”并分享${info.webcam === false ? '' : '，允许使用摄像头'}。` }),
-                element('li', { text: '保持该窗口打开，可以最小化。' })),
-            ...(info.recording ? [element('p', { text: '本场按赛事设置录制比赛画面，供工作人员回看。反应视频公开范围及录像保存期限见本场参赛须知。' })] : []),
-            hint,
-            element('div', { class: 'xcpcio-capture-actions' }, ...interrupted ? [] : [later], open));
-        state.dialog = element('div', { class: 'xcpcio-capture-mask' }, dialog);
+        const hint = element('p', { class: 'text-red' });
+        const open = element('button', { type: 'button', class: 'button primary', text: interrupted ? '重新开启' : '开启画面采集', onclick: () => openWindow(hint) });
+        const later = element('button', { type: 'button', class: 'button', text: '稍后', onclick: () => { storage('setItem', laterKey, String(Date.now())); closeDialog(); } });
+        const dialog = element('div', { class: 'dialog__content xcpcio-capture-dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'xcpcio-capture-title', 'data-tone': interrupted ? 'bad' : '' },
+            element('div', { class: 'dialog__body typo' },
+                element('h1', { id: 'xcpcio-capture-title', text: interrupted ? '画面采集已中断' : `本场比赛${info.recording ? '录制' : '采集'}${info.webcam === false ? '屏幕' : '屏幕和摄像头'}` }),
+                element('ol', {},
+                    element('li', { text: `在弹出的窗口中点击“开始采集”，选择“整个屏幕”并分享${info.webcam === false ? '' : '，允许使用摄像头'}。` }),
+                    element('li', { text: '保持该窗口打开，可以最小化。' })),
+                ...(info.recording ? [element('p', { text: '本场按赛事设置录制比赛画面，供工作人员回看。反应视频公开范围及录像保存期限见本场参赛须知。' })] : []),
+                hint),
+            element('div', { class: 'dialog__action' }, ...interrupted ? [] : [later], open));
+        state.dialog = element('div', { class: 'dialog withBg xcpcio-capture-mask' }, dialog);
         document.body.append(state.dialog);
         open.focus();
     }
@@ -130,6 +119,7 @@ export function installCapturePrompt(info) {
     function render() {
         const alive = state.lastAlive && Date.now() - state.lastAlive < SILENT_MS;
         const recording = alive && state.streams.length > 0;
+        chip.classList.toggle('primary', !recording && !alive);
         chip.dataset.state = recording ? 'recording' : alive ? 'waiting' : 'off';
         chip.textContent = recording
             ? `● 画面采集中（${state.streams.map((stream) => (stream === 'screen' ? '屏幕' : '摄像头')).join('、')}）`

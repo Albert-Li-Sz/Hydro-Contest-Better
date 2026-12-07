@@ -24,17 +24,17 @@ function registry(entries?: string[]) {
     return JSON.parse(fs.readFileSync(file, 'utf8')) as string[];
 }
 
-function makePackage(folder: string, version = '0.8.1', resolverAssetSuffix = '') {
+function makePackage(folder: string, version = '0.8.1', resolverAssetSuffix = '', boardBase = version + resolverAssetSuffix) {
     const files = ['index.ts', 'public', 'scripts/manage-addon.mjs', 'install.sh', 'README.md'];
     write(path.join(folder, 'package.json'), JSON.stringify({ name: packageName, version, main: 'index.ts', files,
         ...(resolverAssetSuffix && { resolverAssetSuffix }) }));
     write(path.join(folder, 'index.ts'), `export const version = '${version}';`);
     write(path.join(folder, 'README.md'), 'Fixture');
     for (const file of ['install.sh', 'scripts/manage-addon.mjs']) write(path.join(folder, file), fs.readFileSync(file, 'utf8'));
-    write(path.join(folder, 'public/hydro-xcpcio/manifest.json'), JSON.stringify({ base: version, js: 'app.js', css: 'app.css' }));
+    write(path.join(folder, 'public/hydro-xcpcio/manifest.json'), JSON.stringify({ base: boardBase, js: 'app.js', css: 'app.css' }));
     for (const file of [
-        `public/hydro-xcpcio/${version}/app.js`, `public/hydro-xcpcio/${version}/app.css`,
-        `public/hydro-xcpcio/${version}/award-policy.mjs`, `public/hydro-xcpcio/${version}/standings.js`, `public/hydro-xcpcio/${version}/trophies.js`,
+        `public/hydro-xcpcio/${boardBase}/app.js`, `public/hydro-xcpcio/${boardBase}/app.css`,
+        `public/hydro-xcpcio/${boardBase}/award-policy.mjs`, `public/hydro-xcpcio/${boardBase}/standings.js`, `public/hydro-xcpcio/${boardBase}/trophies.js`,
         `public/hydro-resolver/${version}${resolverAssetSuffix}/js/play.js`, 'public/hydro-resolver/logos/index.json',
         'public/hydro-live/admin/index.html', 'public/hydro-live/overlay/index.html',
     ]) write(path.join(folder, file), '{}');
@@ -107,32 +107,45 @@ describe('安装脚本', () => {
         expect(pack.status, pack.stderr || pack.error?.message).toBe(0);
         const [manifest] = JSON.parse(pack.stdout) as { filename: string; files: { path: string }[] }[];
         const names = manifest.files.map(entry => entry.path);
+        const boardBase = pkg.version + pkg.resolverAssetSuffix;
         expect(names).toEqual(expect.arrayContaining([
             'licenses/Resolver-Web-Apache-2.0.txt', 'licenses/Resolver-original-MIT.txt',
             'public/hydro-resolver/assets/font/ContestHeros-Regular.otf', 'licenses/GUST-FONT-LICENSE.txt',
             'licenses/ICPC-Software-License.txt',
             `public${resolverCodeBase(pkg.version)}/js/play.js`,
+            `public/hydro-xcpcio/${boardBase}/board-ui.js`,
         ]));
         const untar = spawnSync('tar', ['-xzf', path.join(directory, manifest.filename), '-C', directory], {
             encoding: 'utf8', timeout: 45_000,
         });
         expect(untar.status, untar.stderr || untar.error?.message).toBe(0);
+        const boardManifest = JSON.parse(fs.readFileSync(path.join(directory, 'package/public/hydro-xcpcio/manifest.json'), 'utf8'));
+        expect(boardManifest.base).toBe(boardBase);
         expect(names.filter(name => /(?:Helvetica[^/]*\.(?:ttf|otf)|tools-logo\.png|icpc-balloon[^/]*\.gif|world-map\.jpg)$/i.test(name))).toEqual([]);
         const assets = path.join(directory, 'package/public/hydro-resolver/assets/img');
         const supplied = fs.readFileSync(path.resolve(__dirname, '../resolver/public/assets/img/id.png'));
         for (const name of ['id.png', 'icpc-logo.png']) expect(fs.readFileSync(path.join(assets, name)).equals(supplied)).toBe(true);
     }, 140_000);
 
-    it('同版本重发时保留注册路径并替换滚榜静态资源目录', () => {
+    it('兼容仅滚榜带修订号的历史包，同版本升级时替换两个静态目录', () => {
         const first = path.join(directory, 'first');
         const reissue = path.join(directory, 'reissue');
-        makePackage(first, '1.0.0');
+        makePackage(first, '1.0.0', '-r1', '1.0.0');
         makePackage(reissue, '1.0.0', '-r2');
         expect(invoke('install', [], {}, first).status).toBe(0);
         expect(invoke('upgrade', [], {}, reissue).status).toBe(0);
         expect(registry().filter(entry => entry === target)).toHaveLength(1);
         expect(fs.existsSync(path.join(target, 'public/hydro-resolver/1.0.0-r2/js/play.js'))).toBe(true);
-        expect(fs.existsSync(path.join(target, 'public/hydro-resolver/1.0.0/js/play.js'))).toBe(false);
+        expect(fs.existsSync(path.join(target, 'public/hydro-resolver/1.0.0-r1/js/play.js'))).toBe(false);
+        expect(fs.existsSync(path.join(target, 'public/hydro-xcpcio/1.0.0-r2/app.js'))).toBe(true);
+        expect(fs.existsSync(path.join(target, 'public/hydro-xcpcio/1.0.0/app.js'))).toBe(false);
+    });
+
+    it('增强榜清单指定了不匹配的修订号时拒绝安装', () => {
+        makePackage(source, '1.0.0', '-r1', '1.0.0-r2');
+        const result = invoke('install');
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain('安装包版本与静态资源版本不一致');
     });
 
     it('从解压目录安装并注册绝对路径，按指定进程名重启', () => {

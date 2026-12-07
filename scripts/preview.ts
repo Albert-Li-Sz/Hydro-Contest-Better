@@ -10,7 +10,6 @@ import { demoData, demoRoster } from '../test/fixture';
 import { defaultProfileFields, rosterFields } from '../lib/roster';
 import { teamData, venueData, wideData } from '../preview/fixtures';
 import { ContestLinks } from '../lib/links';
-import { createCeremonyPreview } from '../preview/ceremony';
 import { createResolverPreview } from '../preview/resolver';
 import { createScreensPreview } from '../preview/screens';
 import { createLivePreview } from '../preview/live';
@@ -19,7 +18,6 @@ import { createPresencePreview } from '../preview/presence';
 import { createOverviewPreview } from '../preview/overview';
 import { createResultsPreview } from '../preview/results';
 import { createJuryPreview } from '../preview/jury';
-import { createIntegrityPreview } from '../preview/integrity';
 import { applyJury } from '../lib/jury';
 import { createCcsPreview, previewCcsId } from '../preview/ccs';
 import { createSubmitPreview } from '../preview/submit';
@@ -42,6 +40,7 @@ try { settings = normalizeSettings(JSON.parse(await fs.readFile(statePath, 'utf8
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
 }
 const env = new nunjucks.Environment(new nunjucks.FileSystemLoader([path.join(root, 'templates'), path.join(root, 'preview/templates')]), { autoescape: true });
+env.addGlobal('global', { Hydro: { version: { 'ui-default': 'preview' } } });
 const logoNames: Record<string, string> = Object.create(null);
 const pluginVersion = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).version;
 // Resolver and screen previews share one in-memory store so the audience screen can follow a session.
@@ -58,7 +57,6 @@ const screensPreview = createScreensPreview(env, logoNames, pluginVersion, previ
 const monitorPreview = createMonitorPreview(env, pluginVersion, demoData);
 const overviewPreview = createOverviewPreview(env, pluginVersion);
 const resultsPreview = createResultsPreview(env, pluginVersion, previewDb);
-const ceremonyPreview = createCeremonyPreview(env, pluginVersion, logoNames, resultsPreview, id => logos.png(id));
 const managePreview = createManagePreview(env, pluginVersion, demoLinks, logos, logoNames);
 const presencePreview = createPresencePreview(env, pluginVersion, demoData, managePreview.collect, demoLinks);
 // 气球配送 tickets print on the receipt printers of the print servers preview, which takes them from it.
@@ -86,7 +84,6 @@ const submitPreview = await createSubmitPreview(env, data.contest.contest_name, 
 const teams = demoRoster();
 const juryPreview = createJuryPreview(env, pluginVersion, data);
 const ccsPreview = createCcsPreview(data, () => settings, juryPreview.state, previewMemory);
-const integrityPreview = createIntegrityPreview(env, pluginVersion, () => data);
 const manifest = JSON.parse(await fs.readFile(path.join(root, 'public/hydro-xcpcio/manifest.json'), 'utf8'));
 const defaults = { process: { env: {} }, UiContext: { cdn_prefix: '/' }, assetBase: manifest.base, tdoc: { title: data.contest.contest_name } };
 const contentTypes: Record<string, string> = { '.webp': 'image/webp', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.gif': 'image/gif', '.html': 'text/html', '.json': 'application/json', '.txt': 'text/plain' };
@@ -118,7 +115,6 @@ const server = http.createServer(async (request, response) => {
         if (await monitorPreview(request, response, url)) return;
         if (await presencePreview(request, response, url)) return;
         if (await overviewPreview(request, response, url)) return;
-        if (await ceremonyPreview(request, response, url, displayData, settings)) return;
         if (url.pathname === '/contest/demo/perspective') {
             // 选手视角 picker; in Hydro the choice opens Hydro's own contest pages as that team (lib/perspective.ts).
             if (request.method === 'POST') { response.writeHead(303, { Location: '/contest/demo/scoreboard/xcpcio-plus' }).end(); return; }
@@ -129,7 +125,6 @@ const server = http.createServer(async (request, response) => {
         }
         if (await resultsPreview.handle(request, response, url, displayData, settings)) return;
         if (await juryPreview.handle(request, response, url)) return;
-        if (await integrityPreview.handle(request, response, url)) return;
         if (await printersPreview(request, response, url)) return;
         if (await balloonsPreview.handle(request, response, url)) return;
         if (await clarificationPreview.handle(request, response, url)) return;
@@ -198,6 +193,10 @@ const server = http.createServer(async (request, response) => {
             if (!file.startsWith(`${publicRoot}${path.sep}`)) { response.writeHead(403).end(); return; }
             const body = await fs.readFile(file);
             response.writeHead(200, { 'Content-Type': contentTypes[path.extname(file)] || 'application/octet-stream' }).end(body); return;
+        }
+        if (url.pathname === '/theme-preview.css') {
+            response.writeHead(302, { Location: '/preview-hydro/theme.css' }).end();
+            return;
         }
         if (url.pathname.startsWith('/preview-hydro/')) {
             const previewRoot = path.join(root, 'preview/hydro');

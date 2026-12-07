@@ -8,7 +8,7 @@ export const notify = (msg = '', bad = false) => {
 };
 export const button = (label, fn) =>
     el('button', {
-        type: 'button',
+        class: 'button', type: 'button',
         text: label,
         onclick: () =>
             Promise.resolve()
@@ -17,7 +17,7 @@ export const button = (label, fn) =>
     });
 export const field = (label, input) => el('label', {}, label, input);
 export function select(label, options, value, change) {
-    const control = el('select', { 'aria-label': label }, ...options.map(([v, n]) => el('option', { value: v, text: n })));
+    const control = el('select', { class: 'select', 'aria-label': label }, ...options.map(([v, n]) => el('option', { value: v, text: n })));
     control.value = value;
     if (change) control.addEventListener('change', () => change(control.value));
     return control;
@@ -56,12 +56,12 @@ export function play(v, download, share) {
         el(
             'div',
             { class: 'rx-actions' },
-            download ? el('a', { href: v.url + '?download=1', download: true, text: '下载 MP4' }) : null,
+            download ? el('a', { class: 'button', href: v.url + '?download=1', download: true, text: '下载 MP4' }) : null,
             share ? copy : null,
             button('关闭', () => d.close()),
         ),
     );
-    document.body.append(d);
+    document.getElementById('hydro-resolver-config').append(d);
     d.addEventListener('close', () => {
         video.pause();
         d.remove();
@@ -76,7 +76,7 @@ export function pageControls(page, pages, change) {
         control.disabled = number === page;
         return control;
     };
-    const input = el('input', { type: 'number', min: 1, max: pages, value: page, 'aria-label': '跳至页码', style: 'width:5em' });
+    const input = el('input', { class: 'textbox', type: 'number', min: 1, max: pages, value: page, 'aria-label': '跳至页码', style: 'width:5em' });
     const jump = () => {
         const n = Number(input.value);
         if (Number.isSafeInteger(n) && n >= 1 && n <= pages) return change(n);

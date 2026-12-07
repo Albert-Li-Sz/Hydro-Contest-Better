@@ -37,7 +37,7 @@ function resolverAwardConfig(awards: BoardAwards, pool: number | MedalPool = 0) 
     return { goldCount: counts.gold, silverCount: counts.silver, bronzeCount: counts.bronze,
         goldCitation: awards.goldCitation, silverCitation: awards.silverCitation, bronzeCitation: awards.bronzeCitation,
         medalSameScore: awards.medalSameScore, unofficialMedals: awards.unofficialMedals, podiumEnabled: awards.podiumEnabled, firstSolve: awards.firstSolve,
-        podiumBasis: awards.podiumBasis ?? 'team', podiumTie: awards.podiumTie ?? 'lastAccept', podiumNames: awards.podiumNames, medalRanking: awards.medalRanking ?? 'team',
+        podiumBasis: awards.podiumBasis ?? 'team', podiumTie: awards.podiumTie ?? 'lastAccept', podiumNames: awards.podiumNames, podiumCounts: awards.podiumCounts, medalRanking: awards.medalRanking ?? 'team',
         honorsEnabled: !!honors?.enabled, honorsHighest: honors?.highest ?? 25, honorsHigh: honors?.high ?? 50, honorsStandard: honors?.standard ?? 100 };
 }
 
@@ -77,7 +77,7 @@ export function parseResolverConfig(raw: unknown, defaults: ResolverConfig): Res
         if (typeof input[key] !== 'boolean') throw new ResolverError(`${key} 必须为布尔值`);
         config[key] = input[key];
     }
-    const ranges = { goldCount: [0, 10000], silverCount: [0, 10000], bronzeCount: [0, 10000], rowsPerScreen: [4, 30], autoplaySpeed: [0.25, 16] };
+    const ranges = { goldCount: [0, 100000], silverCount: [0, 100000], bronzeCount: [0, 100000], rowsPerScreen: [4, 30], autoplaySpeed: [0.25, 16] };
     for (const [key, [min, max]] of Object.entries(ranges)) {
         const value = input[key];
         if (value === undefined) continue;

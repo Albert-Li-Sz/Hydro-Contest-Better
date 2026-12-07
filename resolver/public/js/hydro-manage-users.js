@@ -17,7 +17,7 @@ const pager = el('div', { class: 'manage-pager' });
 
 for (const tab of ['users', 'teams', 'seats']) {
     tabs.append(el('button', {
-        type: 'button', role: 'tab', text: labels[tab], 'data-tab': tab,
+        class: 'button', type: 'button', role: 'tab', text: labels[tab], 'data-tab': tab,
         onclick: () => {
             if (state.tab === tab) return;
             state.tab = tab;
@@ -99,7 +99,7 @@ function renderUsers() {
         el('tbody', {}, ...state.rows.length ? state.rows.map((row) => el('tr', { 'data-id': row._id },
             checkbox(row, row.undeletable),
             el('td', { class: 'manage-nowrap', text: row._id }),
-            el('td', {}, row.uname, row.judge ? el('span', { class: 'manage-tag', text: '评测机' }) : null, row.locked ? el('span', { class: 'manage-tag', text: '受保护', title: row.locked }) : null),
+            el('td', {}, row.uname, row.judge ? el('span', { class: 'problem__tag-item manage-tag', text: '评测机' }) : null, row.locked ? el('span', { class: 'problem__tag-item manage-tag', text: '受保护', title: row.locked }) : null),
             el('td', { text: row.displayName || '—' }),
             el('td', { text: row.mail }),
             el('td', { text: row.school || '—' }),
@@ -117,8 +117,8 @@ function renderTeams() {
             checkbox(row, null),
             el('td', { class: 'manage-nowrap', text: row._id }),
             el('td', {}, row.displayName || row.uname, el('div', { class: 'manage-dim manage-small', text: row.uname })),
-            el('td', {}, ...row.members.length ? row.members.map((member) => el('span', { class: 'manage-tag', text: person(member) })) : [el('span', { class: 'manage-dim', text: '无' })]),
-            el('td', {}, ...row.invite.length ? row.invite.map((member) => el('span', { class: 'manage-tag', text: person(member) })) : [el('span', { class: 'manage-dim', text: '—' })]),
+            el('td', {}, ...row.members.length ? row.members.map((member) => el('span', { class: 'problem__tag-item manage-tag', text: person(member) })) : [el('span', { class: 'manage-dim', text: '无' })]),
+            el('td', {}, ...row.invite.length ? row.invite.map((member) => el('span', { class: 'problem__tag-item manage-tag', text: person(member) })) : [el('span', { class: 'manage-dim', text: '—' })]),
             el('td', { text: row.contests }),
             el('td', { class: 'manage-nowrap manage-small', text: formatTime(row.regat) }),
             el('td', { class: 'col-actions' }, el('button', { class: 'button', type: 'button', text: '编辑', onclick: () => editTeam(row) })),
@@ -138,7 +138,10 @@ function renderPager() {
 }
 
 async function load() {
-    for (const tab of tabs.children) tab.setAttribute('aria-selected', String(tab.dataset.tab === state.tab));
+    for (const tab of tabs.children) {
+        tab.classList.toggle('primary', tab.dataset.tab === state.tab);
+        tab.setAttribute('aria-selected', String(tab.dataset.tab === state.tab));
+    }
     accounts.hidden = state.tab === 'seats';
     if (state.tab === 'seats') { seats.show(); return; }
     seats.hide();

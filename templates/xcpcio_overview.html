@@ -1,71 +1,61 @@
-<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta name="robots" content="noindex">
-<title>{{ title }}</title>
-<link rel="stylesheet" href="{{ codeBase }}/hydro-overview.css">
-</head>
-<body>
+{% set page_name = 'contest_xcpcio_overview' %}
+{% extends "xcpcio_standalone.html" %}
+{% block styles %}<link rel="stylesheet" href="{{ codeBase }}/hydro-overview.css">{% endblock %}
+{% macro heading(text, hintId='', hint='') %}
+  <div class="section__header ov-heading"><h2 class="section__title">{{ text }}</h2>{% if hintId or hint %}<span class="supplementary"{% if hintId %} id="{{ hintId }}"{% endif %}>{{ hint }}</span>{% endif %}</div>
+{% endmacro %}
+{% macro table(id, label) %}
+  <div class="section__table-container ov-table-wrap"><table class="data-table" id="{{ id }}" aria-label="{{ label }}"></table></div>
+{% endmacro %}
+{% block content %}
 <main class="ov" id="overview">
-  <header class="ov-head">
-    <h1 class="ov-title" id="title">赛况总览</h1>
-    <span class="ov-status" id="status" hidden></span>
-    <time class="ov-now" id="now"></time>
-  </header>
-  <section class="ov-time" aria-label="比赛时间">
-    <div class="ov-clock"><span class="ov-clock__label" id="clock-label">已进行</span><span class="ov-clock__value" id="clock">--:--:--</span></div>
-    <div class="ov-progress-wrap">
-      <div class="ov-progress" aria-hidden="true"><div class="ov-progress__bar" id="progress"></div><div class="ov-progress__freeze" id="freeze" hidden></div></div>
-      <div class="ov-progress__marks"><span id="begin-at"></span><span id="lock-at"></span><span id="end-at"></span></div>
+  <section class="section visible ov-summary">
+    <header class="section__header ov-heading">
+      <h1 class="section__title" id="title">赛况总览</h1>
+      <span class="supplementary" id="status" hidden></span>
+      <time id="now"></time><button class="button" type="button" id="full" title="全屏 (F)">全屏</button>
+      <span class="supplementary" id="full-status" role="status"></span>
+    </header>
+    <div class="section__body">
+      <div class="ov-time" aria-label="比赛时间">
+        <div><span id="clock-label">已进行</span> <strong id="clock">--:--:--</strong></div>
+        <div class="ov-progress-wrap">
+          <progress id="progress" max="100" value="0" aria-label="比赛进度"></progress>
+          <div class="ov-progress__marks supplementary"><span id="begin-at"></span><span id="lock-at"></span><span id="end-at"></span></div>
+        </div>
+        <div><span id="remain-label">剩余</span> <strong id="remain">--:--:--</strong></div>
+      </div>
+      <dl class="ov-kpis" id="kpis"></dl>
     </div>
-    <div class="ov-clock ov-clock--right"><span class="ov-clock__label" id="remain-label">剩余</span><span class="ov-clock__value" id="remain">--:--:--</span></div>
+    <div class="section__footer supplementary"><span>含封榜后结果，请勿向选手展示</span> · <span id="updated" role="status">正在加载…</span></div>
   </section>
-  <section class="ov-kpis" id="kpis" aria-live="polite"></section>
-  <section class="ov-panel ov-area-rank">
-    <div class="ov-panel__head"><h2>实时排名</h2><span class="ov-panel__hint">正式队伍 · 前十</span></div>
-    <div class="ov-rows ov-rows--rank" id="rank"></div>
-  </section>
-  <section class="ov-panel ov-area-prob">
-    <div class="ov-panel__head"><h2>题目情况</h2></div>
-    <div class="ov-rows ov-rows--prob" id="problems"></div>
-  </section>
-  <div class="ov-side ov-area-side">
-    <section class="ov-panel">
-      <div class="ov-panel__head"><h2>学校情况</h2><span class="ov-panel__hint" id="school-hint"></span></div>
-      <div class="ov-rows ov-rows--school" id="schools"></div>
-    </section>
-    <section class="ov-panel">
-      <div class="ov-panel__head"><h2>最近通过</h2></div>
-      <div class="ov-rows ov-rows--recent" id="recent"></div>
-    </section>
+  <section class="section visible ov-rank">{{ heading('实时排名', '', '正式队伍 · 前十') }}{{ table('rank', '实时排名') }}</section>
+  <section class="section visible ov-problems">{{ heading('题目情况') }}{{ table('problems', '题目情况') }}</section>
+  <div class="ov-side">
+    <section class="section visible">{{ heading('学校情况', 'school-hint') }}{{ table('schools', '学校情况') }}</section>
+    <section class="section visible">{{ heading('最近通过') }}{{ table('recent', '最近通过') }}</section>
   </div>
-  <section class="ov-panel ov-area-trend">
-    <div class="ov-panel__head"><h2>提交与通过（累计）</h2><span class="ov-legend"><i class="ov-dot ov-dot--sub"></i>提交<i class="ov-dot ov-dot--ok"></i>通过</span></div>
-    <svg class="ov-chart" id="chart" role="img" aria-label="累计提交与通过"></svg>
-  </section>
-  <section class="ov-panel ov-area-hist">
-    <div class="ov-panel__head"><h2>队伍过题数分布</h2></div>
-    <div class="ov-hist" id="histogram"></div>
-  </section>
-  <section class="ov-panel ov-area-verd">
-    <div class="ov-panel__head"><h2>评测结果</h2><span class="ov-panel__hint">提交数</span></div>
-    <div class="ov-verdicts" id="verdicts"></div>
-  </section>
-  <section class="ov-panel ov-area-sys">
-    <div class="ov-panel__head"><h2>系统负载</h2><span class="ov-panel__hint" id="sys-hint">服务器实时</span></div>
-    <div class="ov-sys">
-      <div class="ov-meter"><span>CPU</span><span class="ov-bar"><i id="cpu-bar"></i></span><b id="cpu">—</b><span class="ov-muted" id="cpu-note"></span></div>
-      <div class="ov-meter"><span>内存</span><span class="ov-bar"><i id="mem-bar"></i></span><b id="mem">—</b><span class="ov-muted" id="mem-note"></span></div>
-      <div class="ov-sys__facts" id="sys-facts"></div>
-      <div class="ov-rows ov-rows--judge" id="judges"></div>
+  <section class="section visible ov-trend">
+    {{ heading('累计提交与通过') }}
+    <div class="section__body"><div class="supplementary">提交 <span class="ov-line-key"></span>　通过 <span class="ov-line-key ov-accepted"></span></div>
+      <svg class="ov-chart" id="chart" role="img" aria-label="累计提交与通过"></svg>
     </div>
   </section>
-  <footer class="ov-foot"><span id="updated">正在加载…</span><button type="button" id="full" title="全屏 (F)">全屏</button></footer>
+  <section class="section visible ov-hist">
+    {{ heading('队伍过题数分布') }}
+    <div class="section__body ov-histogram" id="histogram"></div>
+  </section>
+  <section class="section visible ov-verdicts">{{ heading('评测结果') }}{{ table('verdicts', '评测结果') }}</section>
+  <section class="section visible ov-system">
+    {{ heading('系统负载') }}
+    <div class="section__body">
+      <div>CPU <strong id="cpu">—</strong> <span class="supplementary" id="cpu-note"></span></div>
+      <div>内存 <strong id="mem">—</strong> <span class="supplementary" id="mem-note"></span></div>
+      <div class="supplementary" id="sys-facts"></div>
+    </div>
+    {{ table('judges', '评测机负载') }}
+  </section>
 </main>
 <script type="application/json" id="overview-runtime">{{ runtimeJson | safe }}</script>
 <script type="module" src="{{ codeBase }}/js/hydro-overview.js"></script>
-</body>
-</html>
+{% endblock %}

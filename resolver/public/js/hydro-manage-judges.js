@@ -34,10 +34,10 @@ $('manage-root').replaceChildren(
 const scopeText = (rule) => scopes.get(rule.scope) || rule.scope;
 const ruleSummary = (rule) => {
     const parts = [];
-    if (!rule.enabled) parts.push(el('span', { class: 'manage-tag manage-tag--warn', text: '已暂停' }));
-    parts.push(el('span', { class: 'manage-tag', text: rule.concurrency ? `并发 ≤ ${rule.concurrency}` : '并发不限' }));
-    if (rule.langs.length) parts.push(el('span', { class: 'manage-tag', title: rule.langs.map((lang) => langNames.get(lang) || lang).join('、'), text: `${rule.langs.length} 种语言` }));
-    if (rule.scope !== 'all') parts.push(el('span', { class: 'manage-tag', text: scopeText(rule) }));
+    if (!rule.enabled) parts.push(el('span', { class: 'problem__tag-item manage-tag manage-tag--warn', text: '已暂停' }));
+    parts.push(el('span', { class: 'problem__tag-item manage-tag', text: rule.concurrency ? `并发 ≤ ${rule.concurrency}` : '并发不限' }));
+    if (rule.langs.length) parts.push(el('span', { class: 'problem__tag-item manage-tag', title: rule.langs.map((lang) => langNames.get(lang) || lang).join('、'), text: `${rule.langs.length} 种语言` }));
+    if (rule.scope !== 'all') parts.push(el('span', { class: 'problem__tag-item manage-tag', text: scopeText(rule) }));
     return parts;
 };
 
@@ -73,7 +73,7 @@ function renderHealth() {
             return el('tr', {},
                 el('td', {}, machine.name,
                     el('div', { class: 'manage-dim manage-small', text: machine.kind === 'builtin' ? '内置评测（随 Hydro 运行）' : [machine.account, machine.ip].filter(Boolean).join(' · ') || '独立评测机' })),
-                el('td', {}, el('span', { class: `manage-tag ${tone}`, text: label })),
+                el('td', {}, el('span', { class: `problem__tag-item manage-tag ${tone}`, text: label })),
                 el('td', { class: 'manage-nowrap', text: machine.online ? (machine.concurrency ? `${machine.activeCount} / ${machine.concurrency}` : String(machine.activeCount)) : '—' }),
                 el('td', { class: 'manage-nowrap', text: `${machine.judged5} 个`, title: `最近 15 分钟 ${machine.judged15} 个，累计 ${machine.totalJudged} 个` }),
                 el('td', { class: 'manage-nowrap', text: machine.averageSeconds === null ? '—' : `${machine.averageSeconds} 秒` }),
@@ -110,8 +110,8 @@ function renderTable() {
                 el('td', { class: 'col-check' }, box),
                 el('td', {}, judge.uname, judge.rule.note ? el('div', { class: 'manage-dim manage-small', text: judge.rule.note }) : null),
                 el('td', {}, online
-                    ? el('span', { class: 'manage-tag manage-tag--ok', text: online > 1 ? `在线 ×${online}` : '在线', title: judge.connections.map((connection) => connection.ip).filter(Boolean).join('、') })
-                    : el('span', { class: 'manage-tag', text: '离线' })),
+                    ? el('span', { class: 'problem__tag-item manage-tag manage-tag--ok', text: online > 1 ? `在线 ×${online}` : '在线', title: judge.connections.map((connection) => connection.ip).filter(Boolean).join('、') })
+                    : el('span', { class: 'problem__tag-item manage-tag', text: '离线' })),
                 el('td', { class: 'manage-nowrap', text: online ? `${active} / ${limit}` : '—', title: online ? `评测机自身并发 ${capacity}` : undefined }),
                 el('td', {}, ...ruleSummary(judge.rule)),
                 el('td', { class: 'manage-nowrap manage-small', text: formatTime(judge.loginat) }),

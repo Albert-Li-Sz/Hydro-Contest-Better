@@ -1,19 +1,16 @@
 /* Hydro big-screen page: one full-window canvas, no site chrome. */
-html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
 #screen { display: block; width: 100vw; height: 100vh; object-fit: contain; background: #000; cursor: pointer; }
 /* Controls appear on mouse movement and fade out, so nothing covers the picture on a big screen. */
-#screen-full { position: fixed; top: 16px; right: 16px; padding: 8px 16px; border: 1px solid #fff6; border-radius: 4px;
-  background: #000a; color: #fff; font: 14px/1.4 system-ui, sans-serif; cursor: pointer; transition: opacity .3s; }
-#screen-full:hover, #screen-full:focus-visible { background: #fff2; outline: none; }
-#screen-hint { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); margin: 0; padding: 6px 14px; border-radius: 4px;
-  background: #000c; color: #ddd; font: 13px/1.5 system-ui, sans-serif; transition: opacity .3s; pointer-events: none; }
+#screen-full { position: fixed; top: 1rem; right: 1rem; }
+#screen-hint, #screen-status { position: fixed; left: 50%; transform: translateX(-50%); margin: 0; max-width: 95vw; text-align: center; }
+#screen-hint { bottom: 3.25rem; pointer-events: none; }
+#screen-status { bottom: 1rem; }
 body.idle #screen-full, body.idle #screen-hint { opacity: 0; pointer-events: none; }
 body.idle #screen { cursor: none; }
 body.fullscreen #screen { cursor: default; }
 body.fullscreen.idle #screen { cursor: none; }
-#screen-status { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); margin: 0; padding: 6px 14px;
-  border-radius: 4px; background: #000c; color: #ddd; font: 13px/1.5 system-ui, sans-serif; }
-
+[hidden] { display: none !important; }
 #screen[hidden], #screen-content[hidden] { display: none; }
 #screen-content {
   --unit: calc(clamp(10px, min(1.42vw, 2.4vh), 30px) * var(--screen-scale, 1));
@@ -108,14 +105,11 @@ body.fullscreen.idle #screen { cursor: none; }
   #screen-content .screen-table td, #screen-content .screen-table th { padding: .44em .24em; }
 }
 
-#screen-pair { position:fixed; inset:0; display:grid; place-content:center; justify-items:center; gap:2vh; color:#fff; background:#101826; font:500 clamp(18px,3vw,52px)/1.2 system-ui,sans-serif; }
-#screen-pair h1 { font:inherit; margin:0; }
-#screen-code { font:700 clamp(40px,12vw,220px)/1.2 ui-monospace,monospace; letter-spacing:.06em; }
-#screen-site { font-size:.72em; }
-#screen-identify { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); max-width:90%; padding:.4em .8em; background:#081421ed; color:#fff; text-align:center; overflow-wrap:anywhere; font:700 clamp(32px,8vw,150px)/1.2 system-ui,sans-serif; pointer-events:none; }
-#screen-pair[hidden], #screen-identify[hidden] { display:none; }
-
-#screen-style-controls:not([hidden]) { position:fixed; top:16px; left:16px; display:flex; align-items:center; gap:.55em; flex-wrap:wrap;
-  max-width:calc(100vw - 125px); padding:6px 10px; border-radius:5px; background:#071322e8; color:#eef6ff; font:14px/1.4 system-ui,sans-serif; }
-#screen-style-controls select { margin-left:.35em; background:#15263b; color:#fff; border:1px solid #7b8fa4; border-radius:3px; padding:3px; }
-body.idle #screen-style-controls:not(:focus-within) { opacity:0; pointer-events:none; }
+#screen-pair { position: fixed; inset: 0; display: grid; place-content: center; }
+#screen-pair .section { min-width: min(28rem, 95vw); margin: 0; }
+#screen-code { display: block; font: 700 clamp(3rem, 10vw, 10rem)/1.25 var(--code-font-family, monospace); }
+#screen-identify { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 90%; text-align: center; overflow-wrap: anywhere; font-size: clamp(2rem, 8vw, 9rem); pointer-events: none; }
+#screen-style-controls:not([hidden]) { position: fixed; top: 1rem; left: 1rem; display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; max-width: calc(100vw - 8rem); }
+#screen-style-controls label { display: flex; gap: .5rem; align-items: center; }
+#screen-style-controls .select { margin: 0; width: auto; }
+body.idle #screen-style-controls:not(:focus-within) { opacity: 0; pointer-events: none; }

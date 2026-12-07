@@ -47,17 +47,19 @@ function beep() {
 }
 function status(text, error = false) {
     byId('status').textContent = text;
-    byId('status').toggleAttribute('data-error', error);
+    byId('status').classList.toggle('text-red', error);
 }
 byId('sound').addEventListener('click', async () => {
     if (audio?.state === 'running') {
         await audio.suspend();
+        byId('sound').textContent = '开启提示音';
         byId('sound').setAttribute('aria-pressed', 'false');
     } else {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         if (!AudioContext) return status('当前浏览器不支持提示音。', true);
         audio ??= new AudioContext();
         try { await audio.resume(); } catch { return status('提示音无法播放。', true); }
+        byId('sound').textContent = '关闭提示音';
         byId('sound').setAttribute('aria-pressed', 'true');
         beep();
     }
@@ -77,9 +79,10 @@ function setTab(tab) {
     if (runtime.manager) byId('settings').hidden = tab !== 'settings';
     for (const button of tabs) {
         const current = button.dataset.deskTab === tab;
-        button.classList.toggle('primary', current);
+        button.classList.toggle('active', current);
         button.setAttribute('aria-pressed', String(current));
     }
+    if (questions) byId('queue-title').textContent = tab === 'pending' ? '待回复' : '已回复';
     if (state.data) render();
 }
 
@@ -95,17 +98,50 @@ function setPublicFields() {
     byId('send').textContent = shared ? '发送回复并公告' : '发送回复';
 }
 
+// Hydro renders the same Markdown on the participant's contest problems page.
+// Cache each request so polling the queue never repeatedly renders an unchanged answer.
+const renderedMarkdown = new Map();
+const markdownSource = new WeakMap();
+function showMarkdown(node, text) {
+    if (markdownSource.get(node) === text) return;
+    markdownSource.set(node, text);
+    node.textContent = text || '';
+    if (!text) return;
+    let request = renderedMarkdown.get(text);
+    if (!request) {
+        request = fetch(runtime.markdownUrl, {
+            method: 'POST', redirect: 'error', credentials: 'same-origin', referrerPolicy: 'no-referrer',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: new URLSearchParams({ text }),
+        }).then((response) => {
+            if (!response.ok || !response.headers.get('Content-Type')?.includes('text/html')) throw new Error();
+            return response.text();
+        });
+        if (renderedMarkdown.size >= 256) renderedMarkdown.delete(renderedMarkdown.keys().next().value);
+        renderedMarkdown.set(text, request);
+    }
+    request.then((html) => {
+        if (markdownSource.get(node) === text) node.innerHTML = html;
+    }).catch(() => {
+        if (renderedMarkdown.get(text) === request) renderedMarkdown.delete(text);
+        if (markdownSource.get(node) === text) markdownSource.delete(node);
+    });
+}
+
 function showQuestion(row) {
     byId('question-detail').hidden = !row;
     byId('no-selection').hidden = !!row;
-    if (!row) return;
+    if (!row) {
+        byId('question-title').textContent = '提问详情';
+        byId('no-selection').textContent = states[state.tab];
+        return;
+    }
     const { team, claim, reply } = row;
     byId('question-title').textContent = row.label;
     byId('question-meta').textContent = [team.name, team.seat ? `座位 ${team.seat}` : '', date(row.at),
         reply ? '' : `等待 ${duration(state.data.now - row.at)}`, claim ? `处理中 · ${claim.name}` : ''].filter(Boolean).join(' · ');
-    byId('question-text').textContent = row.text;
+    showMarkdown(byId('question-text'), row.text);
     byId('existing-reply').hidden = !reply;
-    byId('existing-text').textContent = reply?.text ?? '';
+    showMarkdown(byId('existing-text'), reply?.text);
     byId('reply').hidden = !!reply;
     if (reply) return;
     byId('claim').hidden = !!claim;
@@ -122,23 +158,24 @@ function showQuestion(row) {
 function renderQueue() {
     const list = byId('queue');
     const filtered = rowsForTab();
+    if (!filtered.some(({ id }) => id === state.selected)) state.selected = filtered[0]?.id ?? null;
     const focused = document.activeElement?.dataset?.question;
     list.replaceChildren(fragments(filtered, (row) => {
-        const li = element('li');
-        const button = element('button', undefined, 'desk-queue-item');
+        const li = element('li', undefined, 'menu__item');
+        const button = element('button', undefined, 'menu__link');
         button.type = 'button';
         button.dataset.question = row.id;
-        if (row.id === state.selected) button.setAttribute('aria-current', 'true');
+        if (row.id === state.selected) { button.classList.add('active'); button.setAttribute('aria-current', 'true'); }
         const { team, claim, reply } = row;
         const time = state.data.now - row.at;
         const label = [row.label, team.name, team.seat].filter(Boolean).join(' · ');
         const meta = reply ? date(reply.at) : `等待 ${duration(time)}${claim ? ` · 处理中 · ${claim.name}` : ''}`;
         button.append(element('strong', label), element('span', row.text, 'desk-preview'),
-            element('span', meta, !reply && time > 5 * 60_000 ? 'desk-delayed' : 'desk-meta'));
+            element('span', meta, !reply && time > 5 * 60_000 ? 'supplementary text-red desk-delayed' : 'supplementary'));
         li.append(button);
         return li;
     }));
-    if (!filtered.length) list.append(element('li', states[state.tab], 'desk-meta'));
+    if (!filtered.length) list.append(element('li', states[state.tab], 'section__body supplementary'));
     if (focused) [...list.querySelectorAll('[data-question]')].find((node) => node.dataset.question === focused)?.focus({ preventScroll: true });
     showQuestion(filtered.find((row) => row.id === state.selected));
 }
@@ -146,11 +183,13 @@ function renderQueue() {
 function renderAnnouncementList() {
     const history = byId('announcement-history');
     history.replaceChildren(fragments(state.data.announcements, (row) => {
-        const li = element('li');
-        li.append(element('strong', `${row.label} · ${date(row.at)}`), element('p', row.text, 'desk-message'));
+        const li = element('li', undefined, 'section__list__item');
+        const content = element('div', undefined, 'typo richmedia');
+        showMarkdown(content, row.text);
+        li.append(element('p', `${row.label} · ${date(row.at)}`, 'supplementary'), content);
         return li;
     }));
-    if (!state.data.announcements.length) history.append(element('li', states.announcements, 'desk-meta'));
+    if (!state.data.announcements.length) history.append(element('li', states.announcements, 'section__body supplementary'));
 }
 
 function renderLinks() {
@@ -160,16 +199,16 @@ function renderLinks() {
     if (target.dataset.signature === signature) return;
     target.dataset.signature = signature;
     target.replaceChildren(fragments(items, (assignment) => {
-        const li = element('li');
+        const li = element('li', undefined, 'section__list__item');
         const subject = state.data.subjects.find((item) => item.pid === assignment.pid)?.label || `题目 #${assignment.pid} 已移出比赛`;
         const heading = element('strong', `${assignment.label} · ${subject}`);
-        const actions = element('div', undefined, 'desk-actions');
+        const actions = element('div');
         if (assignment.url) {
-            const link = element('a', '打开答疑员链接', 'button');
+            const link = element('a', '打开答疑员链接', 'rounded button');
             link.href = assignment.url;
             link.target = '_blank';
             link.rel = 'noreferrer';
-            const copy = element('button', '复制链接', 'button');
+            const copy = element('button', '复制链接', 'rounded button');
             copy.type = 'button';
             copy.onclick = async () => {
                 try {
@@ -189,12 +228,12 @@ function renderLinks() {
                     status('已复制答疑员链接。');
                 } catch { status('复制失败，请右键复制答疑员链接。', true); }
             };
-            const rotate = element('button', '更换链接', 'button');
+            const rotate = element('button', '更换链接', 'rounded button');
             rotate.type = 'button';
             rotate.onclick = () => send({ action: 'link-rotate', id: assignment.id }, '已更换链接。');
             actions.append(link, copy, rotate);
         }
-        const remove = element('button', '撤销链接', 'button');
+        const remove = element('button', '撤销链接', 'rounded button');
         remove.type = 'button';
         remove.onclick = () => send({ action: 'link-remove', id: assignment.id }, '已撤销链接。');
         actions.append(remove);
@@ -208,7 +247,7 @@ function render() {
     byId('pending-count').textContent = data.stats.pending;
     byId('answered-count').textContent = data.stats.answered;
     byId('response').textContent = duration(data.stats.averageResponseMs);
-    byId('count-by-subject').replaceChildren(fragments(data.stats.subjects, (item) => element('span', `${item.label} · ${item.count} 条`)));
+    byId('count-by-subject').replaceChildren(fragments(data.stats.subjects, (item) => element('li', `${item.label} · ${item.count} 条`)));
     const subjects = data.subjects.map(({ pid, label }) => [pid, label]);
     fillSelect(byId('subject'), [['', '全部分类']], subjects);
     fillSelect(byId('preset'), [['', '选择回复模板']], (data.settings?.replies ?? data.replies).map((text) => [text, text]));

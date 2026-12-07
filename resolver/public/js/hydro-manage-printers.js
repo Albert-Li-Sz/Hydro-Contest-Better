@@ -37,7 +37,7 @@ $('manage-root').replaceChildren(
     el('div', { class: 'manage-group' }, el('h3', { text: '打印排版' }), settingsBox),
 );
 
-const tag = ([label, tone]) => el('span', { class: `manage-tag ${tone}`, text: label });
+const tag = ([label, tone]) => el('span', { class: `problem__tag-item manage-tag ${tone}`, text: label });
 
 function renderStats() {
     const online = state.servers.filter((server) => server.online);
@@ -67,12 +67,12 @@ function binding(server) {
     const contests = server.contests.length
         ? server.contests.map((key) => {
             const contest = contestOf(key);
-            return el('span', { class: `manage-tag${contest && !contest.allowPrint ? ' manage-tag--warn' : ''}`, title: contest && !contest.allowPrint ? '这场比赛没有开启“允许打印”，选手无法提交打印请求' : key,
+            return el('span', { class: `problem__tag-item manage-tag${contest && !contest.allowPrint ? ' manage-tag--warn' : ''}`, title: contest && !contest.allowPrint ? '这场比赛没有开启“允许打印”，选手无法提交打印请求' : key,
                 text: contest ? contest.title : `已删除的比赛 ${key}` });
         })
-        : [el('span', { class: 'manage-tag', text: '全部比赛' })];
+        : [el('span', { class: 'problem__tag-item manage-tag', text: '全部比赛' })];
     const seats = server.seatPrefixes.length
-        ? server.seatPrefixes.map((prefix) => el('span', { class: 'manage-tag', text: `${prefix}*` }))
+        ? server.seatPrefixes.map((prefix) => el('span', { class: 'problem__tag-item manage-tag', text: `${prefix}*` }))
         : [el('span', { class: 'manage-dim', text: '其他打印服务器未认领的座位' })];
     return el('div', { class: 'manage-binding' },
         el('div', {}, el('b', { text: '服务比赛 ' }), ...contests),
@@ -113,7 +113,7 @@ function serverCard(server) {
                 options.addEventListener('change', () => save({ weight: Number(options.value) }));
             }
             return el('tr', {},
-                el('td', {}, printer.name, printer.isDefault ? el('span', { class: 'manage-tag', text: '默认' }) : null,
+                el('td', {}, printer.name, printer.isDefault ? el('span', { class: 'problem__tag-item manage-tag', text: '默认' }) : null,
                     printer.message ? el('div', { class: 'manage-dim manage-small', text: printer.message }) : null),
                 el('td', {}, tag(printerStates[printer.status] || [printer.status, ''])),
                 el('td', { text: printer.queue }),
@@ -290,7 +290,7 @@ function serverDialog(server) {
             box.addEventListener('change', () => { if (box.checked) chosen.add(contest.key); else chosen.delete(contest.key); updateSummary(); });
             return el('label', { title: contest.key }, box,
                 el('span', { text: `${contest.title}（${contest.domainId} · ${formatTime(contest.beginAt)}）` }),
-                contest.allowPrint ? null : el('span', { class: 'manage-tag manage-tag--warn', text: '未开启允许打印' }));
+                contest.allowPrint ? null : el('span', { class: 'problem__tag-item manage-tag manage-tag--warn', text: '未开启允许打印' }));
         }) : [el('span', { class: 'resolver-muted', text: onlyPrint.checked ? '没有符合条件的比赛；取消“只看开启允许打印的比赛”可查看全部' : '没有符合条件的比赛' })]);
     };
     const updateSummary = () => {

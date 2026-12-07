@@ -376,7 +376,7 @@ export function applyClarificationDesk(ctx: Context, dependencies: {
                 tdoc: this.tdoc, codeBase, manager,
                 runtimeJson: toScriptJson({
                     title: this.tdoc.title, manager, dataUrl: `${this.base}/data`, contestUrl: baseOf(this.tdoc),
-                    nativeUrl: `${baseOf(this.tdoc)}/clarification`,
+                    nativeUrl: `${baseOf(this.tdoc)}/clarification`, markdownUrl: this.url('markdown'),
                     live: manager && !!dependencies.liveTicker, announcementTemplates: clarificationAnnouncements,
                 }),
             };

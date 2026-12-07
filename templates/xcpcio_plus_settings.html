@@ -14,8 +14,8 @@
       </div>
     </div>
   </section>
-  <p id="xp-saved" class="xp-status" role="status" hidden>已保存</p>
-  <p id="xp-restored" class="xp-notice xp-restored" role="status" hidden><span>上次提交没有保存成功，已恢复当时填写的内容。请检查后重新保存。</span><button class="button" type="button" id="xp-discard">放弃并重新加载</button></p>
+  <blockquote id="xp-saved" class="note" role="status" hidden>已保存</blockquote>
+  <blockquote id="xp-restored" class="warn xp-restored" role="status" hidden><span>上次提交没有保存成功，已恢复当时填写的内容。请检查后重新保存。</span><button class="button" type="button" id="xp-discard">放弃并重新加载</button></blockquote>
   <form method="post" id="xp-form">
     <input type="hidden" name="config" id="xp-payload">
     <div class="xp-settings-grid">
@@ -117,7 +117,7 @@
         <div class="xp-line"><button class="button" type="button" id="xp-add">＋ 添加手动分榜</button><span class="xp-muted" id="xp-add-limit" hidden>最多 50 个手动分榜</span></div>
       </div>
     </section>
-    <div class="xp-savebar"><button class="button primary" type="submit">保存设置</button><span class="xp-muted" id="xp-save-hint" aria-live="polite"></span></div>
+    <div class="section visible"><div class="section__body xp-savebar"><button class="button primary" type="submit">保存设置</button><span class="xp-muted" id="xp-save-hint" aria-live="polite"></span></div></div>
   </form>
 </div></div>
 <script type="application/json" id="xp-data">{{ settingsJson | safe }}</script>

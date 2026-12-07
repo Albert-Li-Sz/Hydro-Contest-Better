@@ -6,7 +6,7 @@ import { honorsResults, specialAwardResults } from '../lib/special-awards';
 import { defaultResolverConfig, prepareResolver, resolverBoards } from '../lib/resolver-data';
 import { buildContestInfo, buildRuns, type LiveSource } from '../lib/live/model';
 import { computeScoreboard, runsByTeam } from '../lib/live/scoreboard';
-import { medalTemplateOf } from '../lib/control';
+import { controlMedalCounts, patchBoard } from '../lib/control';
 import { honorsPlaces, honorsWinners } from '../resolver/public/js/honors.js';
 
 const minute = 60_000;
@@ -64,8 +64,18 @@ describe('奖牌名额 v2', () => {
         const settings = normalizeSettings({ ...defaultSettings, ...ccpc, boardAwards: { official: mixed } });
         expect(awardsFor(settings, 'official').medalFixed).toEqual({ gold: false, silver: true, bronze: false });
         expect(medalCounts(awardsFor(settings, 'official'), 31)).toEqual({ gold: 4, silver: 5, bronze: 9 });
-        expect(medalTemplateOf(settings)).toBe('ccpc-national');
-        expect(medalTemplateOf(normalizeSettings({ ...settings, medalFixed: { silver: true } }))).toBeNull();
+    });
+
+    it('displays ratio or multiplier quotas as counts and preserves the other tiers on the first fixed edit', () => {
+        const data = field({ solved: 27, failed: 4, absent: 9, unofficial: 3 });
+        for (const [rule, expected] of [[ccpc, [4, 6, 9]], [xian, [4, 8, 12]]] as const) {
+            const settings = normalizeSettings({ ...defaultSettings, ...rule });
+            const counts = controlMedalCounts(settings, data);
+            expect([counts.gold, counts.silver, counts.bronze]).toEqual(expected);
+            expect(patchBoard(settings, { firstSolve: true }).medalBasis).toBe(rule.medalBasis);
+            const fixed = patchBoard(settings, { medalBasis: 'count', medals: { ...counts, gold: 0 } });
+            expect(controlMedalCounts(fixed, field({ solved: 0 }))).toEqual({ ...counts, gold: 0 });
+        }
     });
 
     it('accepts fixed counts independently of the percentage budget, including zero, and rejects malformed units', () => {

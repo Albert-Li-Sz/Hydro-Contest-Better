@@ -13,7 +13,7 @@ import { toScriptJson } from '../settings';
 import { isTeamEntry, loadCoaches, loadSeats, memberIds, type TeamEntry } from '../teams';
 import { resolverBoards, resolverCodeBase } from '../resolver-data';
 import {
-    adminApi, adminChannel, adminRuntime, type ApiResponse, builtinMediaNames, defaultVisualConfig, liveUrls, type LiveStore, overlayApi, overlayChannel,
+    adminApi, adminChannel, adminRuntime, type ApiResponse, builtinMediaNames, defaultVisualConfig, liveAdminPage, liveUrls, type LiveStore, overlayApi, overlayChannel,
     overlayControlChannel, pluginRoot, previewRuntime, readBuiltinMedia, shell, storeName,
 } from './api';
 import { applyCapture } from './capture-routes';
@@ -417,8 +417,8 @@ export function applyLive(ctx: Context, dependencies: {
         async get(_domainId: string, tid: ObjectId) {
             const tdoc = await checkAdmin(this, tid);
             this.response.addHeader('Cache-Control', 'no-store');
-            this.response.type = 'text/html';
-            this.response.body = shell('admin', adminRuntime(urls(tdoc, await loadDoc(tdoc))), `${tdoc.title} · 直播导播台`);
+            this.response.template = 'xcpcio_live_admin.html';
+            this.response.body = liveAdminPage(adminRuntime(urls(tdoc, await loadDoc(tdoc))), `${tdoc.title} · 直播导播台`, codeBase);
         }
     }
 

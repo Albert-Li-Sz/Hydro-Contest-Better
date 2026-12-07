@@ -59,7 +59,7 @@ export function createJuryPreview(env: Environment, version: string, data: Board
             }
             if (url.pathname === base) {
                 response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(env.render('xcpcio_jury.html', {
-                    tdoc: { title: data.contest.contest_name }, codeBase: resolverCodeBase(version),
+                    tdoc: { title: data.contest.contest_name }, codeBase: resolverCodeBase(version), canVerdict: true,
                     runtimeJson: toScriptJson({ base, dataUrl: `${base}/data`, recordBase: '/record/', reviewUrl: '/contest/demo/rejudge-review', verdicts: verdictChoices, canVerdict: true }),
                 }));
                 return true;

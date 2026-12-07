@@ -50,7 +50,7 @@ $('manage-root').replaceChildren(
 );
 
 const absolute = (path) => new URL(path, location.href).href;
-const tag = (text, tone = '') => el('span', { class: `manage-tag ${tone}`, text });
+const tag = (text, tone = '') => el('span', { class: `problem__tag-item manage-tag ${tone}`, text });
 const streamName = { screen: '屏幕', webcam: '摄像头' };
 const remember = () => { try { localStorage.setItem(filterKey, JSON.stringify({ filter: state.filter, seat: state.seat })); } catch { /* ignore */ } };
 /** The zone of a seat, as the floor screen groups them: `A-01` → `A`, `B1-12` → `B1`. */
@@ -77,7 +77,7 @@ function renderFilters() {
         const count = state.devices.filter((device) => inSeat(device) && statusTests[key](device)).length;
         if (key === 'unbound' && !count && state.filter !== key) return [];
         return el('button', {
-            class: `button${state.filter === key ? ' is-active' : ''}`, type: 'button', 'aria-pressed': String(state.filter === key),
+            class: `button${state.filter === key ? ' primary' : ''}`, type: 'button', 'aria-pressed': String(state.filter === key),
             onclick: () => { state.filter = key; remember(); renderTable(); },
         }, `${statusLabels[key]} `, el('strong', { text: count }));
     }));

@@ -5,7 +5,7 @@ import { adminPassword, el, field, formatTime, get, input, notify, openDialog, p
 import { seatTools } from './hydro-seat-tools.js';
 
 const filters = [['all', '全部'], ['duplicate', '重复座位'], ['noSeat', '无座位'], ['noIp', '无 IP'], ['orphan', '失效映射']];
-const warning = new Set(['duplicate', 'orphan']);
+
 const reasons = { manual: '手动', clear: '清理前', restore: '恢复前', import: '导入前' };
 
 function download(name, value) {
@@ -65,7 +65,7 @@ export function createSeatsPanel() {
         zone.hidden = data.zones.length < 2 && !state.zone;
         chips.replaceChildren(...filters.filter(([id]) => id === 'all' || data.counts[id] || state.filter === id).map(([id, label]) => el('button', {
             type: 'button', role: 'radio', 'aria-checked': String(state.filter === id),
-            class: warning.has(id) && data.counts[id] ? 'is-warn' : undefined,
+            class: state.filter === id ? 'button primary' : 'button',
             onclick: () => { if (state.filter !== id) { state.filter = id; reload(); } },
         }, label, el('b', { text: data.counts[id] }))));
     }
@@ -78,7 +78,7 @@ export function createSeatsPanel() {
                 el('td', { class: `manage-nowrap seat-cell${row.duplicate ? ' is-duplicate' : ''}`, text: row.seat || '—' }),
                 el('td', {}, row.missing ? el('s', { text: `UID ${row.uid}` }) : row.uname, row.missing ? null : el('div', { class: 'manage-dim manage-small', text: row.uid })),
                 el('td', {}, row.name || (row.missing ? '' : '—'), row.team ? el('div', { class: 'manage-dim manage-small', text: row.team }) : null),
-                el('td', {}, ...row.ips.map((ip) => el('span', { class: 'manage-tag manage-ip', text: ip }))),
+                el('td', {}, ...row.ips.map((ip) => el('span', { class: 'problem__tag-item manage-tag manage-ip', text: ip }))),
                 el('td', { class: 'manage-nowrap manage-small' }, row.kind === 'user' && !row.missing ? formatTime(row.loginat) : '',
                     row.loginip ? el('div', { class: `manage-ip${row.ips.length && !row.ips.includes(row.loginip) ? ' is-elsewhere' : ' manage-dim'}`, text: row.loginip }) : null),
                 el('td', { class: 'col-actions' }, row.missing ? null : el('button', { class: 'button', type: 'button', text: '编辑', onclick: () => edit(row) })),
@@ -203,7 +203,7 @@ export function createSeatsPanel() {
             return el('label', { class: 'manage-backup' }, radio,
                 el('span', { class: 'manage-nowrap', text: formatTime(item.createdAt) }),
                 el('span', { class: 'manage-backup__label', text: item.label }),
-                el('span', { class: `manage-tag${item.reason === 'manual' ? '' : ' manage-dim'}`, text: reasons[item.reason] || item.reason }),
+                el('span', { class: `problem__tag-item manage-tag${item.reason === 'manual' ? '' : ' manage-dim'}`, text: reasons[item.reason] || item.reason }),
                 el('span', { class: 'manage-nowrap manage-small', text: `${item.seats} 座 · ${item.ips} IP` }),
                 el('button', {
                     class: 'link manage-small', type: 'button', text: '下载',

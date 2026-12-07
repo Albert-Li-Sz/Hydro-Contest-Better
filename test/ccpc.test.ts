@@ -4,7 +4,6 @@ import { enhanceBoard, type BoardData } from '../lib/board';
 import { createContest, createTeams, createSubmissions, MedalType, Rank } from './engine';
 import { ccsFixture } from './ccs-fixture';
 import { buildObjects } from '../lib/ccs/model';
-import { ceremonyDefaults, ceremonySlides } from '../lib/ceremony-slides';
 import { applyBoardRules, dropAfterAccept, hideProblemLabels, labelsHidden, revealThreshold } from '../lib/ccpc-board';
 import { buildContestInfo, buildRuns } from '../lib/live/model';
 import { computeScoreboard, runsByTeam, statistics } from '../lib/live/scoreboard';
@@ -72,6 +71,22 @@ describe('school ranks and trophies', () => {
         expect(trophyWinners(rows, { basis: 'team', names }, same).flatMap((trophy) => trophy.teamIds)).toEqual(['a1', 'a2', 'b1']);
         expect(trophyWinners(rows, { basis: 'school', names }, same).flatMap((trophy) => trophy.teamIds)).toEqual(['a1', 'b1', 'c1']);
         expect(trophyWinners(rows.slice(0, 2), { basis: 'school', names }, same).map((trophy) => trophy.place)).toEqual([0]);
+    });
+
+    it('applies tier quotas including zero, consuming shared places in ranking order', () => {
+        const names = ['冠军', '亚军', '季军'];
+        const tied = rows.map(row => row.teamId === 'b1' ? { ...row, solved: 7 } : row);
+        expect(trophyWinners(tied, { basis: 'team', tie: 'shared', names, counts: [2, 1, 2] }, same))
+            .toEqual([{ place: 0, name: '冠军', teamIds: ['a1', 'a2', 'b1'] }, { place: 2, name: '季军', teamIds: ['c1'] }]);
+        expect(trophyWinners(rows, { basis: 'school', names, counts: [0, 2, 0] }, same))
+            .toEqual([{ place: 1, name: '亚军', teamIds: ['a1', 'b1'] }]);
+        expect(trophyWinners(rows, { names, counts: [0, 0, 0] }, same)).toEqual([]);
+        expect(normalizeSettings({ manualBoards: [], podiumNames: names }).podiumCounts).toEqual([1, 1, 1]);
+        const custom = normalizeSettings({ manualBoards: [], podiumNames: ['最佳学校', '优胜学校'], podiumCounts: [0, 2] });
+        expect(trophyWinners(rows, { names: custom.podiumNames, counts: custom.podiumCounts }, same))
+            .toEqual([{ place: 1, name: '优胜学校', teamIds: ['a1', 'a2'] }]);
+        expect(normalizeSettings({ manualBoards: [], podiumNames: ['A', 'B', 'C', 'D'] }).podiumCounts).toEqual([1, 1, 1, 1]);
+        for (const count of [-1, 0.5, 100001, '2']) expect(() => patchBoard(defaultSettings, { podiumCounts: [count] })).toThrow('奖杯数量');
     });
 
     it('keeps the new settings, and settings saved before them still load', () => {
@@ -310,7 +325,6 @@ describe('every channel names the same winners', () => {
         const result = resultBoard(resultsSource, 'all');
         // The team names and other text fields in this fixture contain no commas.
         const csv = standingsCsv(result).trimEnd().split('\r\n').slice(1).map(line => line.split(','));
-        const presentation = ceremonySlides(resultsSource, ceremonyDefaults, {}).slides;
         const game = prepareResolver(data, boards, { ...defaultResolverConfig(settings, true), freezeMode: 'custom', freezeAtSeconds: 900 },
             { contestId: 'c', ended: true, capturedAt: new Date(source.now), logoNames: {} }).game;
         const resolverAwards = game.contest.awards as { id: string; teamIds: string[] }[];
@@ -330,7 +344,6 @@ describe('every channel names the same winners', () => {
             expect(ccs.awards.find(award => award.id === awardId)?.team_ids?.slice().sort(), 'CCS ' + label).toEqual(expected);
             expect(result.rows.filter(row => row.medals.includes(label)).map(row => row.id).sort(), '成绩 ' + label).toEqual(expected);
             expect(csv.filter(row => row[9] === `"${label}"`).map(row => row[2]).sort(), '成绩 CSV ' + label).toEqual(expected);
-            expect(presentation.flatMap(slide => slide.kind === 'award' && slide.tier === tier ? slide.teams.map(team => team.name.slice(1)) : []).sort(), '颁奖 ' + label).toEqual(expected);
         }
         expect(result.rows.filter(row => starred.has(row.id)).every(row => row.rank === 0 && row.schoolRank === 0)).toBe(true);
         expect(csv.filter(row => starred.has(row[2])).every(row => row[0] === '"*"' && row[1] === '"*"')).toBe(true);
@@ -341,6 +354,23 @@ describe('every channel names the same winners', () => {
     const settings = normalizeSettings({ ...defaultSettings, tieBreak: 'ccpc', podiumEnabled: true, podiumBasis: 'school', medals: { gold: 1, silver: 1, bronze: 1 }, medalRanking: 'school' });
     const data = demoData();
     const ended = { beginAt: data.contest.start_time * 1000, endAt: data.contest.end_time * 1000 };
+
+    it('uses the same configured trophy quotas for results, resolver and CCS winner', () => {
+        const rules = patchBoard(settings, { podiumCounts: [2, 0, 1] });
+        const boards = resolverBoards(data, rules, true);
+        const result = resultBoard({ data, settings: rules, at: ended.endAt + 1000, ...ended, lockAt: null, unlocked: true,
+            problemIds: [1, 2, 3], coaches: {} }, 'all');
+        const expected = result.awards.filter(award => award.kind === 'trophy').map(award => [award.name, award.teamIds]);
+        expect(expected).toEqual([['冠军', ['1', '3']], ['季军', ['5']]]);
+        const config = { ...defaultResolverConfig(rules, true), freezeMode: 'custom' as const, freezeAtSeconds: 2000 };
+        const payload = prepareResolver(data, boards, config, { contestId: 'c', ended: true, capturedAt: new Date(), logoNames: {} });
+        const awards = payload.game.contest.awards as { id: string; citation: string; teamIds: string[] }[];
+        expect(awards.filter(award => award.id.startsWith('podium-')).map(award => [award.citation, award.teamIds])).toEqual(expected);
+        const source = { ...ccsFixture(), settings: rules, full: data, public: data, boards, publicBoards: boards };
+        const ccs = buildObjects(source, 'full').awards;
+        expect(ccs.filter(award => award.id.startsWith('podium-')).map(award => [award.citation, award.team_ids])).toEqual(expected);
+        expect(ccs.find(award => award.id === 'winner')?.team_ids).toEqual(['1', '3']);
+    });
 
     it('in the results export (as Live and the CCS API) and in the resolver', () => {
         const result = resultBoard({ data, settings, at: ended.endAt + 1000, ...ended, lockAt: null, unlocked: true, problemIds: [1, 2, 3], coaches: {} }, 'all');

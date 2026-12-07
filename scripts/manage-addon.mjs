@@ -84,15 +84,15 @@ export function checkPackage(directory) {
         throw new Error(`不是本插件的安装包 ${directory}`);
     }
     const manifest = readJson(path.join(directory, 'public/hydro-xcpcio/manifest.json'));
-    if (manifest.base !== pkg.version) throw new Error('安装包版本与静态资源版本不一致，请重新打包');
-    const resolver = `public/hydro-resolver/${resolverAssetDirectory(pkg)}`;
+    const assetDirectory = resolverAssetDirectory(pkg);
+    // Earlier releases applied the revision to Resolver only.
+    if (manifest.base !== assetDirectory && manifest.base !== pkg.version) throw new Error('安装包版本与静态资源版本不一致，请重新打包');
+    const board = `public/hydro-xcpcio/${manifest.base}`;
+    const resolver = `public/hydro-resolver/${assetDirectory}`;
     const files = [
         'index.ts', 'install.sh', 'scripts/manage-addon.mjs',
-        `public/hydro-xcpcio/${pkg.version}/${manifest.js}`,
-        `public/hydro-xcpcio/${pkg.version}/${manifest.css}`,
-        `public/hydro-xcpcio/${pkg.version}/award-policy.mjs`,
-        `public/hydro-xcpcio/${pkg.version}/standings.js`,
-        `public/hydro-xcpcio/${pkg.version}/trophies.js`,
+        `${board}/${manifest.js}`, `${board}/${manifest.css}`,
+        `${board}/award-policy.mjs`, `${board}/standings.js`, `${board}/trophies.js`,
         `${resolver}/js/play.js`,
         'public/hydro-resolver/logos/index.json',
         'public/hydro-live/admin/index.html', 'public/hydro-live/overlay/index.html',

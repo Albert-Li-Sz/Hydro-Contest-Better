@@ -20,8 +20,9 @@ if (!existsSync(path.join(root, 'resolver/public/assets')) && !existsSync(path.j
 }
 const { scopeBoardCss } = await import('../lib/style-scope.mjs');
 const dist = path.join(path.dirname(require.resolve('@xcpcio/board-app/package.json')), 'dist');
+const assetDirectory = resolverAssetDirectory(pkg);
 const publicRoot = path.join(root, 'public/hydro-xcpcio');
-const target = path.join(publicRoot, version);
+const target = path.join(publicRoot, assetDirectory);
 const html = await readFile(path.join(dist, 'index.html'), 'utf8');
 const js = html.match(/assets\/(index-[\w-]+\.js)/)?.[1];
 const css = html.match(/assets\/(index-[\w-]+\.css)/)?.[1];
@@ -83,13 +84,13 @@ if (logoIndex) {
     else await cp(logoSource, path.join(target, 'logos'), { recursive: true });
     await writeFile(path.join(target, 'logos', 'index.json'), JSON.stringify({ source: logoIndex.source, names: logoIndex.names }));
 }
-await writeFile(path.join(publicRoot, 'manifest.json'), JSON.stringify({ base: version, js: `assets/${js}`, css: `assets/${css}` }));
+await writeFile(path.join(publicRoot, 'manifest.json'), JSON.stringify({ base: assetDirectory, js: `assets/${js}`, css: `assets/${css}` }));
 console.log(`XCPCIO assets ready: ${js} (${layoutSwitches} layout switches kept on the desktop table)`);
 const resolverTarget = path.join(root, 'public/hydro-resolver');
 await rm(resolverTarget, { recursive: true, force: true });
 // Scripts and styles live under the plugin version so an upgrade is never served from Hydro's
 // one-day static cache. Images, fonts and logos keep stable paths: saved sessions refer to them.
-const resolverCode = path.join(resolverTarget, resolverAssetDirectory(pkg));
+const resolverCode = path.join(resolverTarget, assetDirectory);
 await mkdir(resolverCode, { recursive: true });
 await cp(path.join(root, 'resolver/public'), resolverTarget, { recursive: true, filter: (source) => !/\.css$/.test(source) && path.relative(path.join(root, 'resolver/public'), source).split(path.sep)[0] !== 'js' });
 await cp(path.join(root, 'resolver/public/js'), path.join(resolverCode, 'js'), { recursive: true });

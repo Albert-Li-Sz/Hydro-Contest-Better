@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { tsImport } from 'tsx/esm/api';
 
 const timeout = { timeout: 20000 };
 const contest = '/contest/demo';
@@ -164,32 +162,4 @@ export async function resolverCcpcoj(browser, base) {
         assert.deepEqual(errors,[]);
         console.log('Resolver CCPCOJ styles: ' + proof.steps + ' steps, four acts in both generations, chip then climb and rewind, no jumps under fast steps, legacy style name, matching standings, audience sync, no WebGL needed and 2D fallback');
     } finally { await context.close(); }
-}
-
-export async function powerPointExport(page, folder) {
-    const saved = page.waitForEvent('download', timeout);
-    await page.getByRole('button', { name: '导出 PowerPoint' }).click();
-    const file = await saved;
-    assert.ok(file.suggestedFilename().endsWith('.pptx'));
-    const target = folder + '/awards.pptx'; await file.saveAs(target);
-    const zip = await tsImport('../lib/ccs/zip.ts', import.meta.url);
-    const entries = (zip.readZip || zip.default.readZip)(await readFile(target), { maxFiles: 3000, maxBytes: 100 * 1024 ** 2 });
-    const parts = entries.filter(e => /\.xml$|\.rels$/.test(e.name)).map(e => [e.name, e.data.toString()]);
-    const check = await page.evaluate(parts => {
-        const result = { slides: 0, text: [], images: 0, errors: [] };
-        for (const [file, body] of parts) {
-            const doc = new DOMParser().parseFromString(body,'application/xml');
-            if (doc.querySelector('parsererror')) result.errors.push(file);
-            if (!/^ppt\/slides\/slide\d+\.xml$/.test(file)) continue;
-            result.slides++;
-            result.text.push(...Array.from(doc.getElementsByTagNameNS('*','t'), n => n.textContent));
-            result.images += doc.getElementsByTagNameNS('*','pic').length;
-        }
-        return result;
-    }, parts);
-    assert.deepEqual(check.errors,[]);
-    assert.equal(check.slides, await page.locator('#ceremony-strip .ce-thumb').count());
-    assert.ok(check.text.some(t => /金奖|GOLD MEDAL/.test(t))); assert.ok(check.images > check.slides);
-    assert.ok(entries.some(e => /^ppt\/media\/[a-f0-9]{12}\.png$/.test(e.name)));
-    assert.ok(entries.some(e => /^ppt\/media\/background\.(png|jpeg)$/.test(e.name)));
 }

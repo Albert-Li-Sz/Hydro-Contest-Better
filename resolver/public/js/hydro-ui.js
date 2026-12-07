@@ -23,9 +23,12 @@ function openHelp(trigger) {
     active = trigger;
     bubble = document.createElement('div');
     bubble.id = 'xcpcio-help-text';
-    bubble.className = 'xc-help-text';
+    bubble.className = 'tooltip xc-help-text';
     bubble.setAttribute('role', 'tooltip');
-    bubble.textContent = trigger.dataset.help;
+    const content = document.createElement('div');
+    content.className = 'drop-content';
+    content.textContent = trigger.dataset.help;
+    bubble.append(content);
     trigger.setAttribute('aria-describedby', bubble.id);
     (trigger.closest('dialog[open]') || document.body).append(bubble);
     positionHelp();
@@ -63,30 +66,20 @@ document.addEventListener('scroll', () => { if (active) positionHelp(); }, true)
 export function helpTip(label, message) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'xc-help';
+    button.className = 'icon icon-help xc-help';
     button.dataset.help = message;
     button.setAttribute('aria-label', label + '帮助');
-    button.textContent = '?';
     return button;
 }
 
 // pct is the reported percentage. Capacity can legitimately exceed 100 percent.
 const percentFormat = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 });
-export function ratioMeter(label, pct, { shape = 'bar', tone = '', caption } = {}) {
+export function ratioMeter(label, pct, { tone = '', caption } = {}) {
     const element = document.createElement('span');
-    element.className = 'xc-meter xc-meter--' + shape;
-    const known = Number.isFinite(pct);
-    const number = known ? percentFormat.format(pct) + '%' : '—';
-    const detail = label + '，' + (known ? number : '暂无数据');
-    element.setAttribute('role', 'img');
-    element.setAttribute('aria-label', detail);
-    element.title = detail;
-    if (!known) element.classList.add('xc-meter--unknown');
-    if (tone) element.classList.add('xc-meter--' + tone);
-    element.style.setProperty('--xc-fill', (known ? Math.max(0, Math.min(100, pct)) : 0) + '%');
-    const mark = document.createElement('i');
-    const value = document.createElement('span');
-    value.textContent = caption ?? number;
-    element.append(mark, value);
+    const number = Number.isFinite(pct) ? percentFormat.format(pct) + '%' : '—';
+    element.title = label + '，' + number;
+    element.textContent = caption ? caption + '（' + number + '）' : number;
+    if (tone === 'bad') element.className = 'text-red';
+    else if (tone === 'warn') element.className = 'text-orange';
     return element;
 }

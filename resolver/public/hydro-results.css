@@ -1,15 +1,3 @@
-.results {
-    --results-note: #56697d;
-    --results-changed: #145d99;
-    --results-changed-bg: #e9f3fb;
-}
-
-.theme--dark .results {
-    --results-note: #aac0d5;
-    --results-changed: #b8dcff;
-    --results-changed-bg: #233c52;
-}
-
 .results .results-title,
 .results-form,
 .results-tools {
@@ -27,7 +15,7 @@
 .results .results-title p,
 .results small,
 .results-note {
-    color: var(--results-note);
+    opacity: .75;
 }
 
 .results .results-title p,
@@ -67,17 +55,14 @@
 }
 
 .results-cell--changed {
-    padding: .125rem .35rem;
-    border-radius: .25rem;
-    background: var(--results-changed-bg);
-    color: var(--results-changed);
+    text-decoration: underline;
     font-weight: 600;
 }
 
 .results-empty {
     padding: 1rem;
     margin: 0;
-    color: var(--results-note);
+    opacity: .75;
 }
 
 .results .results-note[role='status'] {

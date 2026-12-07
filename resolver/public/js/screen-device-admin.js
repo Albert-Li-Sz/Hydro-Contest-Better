@@ -127,7 +127,9 @@ export function deviceAdmin(runtime, el, showError) {
         const remote = el('button', { type: 'button', class: 'button', text: '遥控', 'aria-pressed': 'false' });
         const api = {};
         api.remote = (on) => {
-            remote.setAttribute('aria-pressed', String(on)); pad.hidden = !on; row.classList.toggle('device-remote-on', on);
+            remote.setAttribute('aria-pressed', String(on));
+            remote.classList.toggle('primary', on);
+            pad.hidden = !on;
         };
         api.press = (key) => press(key).catch(showError);
         api.operate = (payload) => operate(payload).catch(showError);

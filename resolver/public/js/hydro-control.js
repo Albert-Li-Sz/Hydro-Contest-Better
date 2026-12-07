@@ -1,4 +1,3 @@
-import { clarificationIcon } from './hydro-clarification-icon.js';
 // Quick settings save through their owning modules. The recording editor shares its explicit save
 // action with the capture page so staff can review both sources and their combined bandwidth.
 import { venueClock } from './venue-time.js';
@@ -43,6 +42,7 @@ async function save(operation, payload, message = '已保存') {
 
 const check = (text, checked, onchange, attrs = {}) => {
     const box = el('input', { type: 'checkbox', checked, ...attrs });
+    box.indeterminate = checked === null;
     box.addEventListener('change', () => onchange(box.checked));
     return el('label', { class: 'control-check' }, box, el('span', { text }));
 };
@@ -56,21 +56,23 @@ const number = (label, value, onchange, attrs = {}) => {
     input.addEventListener('change', () => { if (input.checkValidity()) onchange(input.value === '' && attrs.placeholder ? null : Number(input.value)); else input.reportValidity(); });
     return el('label', { class: 'control-field control-field--short' }, label, input);
 };
-const text = (label, value, onchange, attrs = {}) => {
-    const input = el('input', { class: 'textbox', type: 'text', value, 'aria-label': label, ...attrs });
-    input.addEventListener('change', () => onchange(input.value));
-    return el('label', { class: 'control-field' }, label, input);
-};
-const link = (label, href, icon = null) => href ? el('a', { href }, icon, icon ? ' ' + label : label) : null;
-const related = (...links) => el('div', { class: 'control-links' }, ...links);
-const group = (title, ...children) => el('section', { class: 'manage-group control-group' }, el('h3', {}, title), ...children);
+const link = (label, href) => href ? el('a', { class: 'button', href, text: label }) : null;
+const related = (...links) => links.some(Boolean) ? el('footer', { class: 'section__footer control-links' }, ...links) : null;
+function group(title, ...children) {
+    const footer = children.at(-1)?.tagName === 'FOOTER' ? children.pop() : null;
+    const fields = children.filter(Boolean);
+    if (!fields.length && !footer) return null;
+    return el('section', { class: 'section visible' },
+        el('div', { class: 'section__header' }, el('h2', { class: 'section__title', text: title })),
+        fields.length ? el('div', { class: 'section__body' }, ...fields) : null, footer);
+}
 const row = (...children) => el('div', { class: 'control-row' }, ...children);
 
 function presetBar() {
     const bar = el('div', { class: 'manage-tabs', role: 'radiogroup', 'aria-label': '赛制' });
     for (const preset of data.presets) {
         bar.append(el('button', {
-            type: 'button', role: 'radio', 'aria-checked': data.preset === preset.id ? 'true' : 'false', 'data-active': data.preset === preset.id ? '' : undefined,
+            type: 'button', class: data.preset === preset.id ? 'button primary' : 'button', role: 'radio', 'aria-checked': data.preset === preset.id ? 'true' : 'false', 'data-active': data.preset === preset.id ? '' : undefined,
             text: preset.name, onclick: () => {
                 if (data.preset === preset.id) return;
                 openDialog({ title: `改用 ${preset.name} 赛制`, confirm: '改用',
@@ -98,7 +100,7 @@ function contestBlock() {
         submit: async () => { await post('unlock', {}); notify(status, '已解除封榜'); await load(); },
     }) }) : null;
     return el('div', { class: 'control-status' },
-        el('span', { class: `manage-tag ${tone}`, text: phase }),
+        el('span', { class: `problem__tag-item manage-tag ${tone}`, text: phase }),
         el('span', { title: formatTime(contest.beginAt) + ' – ' + formatTime(contest.endAt),
             text: shortTime(contest.beginAt, true) + ' – ' + shortTime(contest.endAt, !sameDay(contest.beginAt, contest.endAt)) }),
         contest.lockAt ? el('span', { class: 'resolver-muted', title: formatTime(contest.lockAt), text: '封榜 ' + shortTime(contest.lockAt, !sameDay(contest.beginAt, contest.lockAt)) }) : null,
@@ -110,26 +112,9 @@ function contestBlock() {
 }
 
 
-function medalTemplateBar() {
-    const bar = el('div', { class: 'manage-tabs', role: 'radiogroup', 'aria-label': '奖牌模板' });
-    for (const template of data.medalTemplates || []) {
-        const active = data.medalTemplate === template.id;
-        bar.append(el('button', {
-            type: 'button', role: 'radio', 'aria-checked': active ? 'true' : 'false', 'data-active': active ? '' : undefined, text: template.name,
-            onclick: () => { if (!active) save('board', template.board, `已套用${template.name}奖牌名额`); },
-        }));
-    }
-    return bar;
-}
-
 function rules({ board, links }) {
-    const ratio = board.medalBasis === 'ratio';
-    const multiple = board.medalBasis === 'multiple';
-    const honors = board.honors || { enabled: false, highest: 25, high: 50, standard: 100 };
-    const fixed = (key) => ratio && !!board.medalFixed?.[key];
-    const percent = (key) => (ratio && !fixed(key)) || (multiple && key === 'gold');
-    const unit = (key) => (percent(key) ? '（%）' : fixed(key) ? '（队）' : multiple ? '（倍）' : '');
-    const limit = (key) => (percent(key) ? 100 : multiple ? 20 : 100000);
+    const trophiesShared = board.podiumTie === 'shared';
+    const tiesMixed = board.medalSameScore !== trophiesShared;
     return [
         group('赛制与同分规则', presetBar(),
             row(choose('同分规则', board.tieBreak, [['hydro', 'Hydro（罚时按秒）'], ['icpc', 'ICPC（按分钟，再比最后通过）'], ['ccpc', 'CCPC（按分钟，同分并列）']],
@@ -145,27 +130,24 @@ function rules({ board, links }) {
                 board.ccpcBoard.revealBasis === 'min' ? number('比例 %', board.ccpcBoard.revealPercent ?? 20,
                     (revealPercent) => save('board', { ccpcBoard: { revealPercent } }), { min: 1, max: 100 }) : null,
                 el('span', { class: 'resolver-muted', text: '显示题号' })) : null),
-        group('奖牌与奖杯', medalTemplateBar(),
-            row(choose('奖牌名额', board.medalBasis, [['count', '固定数量'], ['ratio', '按队伍比例'], ['multiple', '金牌比例，银铜为倍数']], (value) => save('board', { medalBasis: value })),
-                board.medalBasis !== 'count' ? choose('比例的分母', board.medalBase, [['solved', '至少过一题的正式队'], ['submitted', '至少提交一次的正式队'], ['registered', '全部正式队']],
-                    (value) => save('board', { medalBase: value })) : null,
-                ratio ? choose('取整', board.medalRounding, [['tier', '各档分别向上取整'], ['cumulative', '累计向上取整']], (value) => save('board', { medalRounding: value })) : null,
-                choose('奖牌依据', board.medalRanking, [['team', '队伍名次'], ['school', '学校名次']], (value) => save('board', { medalRanking: value }))),
-            row(...[['gold', '金牌'], ['silver', '银牌'], ['bronze', '铜牌']].flatMap(([key, title]) => [
-                number(title + unit(key), board.medals[key], (value) => save('board', { medals: { [key]: value } }), { max: limit(key) }),
-                ratio ? choose('单位', fixed(key) ? 'count' : 'percent', [['percent', '%'], ['count', '队']],
-                    (value) => save('board', { medalFixed: { [key]: value === 'count' } }), { 'aria-label': `${title}单位` }) : null])),
-            row(check('Honors（按 WF place）', honors.enabled, (enabled) => save('board', { honors: { enabled } })),
-                ...honors.enabled ? [['highest', 'Highest Honors 至第'], ['high', 'High Honors 至第'], ['standard', 'Honors 至第']].map(([key, title]) =>
-                    number(title, honors[key], (value) => save('board', { honors: { [key]: value } }), { min: 1 })) : []),
-            row(check('允许打星队获奖牌', board.unofficialMedals, (v) => save('board', { unofficialMedals: v })),
-                check('并列同奖', board.medalSameScore, (v) => save('board', { medalSameScore: v })),
-                check('奖杯', board.podiumEnabled, (v) => save('board', { podiumEnabled: v })),
-                check('一血奖', board.firstSolve, (v) => save('board', { firstSolve: v })),
-                check('打星队可获一血', board.unofficialFirstSolve, (v) => save('board', { unofficialFirstSolve: v }), { disabled: !board.firstSolve })),
-            board.podiumEnabled ? row(choose('奖杯依据', board.podiumBasis, [['team', '队伍名次'], ['school', '学校名次']], (v) => save('board', { podiumBasis: v })),
-                choose('奖杯并列', board.podiumTie, [['lastAccept', '最晚通过早者得'], ['shared', '共享']], (v) => save('board', { podiumTie: v })),
-                text('奖杯名称', board.podiumNames.join('、'), (v) => save('board', { podiumNames: v.split(/[、,，;；\s]+/).filter(Boolean) }))) : null,
+        group('奖牌与奖杯',
+            row(...[['gold', '金牌'], ['silver', '银牌'], ['bronze', '铜牌']].map(([key, name]) =>
+                number(name + '数量', board.medalCounts[key], (value) => save('board', {
+                    medalBasis: 'count', medals: { ...(board.medalBasis === 'count' ? {} : board.medalCounts), [key]: value },
+                }), { required: true, max: 100000 }))),
+            board.medalBasis !== 'count' ? el('p', { class: 'help-text', text: '当前名额按比赛规则折算。修改任一奖牌数量后，三档均按固定数量保存。' }) : null,
+            row(...board.podiumNames.map((name, index) => number(name + '奖杯数量', board.podiumCounts[index], (value) =>
+                save('board', { podiumCounts: board.podiumCounts.map((count, i) => i === index ? value : count) }),
+                { required: true, max: 100000 }))),
+            row(check('并列同奖', tiesMixed ? null : trophiesShared,
+                (value) => save('board', { medalSameScore: value, podiumTie: value ? 'shared' : 'lastAccept' }),
+                { 'aria-describedby': tiesMixed ? 'control-award-ties' : null }),
+                check('冠亚季军奖杯', board.podiumEnabled, (value) => save('board', { podiumEnabled: value })),
+                check('一血奖', board.firstSolve, (value) => save('board', { firstSolve: value })),
+                check('打星参与一血奖', board.unofficialFirstSolve, (value) => save('board', { unofficialFirstSolve: value }), { disabled: !board.firstSolve })),
+            tiesMixed ? el('p', { class: 'help-text', id: 'control-award-ties', text: board.medalSameScore
+                ? '当前奖牌并列同奖，奖杯优先给最后一题通过较早的队伍。勾选可让两者均并列同奖。'
+                : '当前奖牌按名额颁发，奖杯并列同奖。勾选可让两者均并列同奖。' }) : null,
             related(link('各榜奖项', links.settings + '#board-awards'), link('特别奖', links.settings + '#special-awards'))),
         group('分榜', row(check('按学校', board.schoolBoards, (v) => save('board', { schoolBoards: v })),
             check('按正式 / 打星', board.participationBoards, (v) => save('board', { participationBoards: v }))),
@@ -182,8 +164,8 @@ function access({ board, capture, links, reactions }) {
         capture || reactions ? group('画面与视频',
             capture ? row(check('比赛中公开选手屏幕', capture.screenDuringContest, (v) => save('capture', { screenDuringContest: v }), { disabled: !capture.enabled }),
                 helpTip('公开选手屏幕', '启用后，导播可在比赛期间播出选手屏幕。')) : null,
-            reactions ? row(check('公开反应视频', reactions.publicEnabled, (enabled) => save('reactions', { enabled })),
-                link('视频公开与下载权限', links.reactions + '#public')) : null) : null,
+            reactions ? row(check('公开反应视频', reactions.publicEnabled, (enabled) => save('reactions', { enabled }))) : null,
+            reactions ? related(link('视频公开与下载权限', links.reactions + '#public')) : null) : null,
     ];
 }
 
@@ -216,10 +198,10 @@ function media({ capture, reactions, links }) {
 
 function work({ review, links }) {
     return [
-        group('赛场运行', related(link('机位签到与监控', links.presence), link('答疑与公告', links.desk, clarificationIcon()),
+        group('赛场运行', related(link('机位签到与监控', links.presence), link('答疑与公告', links.desk),
             link('气球配送', links.balloons + '#deliver'), link('评测队列与监控', links.monitor))),
         group('成绩与复核', review ? el('p', { text: '结果变更 ' + review.changes + ' · 评测中 ' + review.pending + ' · 待更新会话 ' + review.stale }) : null,
-            related(link('重测复核', links.review), link('批量重测', links.rejudge), link('成绩快照与导出', links.results), link('颁奖幻灯片', links.ceremony), link('裁判操作', links.jury), link('诚信复核', links.integrity))),
+            related(link('重测复核', links.review), link('批量重测', links.rejudge), link('成绩快照与导出', links.results), link('裁判操作', links.jury))),
         group('观看比赛', related(link('比赛榜单', links.board), link('选手视角', links.perspective), link('赛况总览', links.overview),
             link('录像回看', links.capture && links.capture + '#recordings'), link('反应视频与渲染', data.reactions && links.reactions))),
         group('比赛管理', related(link('编辑比赛', links.edit), link('评测机与调度', links.judges))),
@@ -236,9 +218,11 @@ function render() {
     const [key, , content] = available.find(([id]) => '#' + id === location.hash) || available[0];
     const nav = $('control-nav');
     if (!nav.childElementCount) {
-        nav.replaceChildren(...available.map(([id, label]) => el('a', { href: '#' + id, text: label })));
+        nav.replaceChildren(...available.map(([id, label]) => el('li', { class: 'menu__item' },
+            el('a', { class: 'menu__link', href: '#' + id, text: label }))));
     }
-    for (const a of nav.children) {
+    for (const a of nav.querySelectorAll('a')) {
+        a.classList.toggle('active', a.hash === '#' + key);
         if (a.hash === '#' + key) a.setAttribute('aria-current', 'page');
         else a.removeAttribute('aria-current');
     }
@@ -248,17 +232,12 @@ function render() {
     if (root.hidden) {
         if (!recordingMounted) {
             recordingMounted = true;
-            mountRecordingSettings(recording, data.links.capture);
+            mountRecordingSettings(recording.firstElementChild, data.links.capture);
         }
     } else {
         root.replaceChildren(...content(data).filter(Boolean));
     }
 }
 
-addEventListener('hashchange', () => {
-    render();
-    const panel = root.hidden ? recording : root;
-    panel.classList.remove('control-enter');
-    requestAnimationFrame(() => panel.classList.add('control-enter'));
-});
+addEventListener('hashchange', render);
 load();

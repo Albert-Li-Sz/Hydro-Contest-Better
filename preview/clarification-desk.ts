@@ -1,3 +1,4 @@
+import MarkdownIt from 'markdown-it';
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Environment } from 'nunjucks';
@@ -27,6 +28,7 @@ function docId(at: number) {
 }
 
 export function createClarificationPreview(env: Environment, version: string, publishLive: (text: string) => unknown) {
+    const markdown = new MarkdownIt({ html: false });
     const started = Date.now();
     const codeBase = resolverCodeBase(version);
     const entries: DeskClarification[] = [
@@ -35,7 +37,7 @@ export function createClarificationPreview(env: Environment, version: string, pu
         { docId: docId(started - 6 * 60_000), owner: 1, subject: 101, content: '样例中的一行包含空格，需要逐字符读取吗？' },
         { docId: docId(started - 7 * 60_000), owner: 3, subject: -1, content: 'B-01 机位的字体显示异常，能否换一个浏览器？' },
         { docId: docId(started - 10 * 60_000), owner: 1, subject: 0, content: '比赛期间可以打印题面吗？',
-            reply: [{ _id: docId(started - 9 * 60_000), owner: 0, content: '请仔细阅读竞赛规则。' }] },
+            reply: [{ _id: docId(started - 9 * 60_000), owner: 0, content: '请仔细阅读**竞赛规则**。' }] },
     ];
     const claims = new Map<string, DeskClaim>();
     const links = new Map<string, { label: string; pid: number; token: string }>();
@@ -48,6 +50,16 @@ export function createClarificationPreview(env: Environment, version: string, pu
     };
 
     async function handle(request: IncomingMessage, response: ServerResponse, url: URL) {
+        if (url.pathname === '/markdown' && request.method === 'POST') {
+            let body = '';
+            for await (const chunk of request) {
+                body += chunk;
+                if (body.length > 40000) { response.writeHead(413).end(); return true; }
+            }
+            response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+                .end(markdown.render(new URLSearchParams(body).get('text') || ''));
+            return true;
+        }
         const route = /^\/contest\/demo\/clarification-desk(?:\/jury\/([a-f\d]{48}))?(\/data)?$/.exec(url.pathname);
         if (!route) return false;
         const json = (body: unknown, status = 200) => response.writeHead(status, {
@@ -64,7 +76,7 @@ export function createClarificationPreview(env: Environment, version: string, pu
                 response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' })
                     .end(env.render('xcpcio_clarification_desk.html', {
                         codeBase, tdoc: { title }, manager, runtimeJson: toScriptJson({
-                            title, manager, dataUrl: `${url.pathname}/data`, nativeUrl: `${base}/problems`,
+                            title, manager, dataUrl: `${url.pathname}/data`, nativeUrl: `${base}/problems`, markdownUrl: '/markdown',
                             contestUrl: `${base}/xcpcio-public`, live: manager, announcementTemplates: clarificationAnnouncements,
                         }),
                     }));

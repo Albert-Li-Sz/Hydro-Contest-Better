@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Environment } from 'nunjucks';
 import type { BoardData } from '../lib/board';
 import type { BalloonSettings } from '../lib/balloons';
-import { contestPhase, medalTemplateOf, medalTemplates, patchBoard, presetIds, presetOf, presets, type PresetId } from '../lib/control';
+import { contestPhase, controlMedalCounts, patchBoard, presetIds, presetOf, presets, type PresetId } from '../lib/control';
 import type { CaptureSettings } from '../lib/live/capture';
 import { filterChanges, impactOf, lastChange, reviewChanges, verdictName, type ReviewChange, type ReviewItem } from '../lib/rejudge-review';
 import { resolverCodeBase } from '../lib/resolver-data';
@@ -88,9 +88,9 @@ export function createControlPreview(env: Environment, version: string, demo: ()
         return {
             contest: { title: demo().contest.contest_name, ...contest, phase: contestPhase(contest, Date.now()), allowPrint },
             preset: presetOf(settings, balloons), presets: presetIds.map((id) => ({ id, name: presets[id].name })),
-            medalTemplate: medalTemplateOf(settings), medalTemplates,
             board: {
                 tieBreak: settings.tieBreak, ccpcBoard: settings.ccpcBoard, ignoreAfterAccept: settings.ignoreAfterAccept, autoUnfreezeMinutes: settings.autoUnfreezeMinutes,
+                medalCounts: controlMedalCounts(settings, demo()), podiumCounts: settings.podiumCounts,
                 medals: settings.medals, medalBasis: settings.medalBasis, medalBase: settings.medalBase, medalRounding: settings.medalRounding, medalFixed: settings.medalFixed, honors: settings.honors,
                 medalRanking: settings.medalRanking, medalSameScore: settings.medalSameScore, unofficialMedals: settings.unofficialMedals,
                 podiumEnabled: settings.podiumEnabled, podiumBasis: settings.podiumBasis, podiumTie: settings.podiumTie, podiumNames: settings.podiumNames,
@@ -104,7 +104,7 @@ export function createControlPreview(env: Environment, version: string, demo: ()
             review: { changes: summary.total, pending: summary.pending, stale: summary.sessions.filter((session) => session.stale).length },
             links: {
                 settings: `${base}/xcpcio-settings`, board: `${base}/scoreboard/xcpcio-plus`, publicBoard: settings.publicAccess ? `${base}/xcpcio-public` : null,
-                results: `${base}/results`, ceremony: `${base}/ceremony`, perspective: `${base}/perspective`, jury: `${base}/jury`, integrity: `${base}/integrity`, review: `${base}/rejudge-review`, resolver: `${base}/resolver`, screens: `${base}/screens`, balloons: `${base}/balloons`,
+                results: `${base}/results`, perspective: `${base}/perspective`, jury: `${base}/jury`, review: `${base}/rejudge-review`, resolver: `${base}/resolver`, screens: `${base}/screens`, balloons: `${base}/balloons`,
                 reactions: `${base}/reactions/manage`, live: `${base}/live`, capture: `${base}/live/capture`, presence: `${base}/presence`, monitor: `${base}/monitor`, overview: `${base}/overview`,
                 desk: `${base}/clarification-desk`, seats: '/manage/xcpcio-users#seats', judges: '/manage/xcpcio-judges', printers: '/manage/xcpcio-printers', rejudge: '/manage/xcpcio-rejudge', edit: `${base}/edit`,
             },

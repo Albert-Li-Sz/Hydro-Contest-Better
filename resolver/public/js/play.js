@@ -185,7 +185,8 @@ function updateHud() {
   if (!game || isPreview) return;
   const total = actionIndices.length;
   const current = actionPos + 1;
-  progressBar.style.width = `${total ? Math.min(100, (Math.max(0, current) / total) * 100) : 0}%`;
+  progressBar.max = Math.max(1, total);
+  progressBar.value = Math.max(0, current);
   hudStepCount.textContent = `${Math.max(0, current)} / ${total}`;
   hudStep.textContent = mode === 'end' ? '滚榜结束（可回看）' : formatStep(lastAppliedStep);
   const canFastForward = Boolean(nextAutomaticAction(game, actionIndices, actionPos));

@@ -2,7 +2,6 @@
 // (with the settings: colours, receipt tickets) and for volunteers on a no-login link.
 import { $, copyText, el, get, notify, openDialog, post, runtime } from './hydro-manage-common.js';
 import { venueClock } from './venue-time.js';
-import { inkOn } from './ink.js';
 
 const manager = runtime.mode === 'manager';
 const storageKey = `xcpcio-balloons:${runtime.mode}:${runtime.base.replace(/\/balloon-desk\/.*$/, '')}`;
@@ -36,7 +35,6 @@ const statusLabels = { pending: '待配送', delivered: '已送达', held: '封�
 const ticketLabels = { none: '—', pending: '待打印', printing: '打印中', printed: '已打印', failed: '打印失败' };
 const ticketTones = { pending: 'manage-tag--warn', printing: '', printed: 'manage-tag--ok', failed: 'manage-tag--bad' };
 
-const ink = (hex) => inkOn(hex, '#111111');
 const clock = (at) => {
     const seconds = Math.max(0, Math.floor((new Date(at) - new Date(data.contest.beginAt)) / 1000));
     return `${Math.floor(seconds / 3600)}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
@@ -45,7 +43,13 @@ const wall = venueClock(runtime.timeZone);
 const naturally = new Intl.Collator('zh-CN', { numeric: true });
 const zoneKey = (team) => (team?.seat ? team.zone || '（无前缀）' : '（未导入座位）');
 const stateOf = (balloon) => (balloon.state === 'revoked' ? 'revoked' : balloon.delivered ? 'delivered' : balloon.held ? 'held' : 'pending');
-const tag = (text, tone = '', title) => el('span', { class: `manage-tag ${tone}`, text, title });
+const tones = { 'manage-tag--ok': 'record-status--text pass', 'manage-tag--warn': 'record-status--text progress', 'manage-tag--bad': 'record-status--text fail' };
+const tag = (text, tone = '', title) => el('span', { class: tones[tone], text, title });
+
+function section(title, ...body) {
+    return el('section', { class: 'section visible' }, el('div', { class: 'section__header' }, el('h2', { class: 'section__title', text: title })),
+        el('div', { class: 'section__body' }, ...body));
+}
 
 function lookups() {
     const teams = new Map(data.teams.map((team) => [team.uid, team]));
@@ -59,15 +63,13 @@ function pill(problem, balloon, onclick) {
     const color = look?.hex || '';
     const state = balloon ? stateOf(balloon) : 'pending';
     const firstText = balloon?.firstLabel || '一血';
-    const node = el(onclick ? 'button' : 'span', {
-        class: `balloon-pill balloon-pill--${state}${balloon?.first ? ' balloon-pill--first' : ''}`, type: onclick ? 'button' : undefined,
+    return el(onclick ? 'button' : 'span', {
+        class: onclick ? 'button balloon-pill' : 'balloon-pill', type: onclick ? 'button' : undefined,
         title: [`${problem?.label || '?'} 题`, look?.name || '未设颜色', balloon ? statusLabels[state] : '', balloon?.first ? firstText : '',
             balloon?.delivered ? `${balloon.delivered.by} ${wall(balloon.delivered.at)} 送达` : ''].filter(Boolean).join(' · '),
         onclick,
-    }, el('b', { text: problem?.label || '?' }), look?.name ? el('span', { text: look.name }) : null,
-    balloon?.first ? el('i', { text: firstText.startsWith('一血 ') ? `★${firstText.slice(3)}` : '★', 'aria-label': firstText }) : null);
-    if (color) { node.style.setProperty('--balloon', color); node.style.setProperty('--balloon-ink', ink(color)); }
-    return node;
+    }, color ? el('span', { class: 'balloon-swatch', style: 'background:' + color }) : null,
+    el('span', { text: [problem?.label || '?', look?.name, balloon?.first ? firstText : null, balloon && state !== 'pending' ? statusLabels[state] : null].filter(Boolean).join(' ') }));
 }
 
 async function act(name, payload, done) {
@@ -107,20 +109,20 @@ function renderStats() {
     if (counts.held) items.push([counts.held, '封榜暂缓', 'held']);
     if (counts.revoked) items.push([counts.revoked, '重测撤销', 'revoked']);
     if (data.tickets) items.push([tickets.pending + tickets.printing, '小票待打印'], [tickets.failed, '小票打印失败']);
-    return el('div', { class: 'resolver-stats balloon-stats' }, ...items.map(([value, label, state]) => {
-        const count = [el('strong', { text: value }), el('span', { text: label })];
-        if (!state) return el('div', {}, ...count);
-        return el('div', {}, el('button', { type: 'button', disabled: !value, title: `定位第一个${label}的格子`, onclick: () => {
+    return el('div', { class: 'balloon-stats' }, ...items.map(([value, label, state]) => {
+        const count = [label + ' ', el('strong', { text: value })];
+        if (!state) return el('span', { class: 'supplementary' }, ...count);
+        return el('button', { class: 'button', type: 'button', disabled: !value, title: `定位第一个${label}的格子`, onclick: () => {
             teamMatrix.open = true;
             fillTeamMatrix();
             const cell = teamMatrix.querySelector(`[data-state="${state}"]`);
             if (cell) { cell.focus({ preventScroll: true }); cell.scrollIntoView({ block: 'center', inline: 'nearest' }); }
-        } }, ...count));
+        } }, ...count);
     }));
 }
 
 let teamMatrix, matrixOpen = false;
-const symbols = { pending: '●', delivered: '✓', held: 'Ⅱ', revoked: '×' };
+const cellTones = { pending: 'progress', delivered: 'pass', held: 'pending', revoked: 'fail' };
 
 function fillTeamMatrix() {
     if (!teamMatrix.open || teamMatrix.querySelector('table')) return;
@@ -135,18 +137,18 @@ function fillTeamMatrix() {
                 if (!b) return el('td', { class: 'manage-dim', text: '·' });
                 const state = stateOf(b);
                 const label = `${team.name} ${problem.label} ${statusLabels[state]}`;
-                return el('td', { 'data-state': state, tabindex: '-1', 'aria-label': label, title: label, text: symbols[state] });
+                return el('td', { 'data-state': state, class: 'record-status--text ' + cellTones[state], tabindex: '-1', 'aria-label': label, title: label, text: statusLabels[state] });
             })))));
-    teamMatrix.append(el('div', { class: 'manage-scroll' }, table));
+    teamMatrix.append(el('div', { class: 'section__table-container' }, table));
 }
 
 function renderTeamMatrix() {
-    teamMatrix = el('details', { class: 'manage-group balloon-matrix balloon-team-matrix', open: matrixOpen,
+    teamMatrix = el('details', { class: 'section visible balloon-matrix balloon-team-matrix', open: matrixOpen,
         ontoggle: event => {
             if (event.target !== teamMatrix) return;
             matrixOpen = teamMatrix.open;
             fillTeamMatrix();
-        } }, el('summary', { text: '队伍 × 题目气球总览' }));
+        } }, el('summary', { class: 'section__header section__title', text: '队伍 × 题目气球总览' }));
     fillTeamMatrix();
     return teamMatrix;
 }
@@ -168,43 +170,43 @@ function renderMatrix() {
         remember(); renderDeliver();
     };
     const header = el('tr', {}, el('th', { text: '考场' }),
-        ...data.problems.map((problem) => el('th', { class: 'balloon-matrix-problem' }, el('button', { type: 'button', class: 'balloon-link', onclick: () => pick(null, problem.pid), title: problem.title },
+        ...data.problems.map((problem) => el('th', { class: 'balloon-matrix-problem' }, el('button', { type: 'button', class: 'button', onclick: () => pick(null, problem.pid), title: problem.title },
             pill(problem, null)))), el('th', { text: '合计' }));
     const rows = zones.map((zone) => {
         const cells = data.problems.map((problem) => count.get(`${zone}\n${problem.pid}`) || 0);
         const total = cells.reduce((sum, value) => sum + value, 0);
-        return el('tr', { class: total ? '' : 'manage-dim' }, el('th', {}, el('button', { type: 'button', class: 'balloon-link', text: zone, onclick: () => pick(zone, null) })),
+        return el('tr', { class: total ? '' : 'manage-dim' }, el('th', {}, el('button', { type: 'button', class: 'button', text: zone, onclick: () => pick(zone, null) })),
             ...cells.map((value, index) => el('td', { class: value ? 'balloon-matrix-hot' : '' },
-                value ? el('button', { type: 'button', class: 'balloon-link', text: String(value), onclick: () => pick(zone, data.problems[index].pid) }) : '·')),
+                value ? el('button', { type: 'button', class: 'button', text: String(value), onclick: () => pick(zone, data.problems[index].pid) }) : '·')),
             el('td', { text: total || '·' }));
     });
     const totals = data.problems.map((problem) => pending.filter((balloon) => balloon.pid === problem.pid).length);
     rows.push(el('tr', { class: 'balloon-matrix-total' }, el('th', { text: '合计' }), ...totals.map((value) => el('td', { text: value || '·' })), el('td', { text: pending.length })));
-    return el('details', { class: 'manage-group balloon-matrix', open: saved.matrix !== false, ontoggle: (event) => {
+    return el('details', { class: 'section visible balloon-matrix', open: saved.matrix !== false, ontoggle: (event) => {
         saved.matrix = event.target.open;
         try { localStorage.setItem(storageKey, JSON.stringify({ ...JSON.parse(localStorage.getItem(storageKey) || '{}'), matrix: saved.matrix })); } catch { /* ignore */ }
-    } }, el('summary', { text: '各考场待配送（点击数字筛选）' }), el('div', { class: 'manage-scroll' }, el('table', { class: 'data-table' }, el('thead', {}, header), el('tbody', {}, ...rows))));
+    } }, el('summary', { class: 'section__header section__title', text: '各考场待配送（点击数字筛选）' }), el('div', { class: 'section__table-container' }, el('table', { class: 'data-table' }, el('thead', {}, header), el('tbody', {}, ...rows))));
 }
 
 function renderFilters() {
     const { teams } = lookups();
     const zones = [...new Set(data.teams.map(zoneKey))].sort(naturally.compare);
     const pendingIn = (zone) => data.balloons.filter((balloon) => stateOf(balloon) === 'pending' && zoneKey(teams.get(balloon.uid)) === zone).length;
-    const chip = (label, active, onclick, extra) => el('button', { type: 'button', class: `balloon-chip${active ? ' is-active' : ''}`, 'aria-pressed': active ? 'true' : 'false', onclick }, label, extra);
+    const chip = (label, active, onclick, extra) => el('button', { type: 'button', class: `button${active ? ' primary' : ''}`, 'aria-pressed': active ? 'true' : 'false', onclick }, label, extra);
     const toggle = (set, value) => { if (set.has(value)) set.delete(value); else set.add(value); view.selected.clear(); remember(); renderDeliver(); };
     const search = el('input', { class: 'textbox', type: 'search', placeholder: '搜索队伍、座位、学校或编号', value: view.query, 'aria-label': '搜索' });
     search.addEventListener('input', () => { view.query = search.value; renderList(); });
     const statusSelect = el('select', { class: 'select', 'aria-label': '状态' }, ...Object.entries(statusLabels).map(([value, label]) => new Option(label, value, false, view.status === value)));
     statusSelect.addEventListener('change', () => { view.status = statusSelect.value; view.selected.clear(); remember(); renderDeliver(); });
     const layout = el('div', { class: 'manage-tabs balloon-layout', role: 'radiogroup', 'aria-label': '视图' },
-        ...[['teams', '按队伍'], ['time', '按时间']].map(([value, label]) => el('button', { type: 'button', role: 'radio', 'aria-checked': view.layout === value ? 'true' : 'false', text: label,
+        ...[['teams', '按队伍'], ['time', '按时间']].map(([value, label]) => el('button', { type: 'button', class: view.layout === value ? 'button primary' : 'button', role: 'radio', 'aria-checked': view.layout === value ? 'true' : 'false', text: label,
             onclick: () => { view.layout = value; remember(); renderDeliver(); } })));
     return el('div', { class: 'balloon-filters' },
         el('div', { class: 'balloon-filter-row' }, el('b', { text: '考场' }),
             chip('全部', !view.zones.size, () => { view.zones.clear(); remember(); renderDeliver(); }),
             ...zones.map((zone) => {
                 const waiting = pendingIn(zone);
-                return chip(zone, view.zones.has(zone), () => toggle(view.zones, zone), waiting ? el('small', { text: waiting }) : null);
+                return chip(zone, view.zones.has(zone), () => toggle(view.zones, zone), waiting ? '（' + waiting + '）' : null);
             })),
         el('div', { class: 'balloon-filter-row' }, el('b', { text: '题目' }),
             chip('全部', !view.problems.size, () => { view.problems.clear(); remember(); renderDeliver(); }),
@@ -243,7 +245,7 @@ function renderList() {
                 el('span', { class: 'resolver-muted', text: `共 ${rows.length} 个${selected.length ? `，已选 ${selected.length} 个` : ''}` }), el('span', { class: 'manage-spacer' }),
                 el('button', { class: 'button', type: 'button', text: '所选标记送达', disabled: !selected.length, onclick: () => deliver(selected.map((balloon) => balloon.id)) }),
                 data.tickets ? el('button', { class: 'button', type: 'button', text: '补打所选小票', disabled: !selected.length, onclick: () => reprint({ ids: selected.map((balloon) => balloon.id) }) }) : null),
-            el('div', { class: 'manage-scroll' }, el('table', { class: 'data-table balloon-table' },
+            el('div', { class: 'section__table-container' }, el('table', { class: 'data-table balloon-table' },
                 el('thead', {}, el('tr', {}, el('th', { class: 'col-check' }, all), ...['编号', '通过时间', '座位', '队伍', '题目', '状态'].map((text) => el('th', { text })),
                     data.tickets ? el('th', { text: '小票' }) : null, el('th', { class: 'col-actions', text: '' }))),
                 el('tbody', {}, ...rows.map((balloon) => {
@@ -265,42 +267,45 @@ function renderList() {
                 })))));
         return;
     }
-    // By team: one card per team, in seat order.
+    // Group deliveries by team and order the rows by seat.
     const byTeam = new Map();
     for (const balloon of list) {
         if (!byTeam.has(balloon.uid)) byTeam.set(balloon.uid, []);
         byTeam.get(balloon.uid).push(balloon);
     }
     const order = [...byTeam.keys()].sort((a, b) => naturally.compare(teams.get(a)?.seat || '~', teams.get(b)?.seat || '~') || naturally.compare(teams.get(a)?.name || '', teams.get(b)?.name || ''));
-    listBox.replaceChildren(el('div', { class: 'balloon-cards' }, ...order.map((uid) => {
+    const teamRows = order.map((uid) => {
         const team = teams.get(uid);
         const owed = byTeam.get(uid).sort((a, b) => data.problems.findIndex((p) => p.pid === a.pid) - data.problems.findIndex((p) => p.pid === b.pid));
         const waiting = owed.filter((balloon) => stateOf(balloon) === 'pending');
         // Everything the team has, so a runner sees which balloons should already be at the desk.
         const has = data.balloons.filter((balloon) => balloon.uid === uid && balloon.state === 'active').length;
-        return el('article', { class: `balloon-card${waiting.length ? ' balloon-card--waiting' : ''}` },
-            el('header', {}, el('strong', { class: 'balloon-card-seat', text: team?.seat || '未导入座位' }),
-                el('span', { class: 'manage-dim manage-small', text: `共 ${has} 题` })),
-            el('div', { class: 'balloon-card-team', text: `${team?.name || `UID ${uid}`}${team?.unofficial ? '（打星）' : ''}` }),
-            team?.school ? el('div', { class: 'manage-dim manage-small', text: team.school }) : null,
-            el('div', { class: 'balloon-card-pills' }, ...owed.map((balloon) => {
+        return el('tr', {},
+            el('th', { scope: 'row', text: team?.seat || '未导入座位' }),
+            el('td', {}, el('div', { text: `${team?.name || `UID ${uid}`}${team?.unofficial ? '（打星）' : ''}` }),
+                team?.school ? el('small', { class: 'supplementary', text: team.school }) : null),
+            el('td', { text: has }),
+            el('td', {}, ...owed.map((balloon) => {
                 const state = stateOf(balloon);
-                return pill(lookups().problems.get(balloon.pid), balloon, () => {
+                return pill(problems.get(balloon.pid), balloon, state === 'revoked' ? null : () => {
                     if (state === 'pending' || state === 'held') deliver([balloon.id]);
-                    else if (state === 'delivered') openDialog({ title: '撤销送达', confirm: '撤销', body: [el('p', { text: `把 ${team?.seat || ''} ${team?.name || ''} 的 ${lookups().problems.get(balloon.pid)?.label} 题气球改回待配送？` })],
+                    else if (state === 'delivered') openDialog({ title: '撤销送达', confirm: '撤销', body: [el('p', { text: `把 ${team?.seat || ''} ${team?.name || ''} 的 ${problems.get(balloon.pid)?.label} 题气球改回待配送？` })],
                         submit: async () => { await post('deliver', { ids: [balloon.id], undo: true, by: view.by }); await refresh(true); } });
                 });
             })),
-            el('footer', {},
+            el('td', { class: 'col-actions' },
                 waiting.length > 1 ? el('button', { class: 'button primary', type: 'button', text: `全部送达（${waiting.length}）`, onclick: () => deliver(waiting.map((balloon) => balloon.id)) }) : null,
                 data.tickets && waiting.length ? el('span', { class: 'manage-small manage-dim' }, ...waiting.map((balloon) => (balloon.ticket.status === 'failed' ? tag(`#${balloon.seq} 小票失败`, 'manage-tag--bad', balloon.ticket.error) : null))) : null));
-    })));
+    });
+    listBox.replaceChildren(el('div', { class: 'section__table-container' }, el('table', { class: 'data-table', 'aria-label': '按队伍配送' },
+        el('thead', {}, el('tr', {}, ...['座位', '队伍', '通过题数', '气球', '操作'].map(text => el('th', { scope: 'col', text })))),
+        el('tbody', {}, ...teamRows))));
 }
 
 function renderDeliver() {
     if (!data || view.tab !== 'deliver') return;
     if (!data.enabled) {
-        root.replaceChildren(status, manager ? intro() : el('p', { class: 'manage-alert', text: '这场比赛的气球配送已关闭。' }));
+        root.replaceChildren(status, manager ? intro() : el('p', { class: 'record-status--text progress', text: '这场比赛的气球配送已关闭。' }));
         return;
     }
     listBox = el('div', { class: 'balloon-list' });
@@ -308,13 +313,13 @@ function renderDeliver() {
     if (data.afterFreeze === 'hold' && data.contest.locked) notes.push('已封榜：封榜后的通过暂缓配送，解除封榜后自动转为待配送。');
     if (data.afterFreeze === 'encourage' && data.contest.locked) notes.push(`已封榜：气球不足 ${data.encourageCount} 个的队伍继续配送，其余暂缓到解除封榜。`);
     if (!data.teams.some((team) => team.seat)) notes.push('还没有导入座位号：气球无法按考场分组。可用 onsite-toolkit 导入座位后刷新。');
-    root.replaceChildren(status, ...notes.map((text) => el('p', { class: 'manage-alert', text })), renderStats(), renderMatrix(), renderTeamMatrix(), renderFilters(), listBox);
+    root.replaceChildren(status, section('配送情况', ...notes.map(text => el('p', { text })), renderStats()), renderMatrix(), renderTeamMatrix(),
+        section('配送清单', renderFilters(), listBox));
     renderList();
 }
 
 function intro() {
-    return el('div', { class: 'manage-group balloon-intro' },
-        el('h3', { text: '开启气球配送' }),
+    return section('气球配送设置',
         el('p', { text: '为每支队伍首次通过的每道题生成一个气球，按考场和题目配送。' }),
         el('button', { class: 'button primary', type: 'button', text: '开启气球配送', onclick: () => act('enable', { enabled: true }, () => '已开启气球配送') }));
 }
@@ -361,8 +366,7 @@ function renderSettings() {
     const teamColors = el('input', { type: 'checkbox', checked: !!draft.teamColors, 'aria-label': '每队使用各自的颜色对应' });
     teamColors.addEventListener('change', () => { draft.teamColors = teamColors.checked; markDirty(); });
     const desk = el('input', { class: 'textbox', readonly: true, value: new URL(data.deskUrl, location.href).href, 'aria-label': '配送员链接' });
-    const basics = el('section', { class: 'manage-group' },
-        el('h3', { text: '基本' }),
+    const basics = section('基本设置',
         el('div', { class: 'resolver-fields resolver-two' },
             el('label', {}, '气球配送', el('div', { class: 'balloon-inline' }, tag(data.enabled ? '已开启' : '已关闭', data.enabled ? 'manage-tag--ok' : 'manage-tag--warn'),
                 el('button', { class: 'button', type: 'button', text: data.enabled ? '关闭' : '开启', onclick: () => {
@@ -402,8 +406,8 @@ function renderSettings() {
             el('td', { class: 'manage-small' }, hydroHex ? el('span', { class: 'balloon-swatch', style: `background:${hydroHex}` }) : null, hydroHex ? ` ${hydroHex}` : el('span', { class: 'manage-dim', text: '未设置' })),
             el('td', { class: 'col-actions' }, clear));
     });
-    const colors = el('section', { class: 'manage-group' },
-        el('div', { class: 'manage-toolbar' }, el('h3', { text: '气球颜色', style: 'margin:0' }), el('span', { class: 'manage-spacer' }),
+    const colors = section('气球颜色',
+        el('div', { class: 'manage-toolbar' },
             el('button', { class: 'button', type: 'button', text: '从 Hydro 气球颜色导入', onclick: () => {
                 data.problems.forEach((problem, index) => {
                     const hydro = data.hydroColors[index];
@@ -413,7 +417,7 @@ function renderSettings() {
                 markDirty(); renderSettings();
             } })),
         presets,
-        el('div', { class: 'manage-scroll' }, el('table', { class: 'data-table' },
+        el('div', { class: 'section__table-container' }, el('table', { class: 'data-table' },
             el('thead', {}, el('tr', {}, ...['题目', '标题', '颜色', '名称', 'Hydro 颜色'].map((text) => el('th', { text })), el('th', { class: 'col-actions', text: '' }))),
             el('tbody', {}, ...colorRows))));
 
@@ -434,13 +438,13 @@ function renderSettings() {
         const zones = el('input', { class: 'textbox', value: rule.zones.join(' '), placeholder: '所有考场', 'aria-label': '考场前缀' });
         zones.addEventListener('input', () => { rule.zones = zones.value.split(/[\s,，;；]+/).filter(Boolean); markDirty(); });
         const zoneHints = knownZones.length ? el('div', { class: 'balloon-hints' }, el('span', { class: 'manage-dim manage-small', text: '已导入的考场：' }),
-            ...knownZones.map((zone) => el('button', { type: 'button', class: 'balloon-chip', text: zone, onclick: () => {
+            ...knownZones.map((zone) => el('button', { type: 'button', class: 'button', text: zone, onclick: () => {
                 if (!rule.zones.includes(zone)) { rule.zones.push(zone); zones.value = rule.zones.join(' '); markDirty(); }
             } }))) : null;
         const problems = el('div', { class: 'balloon-hints' }, el('span', { class: 'manage-dim manage-small', text: '题目（不选 = 所有题目）：' }),
             ...data.problems.map((problem) => {
                 const on = rule.problems.includes(problem.pid);
-                return el('button', { type: 'button', class: `balloon-chip${on ? ' is-active' : ''}`, 'aria-pressed': on ? 'true' : 'false', onclick: () => {
+                return el('button', { type: 'button', class: `button${on ? ' primary' : ''}`, 'aria-pressed': on ? 'true' : 'false', onclick: () => {
                     rule.problems = on ? rule.problems.filter((pid) => pid !== problem.pid) : [...rule.problems, problem.pid];
                     markDirty(); renderSettings();
                 } }, pill(problem, null));
@@ -463,30 +467,29 @@ function renderSettings() {
             [rules[index], rules[target]] = [rules[target], rules[index]];
             markDirty(); renderSettings();
         };
-        return el('div', { class: 'manage-server balloon-rule' },
+        return el('div', { class: 'section__list__item balloon-rule' },
             el('div', { class: 'manage-toolbar' }, el('b', { text: `规则 ${index + 1}` }), name, el('span', { class: 'manage-spacer' }),
                 el('button', { class: 'button', type: 'button', text: '上移', disabled: index === 0, onclick: () => move(-1) }),
                 el('button', { class: 'button', type: 'button', text: '下移', disabled: index === draft.tickets.rules.length - 1, onclick: () => move(1) }),
                 el('button', { class: 'button manage-danger', type: 'button', text: '删除', onclick: () => { draft.tickets.rules.splice(index, 1); markDirty(); renderSettings(); } })),
             el('label', {}, '考场前缀（座位号以这些开头）', zones), zoneHints, problems,
             el('div', {}, el('b', { class: 'manage-small', text: '打印到（选多台时按气球分摊）' }), targets),
-            missing.length ? el('p', { class: 'manage-alert', text: `有 ${missing.length} 台已选的小票机已不存在或不再是小票机：${missing.map((ref) => ref.printer).join('、')}` }) : null);
+            missing.length ? el('p', { class: 'record-status--text progress', text: `有 ${missing.length} 台已选的小票机已不存在或不再是小票机：${missing.map((ref) => ref.printer).join('、')}` }) : null);
     });
-    const tickets = el('section', { class: 'manage-group' },
-        el('h3', { text: '小票打印' }),
-        data.gbk ? null : el('p', { class: 'manage-alert', text: '当前 Node.js 不支持 GBK 编码，ESC/POS 小票中的中文会打印为问号。请使用带完整 ICU 的官方 Node.js，或把小票机设为“系统驱动”输出。' }),
+    const tickets = section('小票打印',
+        data.gbk ? null : el('p', { class: 'record-status--text progress', text: '当前 Node.js 不支持 GBK 编码，ESC/POS 小票中的中文会打印为问号。请使用带完整 ICU 的官方 Node.js，或把小票机设为“系统驱动”输出。' }),
         el('div', { class: 'resolver-checks' },
             check('开启小票打印：每出现一个新气球，自动在分配的小票机上打印一张配送小票', draft.tickets.enabled, (value) => { draft.tickets.enabled = value; }),
             check('小票上列出该队已通过的全部题目', draft.tickets.solvedList, (value) => { draft.tickets.solvedList = value; }),
             check('小票上显示队员', draft.tickets.members, (value) => { draft.tickets.members = value; })),
         el('h4', { text: '小票机' }),
-        printers.length ? el('div', { class: 'manage-scroll' }, el('table', { class: 'data-table' },
+        printers.length ? el('div', { class: 'section__table-container' }, el('table', { class: 'data-table' },
             el('thead', {}, el('tr', {}, ...['打印服务器', '小票机', '状态', '纸张与输出', '服务座位'].map((text) => el('th', { text })))),
             el('tbody', {}, ...printers.map((printer) => el('tr', {},
                 el('td', { text: printer.serverName }), el('td', { text: printer.printer }), el('td', {}, printerState(printer)),
                 el('td', { text: `${printer.config.width} mm · ${printer.config.mode === 'escpos' ? 'ESC/POS' : '系统驱动'}${printer.config.cut ? ' · 切纸' : ''}` }),
                 el('td', { text: printer.seatPrefixes.length ? printer.seatPrefixes.map((prefix) => `${prefix}*`).join(' ') : '其他座位' })))))) :
-            el('p', { class: 'manage-alert' }, '还没有小票机。系统管理员在 ', el('a', { href: runtime.printersUrl, text: '打印服务器管理' }), ' 中把连接在打印电脑上的热敏打印机的类型设为“小票机”。'),
+            el('p', { class: 'record-status--text progress' }, '还没有小票机。系统管理员在 ', el('a', { href: runtime.printersUrl, text: '打印服务器管理' }), ' 中把连接在打印电脑上的热敏打印机的类型设为“小票机”。'),
         el('h4', { text: '分配方案' }),
         ...ruleCards,
         el('div', { class: 'manage-toolbar' },
@@ -499,8 +502,9 @@ function renderSettings() {
                 onclick: () => openDialog({ title: '补打小票', confirm: '补打', body: [el('p', { text: '为所有还没有小票或打印失败、且尚未送达的气球打印小票。' })],
                     submit: async () => { const result = await post('reprint', { all: true }); notify(status, `已加入打印队列 ${result.updated} 张小票`); await refresh(true); } }) })));
 
-    root.replaceChildren(status, basics, colors, tickets, el('div', { class: 'xp-savebar balloon-savebar' }, saveButton, discard,
-        el('span', { class: 'resolver-muted manage-small', text: dirty ? '有未保存的更改' : '' })));
+    tickets.append(el('footer', { class: 'section__footer' }, saveButton, discard,
+        el('span', { class: 'supplementary', text: dirty ? '有未保存的更改' : '' })));
+    root.replaceChildren(status, basics, colors, tickets);
 }
 
 // ---------------------------------------------------------------- Page
@@ -508,7 +512,7 @@ function renderSettings() {
 function renderHeading() {
     if (manager) {
         const tabs = el('div', { class: 'manage-tabs balloon-tabs', role: 'tablist' },
-            ...[['deliver', '配送'], ['settings', '设置']].map(([value, label]) => el('button', { type: 'button', role: 'tab', 'aria-selected': view.tab === value ? 'true' : 'false', text: label,
+            ...[['deliver', '配送'], ['settings', '设置']].map(([value, label]) => el('button', { type: 'button', class: view.tab === value ? 'button primary' : 'button', role: 'tab', 'aria-selected': view.tab === value ? 'true' : 'false', text: label,
                 onclick: () => {
                     if (view.tab === value) return;
                     if (dirty && !confirm('设置有未保存的更改，离开设置页将丢失。继续？')) return;

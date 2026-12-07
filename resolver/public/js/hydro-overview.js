@@ -6,10 +6,6 @@ const runtime = JSON.parse(document.getElementById('overview-runtime').textConte
 const $ = (id) => document.getElementById(id);
 let data = null;
 let offset = 0; // server clock minus local clock
-const shown = new Map(); // KPI id -> number currently displayed (for the count-up)
-const seenAccepts = new Set(); // recent accepts already shown, so only new ones flash
-let firstRender = true;
-
 const pad = (value) => String(value).padStart(2, '0');
 const clock = (ms) => {
     const total = Math.max(0, Math.floor(ms / 1000));
@@ -20,8 +16,6 @@ const thousands = (value) => Number(value).toLocaleString('zh-CN');
 const timeOfDay = venueClock(runtime.timeZone, {});
 const timeWithSeconds = venueClock(runtime.timeZone);
 const statusText = { before: '未开始', running: '进行中', frozen: '已封榜', ended: '已结束' };
-const verdictColors = { ok: '#3ddc84', wa: '#ff6b6b', tle: '#ffb547', mle: '#c084fc', re: '#f472b6', ce: '#94a3b8', other: '#64748b', pending: '#4da3ff' };
-
 function el(tag, attrs = {}, ...children) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(attrs)) {
@@ -34,118 +28,64 @@ function el(tag, attrs = {}, ...children) {
     node.append(...children.filter((child) => child !== null && child !== undefined));
     return node;
 }
-const cell = (text, cls = '', title) => el('span', { class: `ov-cell ${cls}`, text, title: title || undefined });
+const cell = (text, cls = '', title) => el('td', { class: cls, text, title });
 
-/** Readable text on a balloon colour. */
+function fill(id, headers, rows, empty) {
+    const heading = el('thead', {}, el('tr', {}, ...headers.map(text => el('th', { text, scope: 'col' }))));
+    const body = el('tbody', {}, ...(rows.length ? rows : [el('tr', {}, el('td', { colspan: headers.length, class: 'supplementary', text: empty }))]));
+    $(id).replaceChildren(heading, body);
+}
+
 function balloon(label, color) {
     const node = el('span', { class: 'ov-balloon', text: label });
     if (/^#[0-9a-f]{6}$/i.test(color || '')) {
-        const ink = inkOn(color, '#10203a', '#ffffff');
-        node.style.background = color;
-        node.style.color = ink;
-        if (ink !== '#ffffff') node.style.textShadow = 'none';
+        node.style.backgroundColor = color;
+        node.style.color = inkOn(color, '#000000', '#ffffff');
     }
     return node;
 }
 
-/** Count up to a new value over 0.6 s, so changes catch the eye. */
-function animate(node, id, target, format) {
-    const from = shown.get(id) ?? 0;
-    shown.set(id, target);
-    if (from === target || matchMedia('(prefers-reduced-motion: reduce)').matches) { node.textContent = format(target); return; }
-    const start = performance.now();
-    const step = (now) => {
-        const t = Math.min(1, (now - start) / 600);
-        node.textContent = format(from + (target - from) * (1 - (1 - t) ** 3));
-        if (t < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-}
-
-function kpi(id, label, value, { format = (v) => thousands(Math.round(v)), unit = '', note = '', tone = '', share } = {}) {
-    let card = $(`kpi-${id}`);
-    if (!card) {
-        card = el('div', { class: `ov-kpi${tone ? ` ov-kpi--${tone}` : ''}`, id: `kpi-${id}` },
-            el('div', { class: 'ov-kpi__label', text: label }),
-            el('div', { class: 'ov-kpi__value' }, el('span'), el('small')),
-            el('div', { class: 'ov-kpi__note' }));
-        $('kpis').append(card);
+function kpi(id, label, value, { format = thousands, unit = '', note = '' } = {}) {
+    let item = $(`kpi-${id}`);
+    if (!item) {
+        item = el('div', { id: `kpi-${id}` }, el('dt', { class: 'supplementary', text: label }), el('dd'));
+        $('kpis').append(item);
     }
-    animate(card.querySelector('.ov-kpi__value span'), id, value, format);
-    card.querySelector('.ov-kpi__value small').textContent = unit;
-    const detail = card.querySelector('.ov-kpi__note');
-    if (Number.isFinite(share)) {
-        detail.replaceChildren(el('span', { class: 'ov-share', role: 'img', title: note, 'aria-label': note },
-            el('i', { style: 'width:' + Math.min(100, Math.max(0, share)) + '%' })));
-    } else detail.textContent = note;
+    item.lastChild.replaceChildren(el('strong', { text: format(value) + (unit ? ' ' + unit : '') }),
+        ...(note ? [el('span', { class: 'supplementary', text: note })] : []));
 }
-
-/**
- * Put rows into a panel, each as tall as the space allows (up to `max` lines). With `all`, the text
- * shrinks until every row fits (standings, problems); otherwise rows that do not fit are left out.
- */
-function fill(container, head, rows, empty, { max = 2.4, all = false } = {}) {
-    container.style.fontSize = '';
-    container.replaceChildren(...(head ? [head] : []));
-    if (!rows.length) { container.append(el('div', { class: 'ov-empty', text: empty })); return; }
-    const MIN_LINE = 1.55;
-    let font = Number.parseFloat(getComputedStyle(container).fontSize) || 16;
-    const space = () => container.clientHeight - (head ? head.offsetHeight : 0);
-    // The head shrinks with the text, so step the size down until every row fits.
-    while (all && font > 10 && rows.length * font * MIN_LINE > space()) {
-        font = Math.max(10, font - 0.5);
-        container.style.fontSize = `${font}px`;
-    }
-    const fit = Math.max(1, Math.min(rows.length, Math.floor(space() / (font * MIN_LINE))));
-    container.style.setProperty('--row', `${Math.min(font * max, space() / fit)}px`);
-    container.append(...rows.slice(0, fit));
-}
-const head = (...labels) => el('div', { class: 'ov-row ov-row--head' }, ...labels.map(([text, cls]) => cell(text, cls)));
 
 function rankPanel(teams) {
-    const rows = teams.map((team) => el('div', { class: 'ov-row' },
-        el('span', { class: 'ov-cell' }, el('span', { class: `ov-rank${team.rank <= 3 && team.solved ? ' ov-rank--top' : ''}`, text: team.rank })),
-        cell(team.name, 'ov-team', team.name), cell(team.school || '—', 'ov-muted', team.school),
-        cell(team.solved, 'ov-num ov-solved'), cell(thousands(team.penaltyMinutes), 'ov-num ov-muted')));
-    fill($('rank'), head(['名次'], ['队伍'], ['学校'], ['题数', 'ov-num'], ['罚时', 'ov-num']), rows, '暂无正式队伍', { all: true });
+    fill('rank', ['名次', '队伍', '学校', '过题', '罚时'], teams.map(team => el('tr', {},
+        cell(team.rank, 'ov-num'), cell(team.name), cell(team.school || '—'), cell(team.solved, 'ov-num'), cell(thousands(team.penaltyMinutes), 'ov-num')
+    )), '暂无正式队伍');
 }
 
 function problemPanel(problems) {
-    const rows = problems.map((problem) => {
-        const accept = problem.submissions ? (problem.accepted / problem.submissions) * 100 : 0;
+    const rows = problems.map(problem => {
+        const rate = problem.submissions ? problem.accepted / problem.submissions * 100 : 0;
         const first = problem.firstSolve;
-        return el('div', { class: 'ov-row' },
-            el('span', { class: 'ov-cell' }, balloon(problem.label, problem.color)),
-            cell(`${problem.solvedTeams} / ${problem.attemptedTeams}`, 'ov-num'),
-            el('span', { class: 'ov-cell ov-ratebar' }, el('span', { class: 'ov-bar' }, el('i', { style: `width:${accept.toFixed(1)}%` })),
-                el('span', { class: 'ov-num ov-muted', text: `${accept.toFixed(0)}%` })),
-            first ? cell(`${minutes(first.minute)} ${first.team}`, 'ov-first', `首解 ${minutes(first.minute)} ${first.team}${first.school ? ` · ${first.school}` : ''}`)
-                : cell('尚无人通过', 'ov-muted'));
+        return el('tr', {}, el('td', {}, balloon(problem.label, problem.color)),
+            cell(`${problem.solvedTeams} / ${problem.attemptedTeams}`, 'ov-num'), cell(`${rate.toFixed(0)}%`, 'ov-num'),
+            first ? cell(`${minutes(first.minute)} ${first.team}`, '', first.school) : cell('尚无人通过', 'supplementary'));
     });
-    fill($('problems'), head(['题目'], ['通过/尝试', 'ov-num'], ['通过率'], ['首解']), rows, '暂无题目', { all: true });
+    fill('problems', ['题目', '通过 / 尝试队伍', '通过率', '首解'], rows, '暂无题目');
 }
 
 function schoolPanel(schools, total) {
     $('school-hint').textContent = total > schools.length ? `共 ${total} 所 · 按最好名次` : '按最好名次';
-    const rows = schools.map((school) => el('div', { class: 'ov-row' },
-        cell(school.name, 'ov-team', school.name), cell(school.teams, 'ov-num'), cell(school.solvedTeams, 'ov-num'),
-        cell(school.solved, 'ov-num ov-solved'), cell(school.bestRank ?? '—', 'ov-num')));
-    fill($('schools'), head(['学校'], ['队伍', 'ov-num'], ['过题队', 'ov-num'], ['总题数', 'ov-num'], ['最好', 'ov-num']), rows, '暂无学校信息');
+    fill('schools', ['学校', '队伍', '过题队', '总题数', '最好名次'], schools.map(school => el('tr', {},
+        cell(school.name), cell(school.teams, 'ov-num'), cell(school.solvedTeams, 'ov-num'),
+        cell(school.solved, 'ov-num'), cell(school.bestRank ?? '—', 'ov-num')
+    )), '暂无学校信息');
 }
 
 function recentPanel(accepts) {
-    const rows = accepts.map((item) => {
-        const key = `${item.minute}/${item.team}/${item.problem}`;
-        const fresh = !firstRender && !seenAccepts.has(key);
-        seenAccepts.add(key);
-        return el('div', { class: `ov-row${fresh ? ' ov-fresh' : ''}` },
-            cell(minutes(item.minute), 'ov-muted'),
-            el('span', { class: 'ov-cell' }, balloon(item.problem, item.color)),
-            cell(`${item.team}${item.school ? ` · ${item.school}` : ''}`, '', item.team),
-            el('span', { class: 'ov-cell' }, item.firstSolve ? el('span', { class: 'ov-tag', text: '首解' }) : null,
-                item.unofficial ? el('span', { class: 'ov-tag ov-tag--star', text: '打星' }) : null));
-    });
-    fill($('recent'), null, rows, '暂无通过');
+    fill('recent', ['时间', '题目', '队伍', '备注'], accepts.map(item => el('tr', {},
+        cell(minutes(item.minute), 'ov-num'), el('td', {}, balloon(item.problem, item.color)),
+        cell([item.team, item.school].filter(Boolean).join(' · ')),
+        cell([item.firstSolve && '首解', item.unofficial && '打星'].filter(Boolean).join('、'))
+    )), '暂无通过');
 }
 
 function histogramPanel(histogram) {
@@ -158,15 +98,9 @@ function histogramPanel(histogram) {
 
 function verdictPanel(verdicts, total) {
     const rows = verdicts.filter((item) => item.count || item.key === 'ok' || item.key === 'wa');
-    const chart = el('div', { class: 'ov-verdict-chart', role: 'img', 'aria-label': total ? rows.map(item => item.label + ' ' + item.count).join('，') : '暂无提交' });
-    for (const item of rows) {
-        if (!item.count || !total) continue;
-        chart.append(el('i', { style: `width:${item.count / total * 100}%;background:${verdictColors[item.key]}`,
-            title: item.label + ' ' + (item.count / total * 100).toFixed(1) + '%' }));
-    }
-    $('verdicts').replaceChildren(chart, ...rows.map(item => el('div', { class: 'ov-verdict' },
-        el('i', { class: 'ov-dot', style: 'background:' + verdictColors[item.key] }), el('span', { text: item.label }),
-        el('span', { class: 'ov-num', text: thousands(item.count) }))));
+    fill('verdicts', ['结果', '提交数', '占比'], rows.map(item => el('tr', {},
+        cell(item.label), cell(thousands(item.count), 'ov-num'), cell(total ? (item.count / total * 100).toFixed(1) + '%' : '—', 'ov-num')
+    )), '暂无提交');
 }
 
 const bytes = (value) => {
@@ -176,35 +110,28 @@ const bytes = (value) => {
     while (value >= 1024 && index < units.length - 1) { value /= 1024; index++; }
     return `${value >= 100 || index === 0 ? Math.round(value) : value.toFixed(1)} ${units[index]}`;
 };
-const level = (rate) => (rate == null ? '' : rate >= 90 ? 'ov-critical' : rate >= 70 ? 'ov-hot' : '');
-const levelColor = (rate) => (rate >= 90 ? 'var(--ov-bad)' : rate >= 70 ? 'var(--ov-warn)' : 'var(--ov-ok)');
+const loadClass = rate => rate >= 90 ? 'record-status--text fail' : rate >= 70 ? 'record-status--text progress' : '';
 const percent = (rate) => (rate == null ? '—' : `${Math.round(rate)}%`);
 const ago = (seconds) => (seconds < 60 ? '实时' : seconds < 3600 ? `${Math.floor(seconds / 60)} 分前` : `${Math.floor(seconds / 3600)} 时前`);
 const duration = (seconds) => (seconds >= 86400 ? `${Math.floor(seconds / 86400)} 天` : `${Math.floor(seconds / 3600)} 小时`);
-
-function meter(id, rate) {
-    $(`${id}-bar`).style.width = `${Math.min(100, rate ?? 0)}%`;
-    $(`${id}-bar`).style.background = levelColor(rate ?? 0);
-    $(id).textContent = percent(rate);
-    $(id).className = level(rate);
-}
 
 /** This server sampled live; judge machines as of their last report to Hydro. */
 function systemPanel(system) {
     if (!system) return;
     const { host, judges, queue } = system;
-    meter('cpu', host.cpu);
+    $('cpu').textContent = percent(host.cpu);
+    $('cpu').className = loadClass(host.cpu);
     $('cpu-note').textContent = host.load ? `负载 ${host.load[0]} / ${host.cores} 核` : `${host.cores} 核`;
-    meter('mem', host.memoryRate);
+    $('mem').textContent = percent(host.memoryRate);
+    $('mem').className = loadClass(host.memoryRate);
     $('mem-note').textContent = `${bytes(host.memoryUsed)} / ${bytes(host.memoryTotal)}`;
     const fact = (label, value) => [label, el('b', { text: value })];
     $('sys-facts').replaceChildren(...fact('Hydro 进程 ', bytes(host.processRss)), ' · ', ...fact('评测队列 ', thousands(queue)),
         ' · ', ...fact('已运行 ', duration(host.uptimeSeconds)));
-    const rows = judges.map((judge) => el('div', { class: 'ov-row' },
-        cell(judge.name, '', judge.name),
-        cell(percent(judge.cpu), `ov-num ${level(judge.cpu)}`), cell(percent(judge.memoryRate), `ov-num ${level(judge.memoryRate)}`),
-        cell(ago(judge.reportedSecondsAgo), 'ov-num ov-muted', judge.kind === 'local' ? '与服务器同机，实时' : '评测机每 20 分钟上报一次')));
-    fill($('judges'), head(['评测机'], ['CPU', 'ov-num'], ['内存', 'ov-num'], ['数据', 'ov-num']), rows, '没有评测机上报', { max: 1.9 });
+    fill('judges', ['评测机', 'CPU', '内存', '数据'], judges.map(judge => el('tr', {},
+        cell(judge.name), cell(percent(judge.cpu), `ov-num ${loadClass(judge.cpu)}`), cell(percent(judge.memoryRate), `ov-num ${loadClass(judge.memoryRate)}`),
+        cell(ago(judge.reportedSecondsAgo), '', judge.kind === 'local' ? '与服务器同机，实时' : '评测机每 20 分钟上报一次')
+    )), '没有评测机上报');
 }
 
 function chart(trend, totalMinutes) {
@@ -229,7 +156,7 @@ function chart(trend, totalMinutes) {
         if (!trend.length) return null;
         const points = [[x(0), y(0)], ...trend.map((point) => [x(point.minute), y(point[key])])];
         const line = points.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(' L');
-        return make('path', { d: `M${line} L${points.at(-1)[0].toFixed(1)},${y(0)} Z`, class: cls });
+        return make('path', { d: `M${line}`, class: cls });
     };
     const nodes = [area('submissions', 'ov-area--sub'), area('accepted', 'ov-area--ok')].filter(Boolean);
     nodes.push(make('text', { x: padding.left - 8, y: padding.top + font * 0.8, class: 'ov-axis', 'font-size': font, 'text-anchor': 'end' }, thousands(max)));
@@ -254,8 +181,8 @@ function render() {
     kpi('schools', '参赛学校', data.schools);
     kpi('problems', '已解出题目', data.solvedProblems, { unit: `/ ${data.problems}` });
     kpi('submissions', '总提交', data.submissions, { note: data.pending ? `评测中 ${thousands(data.pending)}` : '' });
-    kpi('accepted', '通过', data.accepted, { note: data.submissions ? `通过率 ${data.acceptRate.toFixed(1)}%` : '暂无提交', share: data.submissions ? data.acceptRate : null, tone: 'ok' });
-    kpi('solved', '已过题队伍', data.solvedTeams, { note: data.teams ? `占参赛队伍 ${data.solvedTeamsRate.toFixed(1)}%` : '暂无队伍', share: data.teams ? data.solvedTeamsRate : null });
+    kpi('accepted', '通过', data.accepted, { note: data.submissions ? `通过率 ${data.acceptRate.toFixed(1)}%` : '暂无提交' });
+    kpi('solved', '已过题队伍', data.solvedTeams, { note: data.teams ? `占参赛队伍 ${data.solvedTeamsRate.toFixed(1)}%` : '暂无队伍' });
     kpi('average', '队均过题', data.averageSolved, { format: (v) => v.toFixed(1), unit: '题' });
     kpi('recent', '近 10 分钟提交', data.recentSubmissions, { note: `其中通过 ${thousands(data.recentAccepted)}` });
     const totalMinutes = Math.round((data.endAt - data.beginAt) / 60_000);
@@ -267,19 +194,15 @@ function render() {
     verdictPanel(data.verdicts, data.submissions);
     systemPanel(data.system);
     chart(data.trend, totalMinutes);
-    const freeze = $('freeze');
     const lockShown = data.lockAt && data.lockAt < data.endAt;
-    freeze.hidden = !lockShown;
     $('begin-at').textContent = `开始 ${timeOfDay(data.beginAt)}`;
     $('end-at').textContent = `结束 ${timeOfDay(data.endAt)}`;
     $('lock-at').textContent = lockShown ? `封榜 ${timeOfDay(data.lockAt)}` : '';
     if (lockShown) {
         const share = (data.endAt - data.lockAt) / (data.endAt - data.beginAt);
-        freeze.style.width = `${share * 100}%`;
         placeLockMark(1 - share);
     }
-    $('updated').textContent = `含封榜后结果，请勿向选手展示 · 更新于 ${timeWithSeconds(data.serverTime)}`;
-    firstRender = false;
+    $('updated').textContent = `更新于 ${timeWithSeconds(data.serverTime)}`;
 }
 
 /** Puts the freeze time under its point on the bar, kept clear of the start and end times. */
@@ -306,14 +229,14 @@ function tick() {
             $('clock').textContent = clock(data.beginAt - now);
             $('remain-label').textContent = '比赛时长';
             $('remain').textContent = clock(total);
-            $('progress').style.width = '0%';
+            $('progress').value = 0;
         } else {
             const elapsed = Math.min(total, now - data.beginAt);
             $('clock-label').textContent = '已进行';
             $('clock').textContent = clock(elapsed);
             $('remain-label').textContent = now >= data.endAt ? '比赛已结束' : '剩余';
             $('remain').textContent = clock(data.endAt - Math.min(now, data.endAt));
-            $('progress').style.width = `${(elapsed / total) * 100}%`;
+            $('progress').value = elapsed / Math.max(total, 1) * 100;
         }
         // The status changes with the clock between polls (start, freeze, end).
         const status = now < data.beginAt ? 'before' : now >= data.endAt ? 'ended' : data.lockAt && now >= data.lockAt ? 'frozen' : 'running';
@@ -335,22 +258,35 @@ async function poll() {
     }
 }
 
-// Fullscreen needs a user action: the button, a click on the page or F; Esc leaves.
+// F and the button toggle fullscreen. Esc exits through the browser.
 const full = $('full');
-const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}));
+async function toggleFull() {
+    const feedback = $('full-status');
+    feedback.textContent = '';
+    try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else if (document.fullscreenEnabled) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        else feedback.textContent = '当前浏览器未启用全屏';
+    } catch {
+        feedback.textContent = '未能切换全屏，请使用浏览器的全屏菜单';
+    }
+}
 full.addEventListener('click', (event) => { event.stopPropagation(); toggleFull(); });
-document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); });
+document.addEventListener('click', () => { if (!document.fullscreenElement) toggleFull(); });
 window.addEventListener('keydown', (event) => { if (event.key.toLowerCase() === 'f' && !event.ctrlKey && !event.metaKey && !event.altKey) toggleFull(); });
 document.addEventListener('fullscreenchange', () => {
     document.body.classList.toggle('fullscreen', !!document.fullscreenElement);
     full.textContent = document.fullscreenElement ? '退出全屏' : '全屏';
 });
-let idle = 0;
-const active = () => { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('idle'), 3000); };
-window.addEventListener('pointermove', active, { passive: true });
-active();
+let idleTimer;
+function showControls() {
+    document.body.classList.remove('idle');
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => document.body.classList.add('idle'), 3000);
+}
+window.addEventListener('pointermove', showControls, { passive: true });
+showControls();
 
-// Panels fit their rows to the space, so lay them out again when the window changes size.
 let resizeFrame = 0;
 window.addEventListener('resize', () => { cancelAnimationFrame(resizeFrame); resizeFrame = requestAnimationFrame(render); });
 setInterval(tick, 250);

@@ -75,7 +75,7 @@ function setup(saved = new Map<string, any>(), config: Record<string, unknown> =
     };
     const ctx: any = {
         db: { collection: (name: string) => (name === 'status' ? { find: () => ({ toArray: async () => state.judges }) }
-            : name.startsWith('xcpcio.resolver.') || name.startsWith('xcpcio.ccs.') || name.startsWith('xcpcio.screens') || name === 'xcpcio.ceremony' || name.startsWith('xcpcio.live')
+            : name.startsWith('xcpcio.resolver.') || name.startsWith('xcpcio.ccs.') || name.startsWith('xcpcio.screens') || name.startsWith('xcpcio.live')
             || name === 'xcpcio.presence' || name === 'iplogin' || name === 'user' || name === 'vuser' ? resolverDb.db.collection(name as any) : collection) },
         Route: (name: string, _path: string, handler: any) => { routes.set(name, handler); },
         Connection: (name: string, _path: string, handler: any) => { routes.set(name, handler); },
@@ -257,19 +257,19 @@ describe('Hydro 数据与权限', () => {
             hydro.Hydro = previous;
         }
     }, 10_000);
-    it('removes the certificate routes while preserving results, awards exports and ceremony routes', async () => {
+    it('removes retired certificate, slideshow and integrity routes while preserving results and awards exports', async () => {
         const app = setup();
         await app.init();
-        expect(app.routeNames().filter(name => name.includes('certificate'))).toEqual([]);
+        expect(app.routeNames().filter(name => /certificate|ceremony|integrity/.test(name))).toEqual([]);
         expect(app.routeNames()).toEqual(expect.arrayContaining([
-            'contest_xcpcio_results', 'contest_xcpcio_results_export', 'contest_xcpcio_ceremony', 'contest_xcpcio_ceremony_pptx',
+            'contest_xcpcio_results', 'contest_xcpcio_results_export',
         ]));
     });
 
     it('clears legacy certificate records across domains without changing other collections, even on repeated startups', async () => {
         const { db, tables } = previewDatabase();
         const retired = ['xcpcio.certificates', 'xcpcio.certificates.issued', 'xcpcio.certificates.assets'];
-        const retained = ['xcpcio.results.snapshots', 'xcpcio.results.chunks', 'xcpcio.ceremony', 'xcpcio.certificates.archive'];
+        const retained = ['xcpcio.results.snapshots', 'xcpcio.results.chunks', 'xcpcio.ceremony', 'xcpcio.integrity.cases', 'xcpcio.certificates.archive'];
         const records = ['system', 'regional'].map(domainId => ({ _id: domainId + '/contest', domainId }));
         for (const name of [...retired, ...retained]) {
             tables.set(name, new Map(records.map(record => [record._id, { ...record }])));
@@ -878,11 +878,12 @@ describe('Hydro Resolver routes', () => {
         // The console page is the built ICPC Live admin, told where its backend is.
         const page = app.live('_admin_page'); page.user.own = () => true;
         await page.get('system', tid());
-        expect(page.response.type).toBe('text/html');
-        expect(page.response.body).toContain(`"adminApi":"/d/system/contest/${tid()}/live/api/admin"`);
+        expect(page.response.template).toBe('xcpcio_live_admin.html');
+        expect(page.response.body.entry).toMatch(/^\/hydro-live\/admin\/assets\//);
+        expect(page.response.body.bootstrap).toContain(`"adminApi":"/d/system/contest/${tid()}/live/api/admin"`);
         // Its overlay preview does not depend on the OBS token.
-        expect(page.response.body).toContain(`"overlay":"/d/system/contest/${tid()}/live/preview"`);
-        expect(page.response.body).toContain("e.data==='ping'");
+        expect(page.response.body.bootstrap).toContain(`"overlay":"/d/system/contest/${tid()}/live/preview"`);
+        expect(page.response.body.bootstrap).toContain("e.data==='ping'");
 
         // Before the start the overlay knows the clock, but no teams (like the public board);
         // the director still sees them, to prepare team views.
@@ -1181,7 +1182,7 @@ describe('闭幕式观众与设备路由', () => {
         state.started = false;
         await expect(display(admin, true)).rejects.toThrow('比赛开始后');
     });
-    it('protects slides and photo changes, serves an opaque photo anonymously and persists ceremony appearance independently', async () => {
+    it('protects photo changes and serves opaque resolver photos anonymously', async () => {
         const app = setup(); await app.init();
         const tid = state.contest.docId;
         const owner = async (name: string) => {
@@ -1190,18 +1191,8 @@ describe('闭幕式观众与设备路由', () => {
             h.user.own = () => true; await h.prepare('system', tid);
             return h;
         };
-        const ceremony = await owner('contest_xcpcio_ceremony');
-        const config = { theme: 'red', boards: ['all'], header: 8 };
-        await ceremony.post('system', JSON.stringify(config), true);
-        expect(ceremony.response.body.title).toBe(state.contest.title);
         const logos = JSON.parse(fs.readFileSync(path.join(__dirname, '../logos/index.json'), 'utf8')).names;
         const image = fs.readFileSync(path.join(__dirname, '../logos/' + logos['南京晓庄学院'] + '.webp'));
-        const background = await owner('contest_xcpcio_ceremony_background');
-        await background.post('system', image.toString('base64'));
-        await background.get(); expect(background.response.body).toEqual(image);
-        await ceremony.get('system');
-        const saved = JSON.parse(ceremony.response.body.runtimeJson);
-        expect(saved.config).toMatchObject(config); expect(saved.background).toContain('/ceremony/background');
         const edit = await owner('contest_resolver_photos');
         await expect(edit.post('system', 77, image.toString('base64'))).rejects.toThrow('未参加');
         state.entries[0].attend = 1;
