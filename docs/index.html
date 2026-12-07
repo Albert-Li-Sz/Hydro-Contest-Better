@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Hydro Contest Better v1.1.0 办赛手册。了解如何安装升级、核对观众视角与选手视角、配对并遥控场馆大屏、使用原版 2D 或两代 CCPCOJ 风格滚榜、导出可编辑的颁奖 PowerPoint，以及配置答疑、气球、打印和直播。">
+  <meta name="description" content="Hydro Contest Better v1.2.0 办赛手册。了解如何安装升级、设置奖牌和奖杯名额、使用裁判台与 Markdown 答疑、配对场馆大屏，以及配置榜单、滚榜、打印和直播。">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1b1b1f" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <script>try{const t=localStorage.getItem("hcb-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
-  <title>Hydro Contest Better 操作手册</title>
+  <title>Hydro Contest Better v1.2.0 操作手册</title>
   <link rel="stylesheet" href="./manual.css">
   <script src="./manual.js" defer></script>
 </head>
@@ -25,7 +25,7 @@
         <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/main/docs/usage.md">完整文档</a>
       </nav>
       <div class="nav-tools">
-        <a class="version-pill" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.1.0" title="下载 v1.1.0">v1.1.0</a>
+        <a class="version-pill" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.2.0" title="下载 v1.2.0">v1.2.0</a>
         <button class="icon-btn theme-toggle" type="button" aria-label="切换深色模式"><svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v2M12 20.5v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1.5 12h2M20.5 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/></svg></button>
         <a class="icon-btn" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better" aria-label="GitHub 仓库" title="GitHub 仓库"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.07 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3"/></svg></a>
       </div>
@@ -43,6 +43,7 @@
         <div class="sidebar-group">
           <p>开始</p>
           <a href="#start">入口与角色</a>
+          <a href="#release">v1.2.0 更新</a>
           <a href="#install">安装与升级</a>
           <a href="#configuration">比赛配置与工作台</a>
         </div>
@@ -63,10 +64,9 @@
         </div>
         <div class="sidebar-group">
           <p>赛后</p>
-          <a href="#jury-integrity">裁判操作与诚信复核</a>
+          <a href="#jury">裁判操作</a>
           <a href="#resolver">赛后滚榜</a>
           <a href="#results">成绩快照与导出</a>
-          <a href="#ceremony">颁奖幻灯片与离线播放</a>
           <a href="#cleanup">赛后清理</a>
         </div>
         <div class="sidebar-group">
@@ -81,10 +81,10 @@
     <div class="content">
     <main id="manual">
       <header class="hero">
-        <a class="hero-badge" href="#install"><span>v1.1.0</span>升级说明与下载</a>
+        <a class="hero-badge" href="#release"><span>v1.2.0</span>本版更新</a>
         <h1><span class="name">Hydro Contest Better</span><br>比赛操作手册</h1>
         <p class="tagline">Hydro OJ 的 ACM 办赛插件。从安装插件、配置比赛，到现场投屏、气球配送、打印、直播、赛后滚榜和闭幕式颁奖。</p>
-        <p class="meta">适用于插件 v1.1.0 · Hydro 5.x · Node.js 22+ · 截图使用演示比赛数据，点击配图可查看原图</p>
+        <p class="meta">适用于插件 v1.2.0 · Hydro 5.x · Node.js 22+ · 截图使用演示比赛数据，点击配图可查看原图</p>
         <div class="actions">
           <a class="btn btn-brand" href="#configuration">开始配置比赛</a>
           <a class="btn btn-alt" href="#install">安装与升级</a>
@@ -96,8 +96,8 @@
         <a class="feature" href="#screens"><span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><strong>现场大屏</strong><span>二十余种画面轮播，配对场馆屏幕后远程翻页、暂停并查看缩略图。</span></a>
         <a class="feature" href="#balloons"><span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15c3.3 0 6-3 6-6.5S15.3 2 12 2 6 4.9 6 8.5 8.7 15 12 15z"/><path d="M12 15l-1 2h2l-1-2zM12 17c0 2-2 2.5-2 5"/></svg></span><strong>气球与打印</strong><span>志愿者手机领取配送任务，新气球自动打小票；选手代码按座位打印。</span></a>
         <a class="feature" href="#broadcast"><span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg></span><strong>直播与 OBS</strong><span>ICPC Live 导播台与透明背景画面，录制屏幕和摄像头，制作反应视频。</span></a>
-        <a class="feature" href="#resolver"><span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M6 17V10M11 17V5M16 17v-4M21 17V8"/></svg></span><strong>滚榜与颁奖</strong><span>带队伍照片的 Resolver 滚榜，奖区跳转，离线颁奖幻灯片。</span></a>
-        <a class="feature" href="#jury-integrity"><span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><strong>裁判与诚信复核</strong><span>查看改判记录、比对相似代码并核验录像。</span></a>
+        <a class="feature" href="#resolver"><span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M6 17V10M11 17V5M16 17v-4M21 17V8"/></svg></span><strong>滚榜与颁奖</strong><span>带队伍照片的 Resolver 滚榜，奖区跳转和可打印的颁奖台本。</span></a>
+        <a class="feature" href="#jury"><span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><strong>裁判操作</strong><span>暂缓公布结果、登记补时和查看改判记录。</span></a>
       </nav>
 
       <section id="start" aria-labelledby="start-heading">
@@ -115,25 +115,35 @@
         </figure>
       </section>
 
+      <section id="release" aria-labelledby="release-heading">
+        <h2 id="release-heading">v1.2.0 更新</h2>
+        <ul>
+          <li>在比赛配置中直接填写金、银、铜牌及冠亚季军奖杯的数量，并选择并列同奖、冠亚季军奖杯、一血奖和打星参与一血奖。<a href="#configuration">赛制与奖项</a></li>
+          <li>在「公开与访问」中，「视频公开与下载权限」等按钮位于对应类别的设置下方。管理页面的菜单、按钮、表格和弹窗已与 Hydro 主题统一。<a href="#configuration">公开与访问</a></li>
+          <li>裁判台可按操作类型切换页面。答疑台支持用 Markdown 回复队伍或发布公告，选手可在比赛题目页阅读排版后的内容。<a href="#jury">裁判操作</a> · <a href="#clarifications">答疑与公告</a></li>
+          <li>本版移除了颁奖幻灯片和诚信复核。比赛结束后可在成绩页导出获奖名单，在滚榜播放页的「颁奖台本」中查看揭晓顺序。<a href="#resolver">赛后滚榜</a></li>
+        </ul>
+      </section>
+
       <section id="install" aria-labelledby="install-heading">
         <h2 id="install-heading">安装与升级</h2>
         <p>使用运行 Hydro 的系统账号执行命令。需要 Hydro 5.x、Node.js 22 或以上。用 PM2 管理 Hydro 时，默认进程名为 <code>hydrooj</code>。</p>
-        <p>从 v1.1.0 发布页下载 <code>hydro-scoreboard-xcpcio-plus-1.1.0.tgz</code> 和同名 <code>.sha256</code> 校验文件，放在同一个目录。<a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.1.0">v1.1.0 下载</a></p>
-        <p>从 v1.0.0 升级时，在新目录解压 v1.1.0 安装包并运行 <code>upgrade</code>，完成后刷新主持端和场馆大屏。</p>
+        <p>将安装包与 SHA-256 校验文件下载到同一个目录。<a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/download/v1.2.0/hydro-scoreboard-xcpcio-plus-1.2.0.tgz">下载 v1.2.0 安装包</a> · <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/download/v1.2.0/hydro-scoreboard-xcpcio-plus-1.2.0.tgz.sha256">下载校验文件</a> · <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.2.0">发布说明</a></p>
+        <p>已安装 v1.1.0 或更早版本时，在新目录解压 v1.2.0 安装包，按下方步骤运行 <code>upgrade</code>。Hydro 重启后刷新管理页面、主持端和场馆大屏。</p>
 
         <p><strong>从带获奖证书功能的早期版本升级</strong>　升级后首次启动 Hydro 时，插件会永久清除历届比赛的证书配置、签发记录和上传素材。需要留档时，请在升级前备份这三类数据。旧领取链接和验真二维码随功能移除而失效。</p>
 
         <h3>校验并解压</h3>
-        <pre><code>sha256sum -c hydro-scoreboard-xcpcio-plus-1.1.0.tgz.sha256 &amp;&amp;
-  mkdir -p xcpcio-v1.1.0 &amp;&amp;
-  tar -xzf hydro-scoreboard-xcpcio-plus-1.1.0.tgz -C xcpcio-v1.1.0</code></pre>
+        <pre><code>sha256sum -c hydro-scoreboard-xcpcio-plus-1.2.0.tgz.sha256 &amp;&amp;
+  mkdir -p xcpcio-v1.2.0 &amp;&amp;
+  tar -xzf hydro-scoreboard-xcpcio-plus-1.2.0.tgz -C xcpcio-v1.2.0</code></pre>
 
         <figure class="guide-shot">
           <a href="./images/manual/install-archive.svg"><img src="./images/manual/install-archive.svg" width="840" height="262" loading="lazy" alt="终端示例中的 SHA-256 校验显示 OK，解压后可找到 package/install.sh"></a>
           <figcaption>校验结果显示 OK 后再解压。进入新目录，确认 package 下有 install.sh。</figcaption>
         </figure>
         <h3>首次安装</h3>
-        <pre><code>bash xcpcio-v1.1.0/package/install.sh install</code></pre>
+        <pre><code>bash xcpcio-v1.2.0/package/install.sh install</code></pre>
         <p>脚本将插件复制到 <code>$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus</code>，执行 <code>hydrooj addon add</code>，然后重启 Hydro。</p>
         <figure class="guide-shot">
           <a href="./images/manual/install-choice.svg"><img src="./images/manual/install-choice.svg" width="840" height="298" loading="lazy" alt="首次安装选 install，已有安装从新包执行 upgrade，两种方式都要验证比赛入口"></a>
@@ -143,7 +153,7 @@
           <summary>手动安装到新目录</summary>
           <pre><code>addon_dir="$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
 mkdir -p "$addon_dir"
-tar -xzf hydro-scoreboard-xcpcio-plus-1.1.0.tgz -C "$addon_dir" --strip-components=1
+tar -xzf hydro-scoreboard-xcpcio-plus-1.2.0.tgz -C "$addon_dir" --strip-components=1
 hydrooj addon add "$addon_dir"
 pm2 restart hydrooj</code></pre>
           <figure class="guide-shot">
@@ -153,7 +163,7 @@ pm2 restart hydrooj</code></pre>
         </details>
 
         <h3>已有安装时升级</h3>
-        <pre><code>bash xcpcio-v1.1.0/package/install.sh upgrade
+        <pre><code>bash xcpcio-v1.2.0/package/install.sh upgrade
 pm2 status hydrooj</code></pre>
         <p>在浏览器打开 Hydro 首页和一场 ACM 比赛，确认榜单、滚榜和大屏入口可用。自定义目录用 <code>--dir</code> 指向原安装位置，非默认 PM2 进程用 <code>--service</code>。容器部署用 <code>--no-restart</code>，然后通过容器管理方式重启 Hydro。</p>
         <figure class="guide-shot">
@@ -173,27 +183,27 @@ pm2 status hydrooj</code></pre>
 
       <section id="configuration" aria-labelledby="configuration-heading">
         <h2 id="configuration-heading">比赛配置与工作台</h2>
-        <p>打开一场 ACM 比赛，用比赛所有者或有「编辑比赛」权限的账号进入右侧菜单的「比赛配置与工作台」。电脑上从左侧选择分类，手机上点标题下的分类。复制当前地址即可让另一位比赛管理员直达同一组设置。</p>
+        <p>打开一场 ACM 比赛，用比赛所有者或有「编辑比赛」权限的账号进入右侧菜单的「比赛配置与工作台」。电脑上从右侧菜单选择分类，手机上从页面顶部切换。复制当前地址即可让另一位比赛管理员直达同一组设置。</p>
         <ol>
-          <li><strong>赛制与奖项。</strong>选择赛制，核对确认框中的规则后应用。在「奖牌与奖杯」套用模板，核对分母、取整方法和金银铜名额。按学校或参赛资格自动分榜，也可从「编辑手动分榜」「各榜奖项」「特别奖」打开对应编辑区。简单开关即时保存，完整分榜表单请点击「保存设置」。</li>
+          <li><strong>赛制与奖项。</strong>选择赛制，核对确认框中的规则后应用。在「奖牌与奖杯」填写金银铜牌和各档奖杯数量，按需开启冠亚季军奖杯、一血奖及打星参与一血奖。「并列同奖」同时设置奖牌和奖杯。勾选后两者均共享，取消勾选后奖牌按名额颁发，奖杯优先给最后一题通过较早的队伍，通过时间也相同则共享。奖牌、奖杯的规则可在「榜单规则与奖项」分别设置，两者不同时工作台显示半选。按学校或参赛资格自动分榜，也可从「编辑手动分榜」「各榜奖项」「特别奖」打开对应编辑区。简单开关即时保存，完整分榜表单请点击「保存设置」。</li>
           <li><strong>公开与访问。</strong>逐项检查公开榜单、学校显示、CCS API、比赛中公开选手屏幕和反应视频。将指针移到问号上，或者用 Tab 聚焦、在手机上轻点问号即可查看说明。按 Esc 或点到其他位置收起。复制公开链接后可用未登录窗口检查观众看到的内容。</li>
         </ol>
         <figure class="guide-shot">
-          <a href="./images/manual/contest-control.jpg"><img src="./images/manual/contest-control.jpg" width="1170" height="698" loading="lazy" alt="比赛配置左侧分类和赛制、同分、奖牌及分榜表单"></a>
+          <a href="./images/manual/contest-control.jpg"><img src="./images/manual/contest-control.jpg" width="1272" height="1249" loading="lazy" alt="赛制与奖项页面显示六个数量栏、四个开关和右侧分类菜单"></a>
           <figcaption>赛制与奖项。选择预设后，可继续调整当前比赛的单项规则。</figcaption>
         </figure>
         <figure class="guide-shot">
-          <a href="./images/manual/control-access-help.jpg"><img src="./images/manual/control-access-help.jpg" width="1170" height="350" loading="lazy" alt="公开与访问分类中展开的选手屏幕公开提示"></a>
+          <a href="./images/manual/control-access-help.jpg"><img src="./images/manual/control-access-help.jpg" width="1272" height="716" loading="lazy" alt="公开与访问按类别列出设置，画面与视频底部有视频公开与下载权限按钮"></a>
           <figcaption>公开选手屏幕与公开反应视频分别控制。悬停或聚焦问号可查看开关的影响。</figcaption>
         </figure>
         <ol start="3">
           <li><strong>现场服务。</strong>开启气球或小票，设定封榜后是否暂缓配送，在「气球颜色与小票分单」配置具体颜色和打印规则。开启「允许选手打印」后，系统管理员可以从「打印设备与队列」连接现场打印客户端。「答疑分工与封榜提醒」用于维护回复模板及答疑员链接。</li>
           <li><strong>采集与播出。</strong>开启画面采集，按需开启摄像头。从这里进入采集设备、设备试录、视频版式或媒体机连接。要布置会场屏幕或 OBS，请进入「大屏画面与链接」或「直播导播与 OBS」。</li>
-          <li><strong>录制与存储。</strong>分别设置提交片段和全程留档的屏幕、摄像头画质。填入赛场上行带宽后查看峰值占用圆环和各来源的存储占比，最后点击「保存录制设置」。采集页的「录制设置」读取同一份配置。详见<a href="./media-worker.html#screen-archive">双路留档与容量估算</a>。</li>
+          <li><strong>录制与存储。</strong>分别设置提交片段和全程留档的屏幕、摄像头画质。填入赛场上行带宽后查看峰值上行占用率和各来源的存储占比，最后点击「保存录制设置」。采集页的「录制设置」读取同一份配置。详见<a href="./media-worker.html#screen-archive">双路留档与容量估算</a>。</li>
           <li><strong>赛事工作台。</strong>现场工作人员按任务打开机位、答疑、气球或评测页面。赛后在「重测复核」检查变更，在「成绩快照与导出」保存、比较或导出结果。解除封榜按钮在比赛结束且榜单仍封榜时出现，执行后观众即可看到最终成绩。</li>
         </ol>
         <figure class="guide-shot">
-          <a href="./images/manual/control-work.jpg"><img src="./images/manual/control-work.jpg" width="1170" height="423" loading="lazy" alt="赛事工作台中的赛场运行、成绩与复核、观看比赛和比赛管理入口"></a>
+          <a href="./images/manual/control-work.jpg"><img src="./images/manual/control-work.jpg" width="1272" height="945" loading="lazy" alt="赛事工作台中的赛场运行、成绩与复核、观看比赛和比赛管理入口"></a>
           <figcaption>比赛级操作使用本场权限。座位管理、评测机调度、批量重测和打印设备入口仅对系统管理员显示。</figcaption>
         </figure>
       </section>
@@ -204,19 +214,19 @@ pm2 status hydrooj</code></pre>
         <p>在当前域的控制面板打开「Onsite 名单管理」，点「导入名单」选择 Onsite Toolkit JSON 文件或粘贴数组。可同时选择本域的多场比赛。点「预览导入」，核对每行的新建、更新或冲突结果，再点「确认导入」。按名单编号识别已有账号。</p>
         <p>用登录名、学校、座位或 IP 搜索账号，点「修改」可调整队员、教练、座位、IP 登录地址和所选比赛的正式或打星资格。删除账号需管理员密码。</p>
         <h3 id="school-logos">管理学校校徽</h3>
-        <p>在控制面板打开「校徽管理」，按学校或别名搜索。添加或修改时填写校名，可每行录入一个别名，选择 PNG、JPEG 或 WebP 图片。增强榜、大屏、滚榜和颁奖导出使用同一套校徽。删除校徽会同时解除该校的别名匹配。</p>
+        <p>在控制面板打开「校徽管理」，按学校或别名搜索。添加或修改时填写校名，可每行录入一个别名，选择 PNG、JPEG 或 WebP 图片。增强榜、大屏和滚榜使用同一套校徽。删除校徽会同时解除该校的别名匹配。</p>
 
         <ol>
           <li>在 Hydro 创建 ACM 比赛，录入题目、开始时间、结束时间和封榜时间。需要打印时在比赛设置开启「允许打印」。</li>
           <li>核对选手显示名、学校字段和正式参赛资格。需要座位图、配送或打印分区时，使用 onsite-toolkit 导入座位号，例如 <code>A-01</code>、<code>B-12</code>。</li>
           <li>从比赛右侧菜单打开「榜单规则与奖项」（增强榜页的「榜单规则与奖项」同样可以进入）。只有主榜默认存在。按需开启学校榜、正式资格榜，或创建手动分榜并筛选、勾选成员。</li>
-          <li>选择同分规则：「Hydro 规则」罚时精确到秒；「ICPC 区域赛规则」罚时按分钟计，再比最后一题通过时间，仍相同则并列；「CCPC 规则」罚时按分钟计，题数和总用时相同即并列。设置赛事默认奖项，名额可按固定数量、比例或金牌倍数计算。比例分母可选过题、有提交或全部正式队，取整可选各档分别取整或累计取整。ICPC World Finals 模板还会生成三档 Honors。奖牌和奖杯（默认冠军、亚军、季军）可按队伍名次或学校名次颁发，奖杯并列时可让最晚通过早者得或共享。在「各榜奖项」展开目标榜并勾选「单独设置此榜奖项」，可独立配置金银铜、并列同奖、一血和奖杯。增强榜、滚榜、大屏、直播、CCS API 和成绩导出共用这些规则。</li>
+          <li>选择同分规则：「Hydro 规则」罚时精确到秒；「ICPC 区域赛规则」罚时按分钟计，再比最后一题通过时间，仍相同则并列；「CCPC 规则」罚时按分钟计，题数和总用时相同即并列。设置赛事默认奖项，名额可按固定数量、比例或金牌倍数计算。比例分母可选过题、有提交或全部正式队，取整可选各档分别取整或累计取整。开启 Honors 后会按 WF place 生成三档荣誉奖。奖牌和奖杯（默认冠军、亚军、季军）可按队伍名次或学校名次颁发，奖杯并列时可让最晚通过早者得或共享。在「各榜奖项」展开目标榜并勾选「单独设置此榜奖项」，可独立配置金银铜、并列同奖、一血和奖杯。增强榜、滚榜、大屏、直播、CCS API 和成绩导出共用这些规则。</li>
           <li>比赛当天的常用设置集中在比赛右侧菜单的「比赛配置与工作台」：一键切换 Hydro、ICPC 区域赛或 CCPC 赛制，修改奖项、封榜与公开、分榜、气球、打印和画面采集，滚榜结束后解除封榜。CCPC 赛制开启封榜前隐藏题号（过题达到门槛才显示题号，每队格子按各自顺序排列）、过题后忽略再次提交、统一的一血气球和每队各自配色。</li>
           <li>在「特别奖」添加最佳女队、顽强拼搏奖或优胜奖。先选榜单和评奖方式，再核对打星资格、最少队数、成绩线、是否排除奖牌队及获奖队数。保存后在成绩页核对获奖名单。</li>
           <li>按赛事需求设置「公开榜单」「向所有观众显示学校」和「替换原生榜单」并保存。</li>
         </ol>
         <figure class="guide-shot">
-          <a href="./images/manual/scoreboard-settings.jpg"><img src="./images/manual/scoreboard-settings.jpg" width="1190" height="746" loading="lazy" alt="榜单与奖项设置中的同分规则、奖牌名额和自动分榜选项"></a>
+          <a href="./images/manual/scoreboard-settings.jpg"><img src="./images/manual/scoreboard-settings.jpg" width="1272" height="716" loading="lazy" alt="榜单与奖项设置中的同分规则、奖牌名额和自动分榜选项"></a>
           <figcaption>赛前先在「榜单规则与奖项」设定同分规则和奖牌名额，再选择需要生成的分榜。</figcaption>
         </figure>
         <p>在比例模式下，金、银、铜每档都可单独选「%」或「队」。勾选「允许打星队获奖牌」后，至少过一题的打星队按严格领先它的正式队数加一判断奖区。名次仍显示星号，正式队的名额与比例分母保持原值。打星队的一血资格和优胜奖的最低过题数可分别设置。<a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/main/docs/usage.md#规则">完整计分与奖项规则</a></p>
@@ -233,14 +243,14 @@ pm2 status hydrooj</code></pre>
         <h2 id="presence-heading">机位签到与监控</h2>
         <p>系统管理员在「用户、队伍与座位 → 座位与 IP」可粘贴两列账号与座位号，或账号与 IP，列间用 Tab 分隔。选比赛后点覆盖统计可核对已录、未录和未匹配名单，已知网段时可仅填末段 IP，按 Enter 进入下一行。点「打印密码条」，在浏览器选择含「账号、口令」或「Account,Password」表头的 CSV/TSV，按本场队名、学校与座位打印带裁切线的 A4 密码条。口令只在本机读取。</p>
         <p>比赛管理员在「收集机位 IP」填写允许的网段后，可将本场免登录登记链接交给选手。选手在比赛机输入本队账号即可登记，页面显示队名。收集在开赛前十分钟截止，已手工绑定的机位受到保护。插件的 <code>timeZone</code> 设置会场时区，默认 <code>Asia/Shanghai</code>。</p>
-        <p>在比赛侧边栏打开「机位签到与监控」。座位图按考场排列，每格显示一支队伍，颜色表示在线、可能离线、离线或未登录。启用画面采集后，格内显示「采集中」「已连接未采集」或「未连接」。只要独立采集窗口持续共享屏幕，选手切换标签、最小化或关闭比赛页都保持「采集中」。</p>
+        <p>在比赛侧边栏打开「机位签到与监控」。座位图按考场排列，每格显示一支队伍，状态文字标明在线、可能离线、离线或未登录。启用画面采集后，格内显示「采集中」「已连接未采集」或「未连接」。只要独立采集窗口持续共享屏幕，选手切换标签、最小化或关闭比赛页都保持「采集中」。</p>
         <ol>
-          <li>开赛前让选手登录并打开比赛页面。页面顶部的「签到」显示已打开比赛页面的队伍数，虚线格子是还没签到的队伍。</li>
+          <li>开赛前让选手登录并打开比赛页面。页面顶部的「签到」显示已打开比赛页面的队伍数，还没签到的队伍标为「未签到」。</li>
           <li>比赛进行中关注右侧告警：两支队伍同一 IP（换座或共用电脑）、IP 与座位绑定不符、离线、未登录、10 分钟内换了 IP、画面采集未连接、浏览器过旧。点击告警或格子查看详情。</li>
           <li>需要值守时点「声音」，出现新的同一 IP、IP 不符或离线告警会响铃。</li>
         </ol>
         <figure class="guide-shot">
-          <a href="./images/manual/presence-seat-map.jpg"><img src="./images/manual/presence-seat-map.jpg" width="840" height="605" loading="lazy" alt="按考场排列的座位格，以及在线、离线和未登录的队伍数量"></a>
+          <a href="./images/manual/presence-seat-map.jpg"><img src="./images/manual/presence-seat-map.jpg" width="1272" height="716" loading="lazy" alt="机位签到页按考场列出座位和采集状态，右侧告警标明涉及的机位与 IP"></a>
           <figcaption>先看考场汇总，再按座位定位异常队伍。格内同时显示签到与采集状态。</figcaption>
         </figure>
         <p>IP 与座位的比对来自 onsite-toolkit 的 IP 登录。座位或 IP 绑定有误时，系统管理员在「用户、队伍与座位 → 座位与 IP」修正。</p>
@@ -250,12 +260,16 @@ pm2 status hydrooj</code></pre>
         <h2 id="clarifications-heading">答疑与公告</h2>
         <ol>
           <li>在比赛侧边栏打开「答疑与公告」。选手继续在 Hydro 原生比赛题目页提问。待回复队列会显示题号、队伍、座位与等待时长。开启提示音后，答疑台在后台标签页中也会继续刷新并响铃。</li>
-          <li>先点「标记处理中」，再选标准回复或填写文字。需要向全体解释时，另填公开稿后发送。公开稿进入大屏的「比赛公告滚动」，也可推送至直播字幕。</li>
+          <li>先点「标记处理中」，再选标准回复或用 Markdown 编写解答。需要向全体解释时，另填公开稿后发送。公开稿进入大屏的「比赛公告滚动」，也可推送至直播字幕。</li>
           <li>在「设置」给各题出题人生成答疑员链接，或启用自动封榜提醒。换人时可更换或删除旧链接。</li>
         </ol>
         <figure class="guide-shot">
-          <a href="./images/manual/clarification-reply.jpg"><img src="./images/manual/clarification-reply.jpg" width="1164" height="613" loading="lazy" alt="答疑台左侧选择待回复问题，右侧提供认领、回复模板和私下回复"></a>
-          <figcaption>点开提问，先标记处理中，再在右侧答复该队。</figcaption>
+          <a href="./images/manual/clarification-reply.jpg"><img src="./images/manual/clarification-reply.jpg" width="1272" height="1174" loading="lazy" alt="答疑台显示待回复队列、当前提问、回复模板和 Markdown 私下回复框"></a>
+          <figcaption>在待回复队列点开提问，标记处理中后，可在提问详情中用 Markdown 答复该队。</figcaption>
+        </figure>
+        <figure class="guide-shot">
+          <a href="./images/manual/clarification-markdown.jpg"><img src="./images/manual/clarification-markdown.jpg" width="1272" height="873" loading="lazy" alt="答疑台已回复队列，裁判用加粗强调按行读取，并用列表和行内代码给出 C++ 与 Python 的读取方法"></a>
+          <figcaption>切换到「已回复」并选择提问，可查看该队收到的裁判回复。选手在比赛题目页可以看到相同的 Markdown 排版。</figcaption>
         </figure>
         <p><a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/main/docs/usage.md#答疑台">答疑台使用说明</a></p>
       </section>
@@ -307,8 +321,8 @@ pm2 status hydrooj</code></pre>
           <li>把设置中的「配送员链接」发给志愿者。用手机打开即可查看并标记送达，不需要 Hydro 账号；链接可随时作废重建。</li>
         </ol>
         <figure class="guide-shot">
-          <a href="./images/manual/balloons-dispatch.jpg"><img src="./images/manual/balloons-dispatch.jpg" width="1164" height="745" loading="lazy" alt="气球配送界面按考场和题目汇总待配送气球，下方可以按队伍操作"></a>
-          <figcaption>点表格里的数量可筛选考场与题目。送到座位后，在对应队伍卡片上标记。</figcaption>
+          <a href="./images/manual/balloons-dispatch.jpg"><img src="./images/manual/balloons-dispatch.jpg" width="1272" height="716" loading="lazy" alt="气球配送页按考场和题目列出尚待配送的气球，右侧和底部显示合计"></a>
+          <figcaption>点击表格中考场与题目交叉处的数量，即可筛出对应的配送任务。送到座位后，回到任务中标记送达。</figcaption>
         </figure>
         <h3>小票机模式</h3>
         <ol>
@@ -331,9 +345,9 @@ pm2 status hydrooj</code></pre>
           <li>复制设置页的「直播画面」链接。在 OBS 添加「浏览器」来源，填写链接，宽高设为 <strong>1920 × 1080</strong>。需要隐藏状态条时，在链接末尾加 <code>?noStatus</code>。</li>
           <li>控制台可单独开启首解快报、奖牌线追踪或单题战况，默认全部关闭。开启 CCPC 封榜前隐藏题号模式时，直播画面自动隐藏未公开槽位的字母题号、气球色、首解快报与单题战况，并在达到公开门槛或封榜后自动恢复。OBS 浏览器来源支持透明背景，可与比赛视频叠加。</li>
         </ol>
-        <figure class="guide-shot"><a href="./images/manual/live-workspace.jpg"><img src="./images/manual/live-workspace.jpg" width="1272" height="541" loading="lazy" alt="导播台入口在上方，下方的 OBS 面板提供复制链接和浏览器源设置"></a><figcaption>在上方打开导播台，在下方复制直播画面链接。展开 OBS 浏览器源设置可以查看尺寸和透明背景配置。</figcaption></figure>
+        <figure class="guide-shot"><a href="./images/manual/live-workspace.jpg"><img src="./images/manual/live-workspace.jpg" width="1272" height="716" loading="lazy" alt="导播台入口在上方，下方的 OBS 面板提供复制链接和浏览器源设置"></a><figcaption>点「打开」进入导播台，点「复制链接」获取 OBS 浏览器源地址。画面连接成功后，可在下方的客户端列表中核对。</figcaption></figure>
         <figure class="guide-shot">
-          <a href="./images/manual/live-director.jpg"><img src="./images/manual/live-director.jpg" width="1570" height="530" loading="lazy" alt="直播导播台已展开榜单图层，可切换图层显示、分组和模式"></a>
+          <a href="./images/manual/live-director.jpg"><img src="./images/manual/live-director.jpg" width="1272" height="716" loading="lazy" alt="直播导播台已展开榜单图层，可切换图层显示、分组和模式"></a>
           <figcaption>在导播台选择榜单图层和分组。OBS 的浏览器来源使用设置页提供的直播画面链接。</figcaption>
         </figure>
         <pre><code>body { background-color: transparent; margin: 0; overflow: hidden; }</code></pre>
@@ -433,16 +447,16 @@ submit print a.cpp</code></pre>
           <div><dt>系统管理员</dt><dd>在 <code>/manage</code> 的「用户、队伍与座位」核对用户、队伍、座位与 IP 登录。在「评测机与调度」查看健康状态，调整独立评测机的并发、语言、暂停状态和任务范围。复制评测配置会生成新密码，机器下次连接需使用新配置。</dd></div>
         </dl>
         <figure class="guide-shot">
-          <a href="./images/manual/judge-monitor.jpg"><img src="./images/manual/judge-monitor.jpg" width="1190" height="550" loading="lazy" alt="评测监控的告警区和队列、等待时间等指标"></a>
-          <figcaption>遇到评测积压，先看告警和等待时间，再打开具体评测机检查。</figcaption>
+          <a href="./images/manual/judge-monitor.jpg"><img src="./images/manual/judge-monitor.jpg" width="1272" height="716" loading="lazy" alt="评测队列与监控页顶部列出资源占用、连接异常及等待时间，下方按评测机列出负载"></a>
+          <figcaption>遇到评测积压，先看最长等待时间和离线告警，再到下方的评测机表格核对并发、CPU 和内存。</figcaption>
         </figure>
         <figure class="guide-shot">
-          <a href="./images/manual/judge-load.jpg"><img src="./images/manual/judge-load.jpg" width="291" height="245" loading="lazy" alt="三台演示评测机的 CPU、内存占用条及温度"></a>
+          <a href="./images/manual/judge-load.jpg"><img src="./images/manual/judge-load.jpg" width="876" height="245" loading="lazy" alt="评测机健康表按机器列出 CPU 使用率、内存使用率和温度"></a>
           <figcaption>在「评测机与调度」按机器查看 CPU 和内存。示例第二台 CPU 占用 72%，温度 63°C；横杠表示没有温度上报。</figcaption>
         </figure>
         <figure class="guide-shot">
-          <a href="./images/manual/overview-verdicts.jpg"><img src="./images/manual/overview-verdicts.jpg" width="296" height="166" loading="lazy" alt="赛况总览的评测结果用分段色条展示分布，下方列出各结果的实际提交数"></a>
-          <figcaption>在「赛况总览」查看整场比赛。每段颜色的长度表示该结果占全部提交的比例，下列数字为提交条数。</figcaption>
+          <a href="./images/manual/overview-verdicts.jpg"><img src="./images/manual/overview-verdicts.jpg" width="300" height="189" loading="lazy" alt="赛况总览的评测结果表，按通过、答案错误等判定列出提交数与占比"></a>
+          <figcaption>「赛况总览」的评测结果表按判定统计提交数与占比。图中有 183 次通过，占全部提交的 42.0%。</figcaption>
         </figure>
         <h3>批量重测</h3>
         <ol>
@@ -457,10 +471,19 @@ submit print a.cpp</code></pre>
         <p>删除用户或队伍会永久移除相应数据。执行前在确认页核对账号、队伍和是否勾选了删除提交或取消报名。<a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/main/docs/usage.md#系统管理">系统管理详细说明</a></p>
       </section>
 
-      <section id="jury-integrity" aria-labelledby="jury-integrity-heading">
-        <h2 id="jury-integrity-heading">裁判操作与诚信复核</h2>
-        <p>在赛事工作台打开「裁判操作」。核查题目数据时可按题、按比赛时间暂缓公布，相关气球同步暂缓。单队发生停机时可登记补时，恢复公布或撤销补时都要填写原因。人工改判需要重测权限并重新输入当前账号密码，改判前系统自动保存成绩快照。改判后气球、CCS 和反应视频一血随之更新，批量重测记录不受影响。</p>
-        <p>在「诚信复核」按题分析相似代码，并排查看两份提交。建立复核后，选择队伍即可沿时间轴查看提交、屏幕和摄像头录像及采集中断。裁判填写结论后可导出证据包，认定违规时系统会保存成绩快照。</p>
+      <section id="jury" aria-labelledby="jury-heading">
+        <h2 id="jury-heading">裁判操作</h2>
+        <p>在比赛配置的「赛事工作台」打开「裁判操作」，用侧栏切换到所需操作。</p>
+        <ol>
+          <li>核查题目数据时，在「暂缓公布」选择题目并填写比赛时间起点。相关提交在公开榜单上显示为评测中，气球也暂缓发放。核查结束后，在对应记录点「公布」并填写原因。</li>
+          <li>队伍因设备故障停机时，在「计时补偿」选择队伍，填写停机开始时间、时长和原因。后续提交的用时会按实际停机时间扣减。</li>
+          <li>在「人工改判」按队伍、题号或提交编号筛选，点「改判」，选择新结果并填写当前账号密码和原因。此项需要重测权限，系统会在改判前保存成绩快照。</li>
+          <li>打开「操作记录」，按时间核对操作内容、原因和操作人。</li>
+        </ol>
+        <figure class="guide-shot">
+          <a href="./images/manual/jury-verdicts.jpg"><img src="./images/manual/jury-verdicts.jpg" width="1272" height="927" loading="lazy" alt="人工改判页按提交编号筛选，确认表单显示原判定、新判定选项、当前账号密码和原因"></a>
+          <figcaption>按提交编号筛选后，点该行的「改判」打开确认表单。核对队伍、题目和原判定，再填写新结果、密码及原因。</figcaption>
+        </figure>
       </section>
 
       <section id="resolver" aria-labelledby="resolver-heading">
@@ -469,7 +492,7 @@ submit print a.cpp</code></pre>
 
         <p>默认使用原版 2D。CCPCOJ 一代在白底榜单上弹出获奖信息，二代用深色幕布开场，获奖时全屏展示队伍和奖项。主持端和观众屏可单独选择样式，共用一份进度。</p>
         <p>打开首次发布包保存的滚榜会话时，插件使用会话中的比赛快照和配置重新生成步骤，从所选起始画面的第一步播放。缺少快照或配置时，页面提示「该会话由新版样式创建，请重新创建滚榜会话」。原会话链接和已配对设备继续有效。原先显示「题目与气球颜色」的屏幕会切换到「题目通过统计」。</p>
-        <p>滚榜和大屏的西文字体为 Contest Heros，开场使用赛事方提供的标志。ICPC Tools 移植部分限非商业用途，ICPC Foundation 可书面撤销授权。<a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.1.0/NOTICE">来源与许可</a></p>
+        <p>滚榜和大屏的西文字体为 Contest Heros，开场使用赛事方提供的标志。ICPC Tools 移植部分限非商业用途，ICPC Foundation 可书面撤销授权。<a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.2.0/NOTICE">来源与许可</a></p>
         <p>在滚榜播放页打开「颁奖台本」，按本场会话的揭晓顺序查看候场、上台和特别奖名单。可直接打印，彩排会话的台本标有「仅供彩排」。</p>
         <ol>
           <li>在比赛侧边栏打开「滚榜预演与播放」。赛前可彩排。正式滚榜应在比赛结束、相关提交评测或重测完成之后进行。</li>
@@ -499,16 +522,8 @@ submit print a.cpp</code></pre>
           <li>批量重测后，从比赛配置与工作台打开「重测复核」：查看结果有变化的提交及其对名次和奖项的影响，筛选后批量恢复原结果，或保留重测结果。基于旧结果的滚榜会话会被标出，可以按原设置用当前成绩重建。</li>
         </ol>
         <figure class="guide-shot">
-          <a href="./images/manual/results-export.jpg"><img src="./images/manual/results-export.jpg" width="1190" height="520" loading="lazy" alt="成绩与导出页面将当前成绩与已保存快照比较，并提供 CSV 下载"></a>
+          <a href="./images/manual/results-export.jpg"><img src="./images/manual/results-export.jpg" width="1272" height="716" loading="lazy" alt="成绩与导出页面将当前成绩与已保存快照比较，并提供 CSV 下载"></a>
           <figcaption>选择重测前的快照与当前成绩对比，确认变化后再导出成绩和获奖名单。</figcaption>
-        </figure>
-        <h3 id="ceremony">颁奖幻灯片</h3>
-        <p>需要在 PowerPoint 调整名单时，先核对预览，再点「导出 PowerPoint」。下载的 16:9 PPTX 按预览的分栏、字号和换行排版，文字可直接编辑。背景和校徽随文件保存，中文字体使用播放机已有字体。</p>
-        <p>在成绩页或赛事工作台打开「颁奖幻灯片」。选择当前成绩或已保存的快照，勾选榜单后按奖项分页。每页上方是按奖级着色的中英文奖项牌匾，下方的半透明底板列出名次、校徽、队名，可选学校和队员，分栏按实际文字长度自动选择。可在 8 套主题间切换，或上传背景，并勾选页眉页脚需要避让的左、中、右三格。在「名单」里按奖项核对队伍和页码，在预览缩略条里翻页，确认后保存设置。</p>
-        <p>「全屏播放」支持方向键、空格、翻页笔和鼠标单击。按 <kbd>B</kbd> 切换黑屏，<kbd>Home</kbd> 和 <kbd>End</kbd> 跳到首尾。「下载离线网页」会把成绩、图片、播放脚本和西文字体 Contest Heros 保存到同一个 HTML 文件。中文使用投屏电脑已有的字体，复制后可断网播放。</p>
-        <figure class="guide-shot">
-          <a href="./images/manual/ceremony-slides.jpg"><img src="./images/manual/ceremony-slides.jpg" width="1200" height="801" loading="lazy" alt="颁奖幻灯片编辑页左侧分组设置名单、内容和外观，右侧是带奖项牌匾的预览和全部页面的缩略条"></a>
-          <figcaption>彩排时先在右侧翻页，核对每批上台的队伍，再下载离线网页交给投影席。</figcaption>
         </figure>
         <p><a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/main/docs/usage.md#成绩与导出">成绩快照与导出说明</a></p>
       </section>
@@ -576,7 +591,7 @@ submit print a.cpp</code></pre>
             <details class="diagnostic-example">
               <summary>查看评测队列</summary>
               <figure class="guide-shot">
-                <a href="./images/manual/judge-monitor.jpg"><img src="./images/manual/judge-monitor.jpg" width="1190" height="550" loading="lazy" alt="评测监控顶部列出告警、队列和等待时间"></a>
+                <a href="./images/manual/judge-monitor.jpg"><img src="./images/manual/judge-monitor.jpg" width="1272" height="716" loading="lazy" alt="评测监控顶部列出告警、队列和等待时间"></a>
                 <figcaption>先检查是否仍有未完成的评测，再核对比赛的封榜时刻。</figcaption>
               </figure>
             </details>
@@ -648,7 +663,7 @@ submit print a.cpp</code></pre>
             <details class="diagnostic-example">
               <summary>查看同分和奖项规则</summary>
               <figure class="guide-shot">
-                <a href="./images/manual/scoreboard-settings.jpg"><img src="./images/manual/scoreboard-settings.jpg" width="1190" height="746" loading="lazy" alt="榜单设置中选择同分规则的位置"></a>
+                <a href="./images/manual/scoreboard-settings.jpg"><img src="./images/manual/scoreboard-settings.jpg" width="1272" height="716" loading="lazy" alt="榜单设置中选择同分规则的位置"></a>
                 <figcaption>核对当前同分规则。Hydro 使用秒，而 ICPC 区域赛和 CCPC 按分钟计算。</figcaption>
               </figure>
             </details>
@@ -657,7 +672,7 @@ submit print a.cpp</code></pre>
             <details class="diagnostic-example">
               <summary>查看座位格的状态</summary>
               <figure class="guide-shot">
-                <a href="./images/manual/presence-seat-map.jpg"><img src="./images/manual/presence-seat-map.jpg" width="840" height="605" loading="lazy" alt="机位图按区显示队伍在线与采集状态"></a>
+                <a href="./images/manual/presence-seat-map.jpg"><img src="./images/manual/presence-seat-map.jpg" width="1272" height="716" loading="lazy" alt="机位图按区显示队伍在线与采集状态"></a>
                 <figcaption>先找对应座位，区分没有签到、设备离线和已连接但未采集。</figcaption>
               </figure>
             </details>
@@ -685,8 +700,8 @@ submit print a.cpp</code></pre>
       <footer class="manual-footer">
         <nav aria-label="更多资料">
           <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/main/docs/usage.md">完整使用文档</a>
-          <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.1.0/docs/verification.md">验证记录</a>
-          <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.1.0/NOTICE">来源与许可</a>
+          <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.2.0/docs/verification.md">验证记录</a>
+          <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.2.0/NOTICE">来源与许可</a>
           <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/issues">报告问题</a>
         </nav>
         <p>自研代码以 MIT 许可发布，第三方组件、字体与标识保留各自许可。</p>
