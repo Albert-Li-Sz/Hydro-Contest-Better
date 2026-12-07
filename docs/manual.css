@@ -206,6 +206,10 @@ pre:hover .copy, .copy:focus-visible, .copy.copied { opacity: 1; }
 .entries > div:nth-child(odd) { background: var(--bg-soft); }
 .entries dt { color: var(--text-heading); font-weight: 650; }
 .entries dd { margin: 0; }
+.release-table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+.release-table th, .release-table td { padding: .55rem .75rem; border: 1px solid var(--divider); text-align: start; vertical-align: top; }
+.release-table th { color: var(--text-heading); }
+.release-table th[scope="row"] { width: 25%; }
 
 /* VitePress-style custom blocks */
 .callout, .path { margin: 1rem 0; padding: 14px 18px; border: 1px solid var(--tip-border); border-radius: 8px; background: var(--tip-bg); font-size: .94rem; line-height: 1.7; }
