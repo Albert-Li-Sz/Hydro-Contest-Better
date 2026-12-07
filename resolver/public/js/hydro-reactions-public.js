@@ -1,9 +1,9 @@
-import { api, button, el, field, formatTime, notify, pageControls, play, root, runtime, select } from './hydro-reaction-ui.js';
+import { detailTable, fieldCells, listTable } from './hydro-workspace-table.js';
+import { api, button, el, formatTime, notify, pageControls, play, root, runtime, select } from './hydro-reaction-ui.js';
 const controls = document.getElementById('rx-filters'),
     filters = {},
     shared = new URL(location.href).searchParams.get('video');
-const pager = el('div');
-root.after(pager);
+const pager = document.getElementById('rx-pager');
 let opened = false,
     data,
     dialog,
@@ -18,7 +18,7 @@ function render() {
         page = 1;
         return load();
     }
-    controls.replaceChildren(
+    controls.replaceChildren(detailTable([
         ...[
             ['team', '队伍'],
             ['school', '学校'],
@@ -27,12 +27,12 @@ function render() {
         ]
             .filter(([key]) => options(key).length)
             .map(([key, name]) =>
-                field(
+                fieldCells(
                     name,
                     select(name, [['', '全部'], ...options(key).map((v) => [v, v])], filters[key] || '', (v) => filter(key, v)),
                 ),
             ),
-        field(
+        fieldCells(
             '排序',
             select(
                 '排序',
@@ -44,7 +44,7 @@ function render() {
                 (v) => filter('sort', v),
             ),
         ),
-    );
+    ], '视频筛选条件'));
     const selected = data.paging
         ? rows
         : rows
@@ -63,16 +63,10 @@ function render() {
     const pages = data.paging?.pages ?? Math.max(1, Math.ceil(selected.length / 40));
     page = data.paging?.page ?? Math.min(page, pages);
     const visible = data.paging ? selected : selected.slice((page - 1) * 40, page * 40);
-    if (visible.length) {
-        const headings = ['提交时间', '队伍／学校', '题目', '结果', '操作'];
-        root.replaceChildren(el('div', { class: 'rx-table' }, el('table', { class: 'data-table' },
-            el('thead', {}, el('tr', {}, ...headings.map(text => el('th', { scope: 'col', text })))),
-            el('tbody', {}, ...visible.map(v => el('tr', {},
-                el('td', { text: formatTime(v.submittedAt) }),
-                el('td', {}, v.team, v.school ? el('small', { text: v.school }) : null),
-                el('td', { text: v.problem }), el('td', { text: v.firstSolve ? '一血 · ' + v.verdict : v.verdict }),
-                el('td', {}, button('播放', () => show(v)))))))));
-    } else root.textContent = '暂无可播放的视频';
+    const videoRows = visible.map(v => [formatTime(v.submittedAt), el('div', {}, v.team, v.school ? el('small', { text: v.school }) : null),
+        v.problem, v.firstSolve ? '一血 · ' + v.verdict : v.verdict, button('播放', () => show(v))]);
+    root.replaceChildren(listTable(['提交时间', '队伍／学校', '题目', '结果', '操作'], videoRows, '暂无可播放的视频'));
+    pager.hidden = pages <= 1;
     pager.replaceChildren(
         ...(pages > 1
             ? [
@@ -110,6 +104,7 @@ async function load() {
         root.replaceChildren();
         controls.replaceChildren();
         pager.replaceChildren();
+        pager.hidden = true;
         notify(e.message, true);
     }
 }

@@ -135,7 +135,6 @@ if (root) {
     const ccsApi = document.getElementById('xp-ccs-api');
     ccsApi.checked = !!settings.ccsApi;
     const ccsLink = document.getElementById('xp-ccs-url');
-    ccsLink.textContent = ccsLink.href;
     const autoFinalize = document.getElementById('xp-ccs-auto-finalize');
     autoFinalize.checked = !!settings.ccsAutoFinalize;
     const finalize = document.getElementById('xp-ccs-finalize');
@@ -172,7 +171,6 @@ if (root) {
     }
     publicAccess.addEventListener('change', updatePublicLink); updatePublicLink();
     const publicLink = document.getElementById('xp-public-url');
-    publicLink.textContent = publicLink.href;
     const copyButton = document.getElementById('xp-copy-url');
     copyButton.addEventListener('click', async () => {
         try { await navigator.clipboard.writeText(publicLink.href); copyButton.textContent = '已复制'; } catch { copyButton.textContent = '请手动复制'; }
@@ -222,6 +220,18 @@ if (root) {
         element.className = [tag === 'button' ? 'button' : tag === 'select' ? 'select' : '', className || ''].filter(Boolean).join(' ');
         return element;
     };
+    function settingsRow(label, ...controls) {
+        const row = make('tr');
+        const heading = make('th', label); heading.scope = 'row';
+        const cell = make('td'); cell.append(...controls);
+        row.append(heading, cell);
+        return row;
+    }
+    function settingsTable(...rows) {
+        const table = make('table', undefined, 'data-table xp-form-table');
+        table.createTBody().append(...rows);
+        return table;
+    }
     function awardFields(parent, initial, includeCounts) {
         const fields = {};
         let basis = null;
@@ -244,7 +254,7 @@ if (root) {
                 ['submitted', 'registered'].includes(initial.medalBase) ? initial.medalBase : 'solved');
             [roundingWrapper, rounding] = select('取整', [['tier', '各档分别向上取整'], ['cumulative', '累计向上取整（CCPC）']],
                 initial.medalRounding === 'cumulative' ? 'cumulative' : 'tier');
-            parent.append(rule);
+            parent.append(settingsRow('名额计算', rule));
         }
         const grid = make('div', undefined, 'xp-medals');
         for (const [tier, label] of [['gold', '金奖'], ['silver', '银奖'], ['bronze', '铜奖']]) {
@@ -262,13 +272,13 @@ if (root) {
             }
             grid.append(group);
         }
-        parent.append(grid);
+        parent.append(settingsRow('奖牌名称', grid));
         const checks = make('div', undefined, 'xp-checks');
         for (const [key, text] of [['medalSameScore', '并列同奖'], ['unofficialMedals', '允许打星队获奖牌'], ['firstSolve', '一血奖'], ['podiumEnabled', '奖杯'], ['unofficialFirstSolve', '允许打星选手获一血奖']]) {
             const label = make('label', undefined, 'checkbox'); const input = make('input'); input.type = 'checkbox'; input.checked = initial[key];
             input.setAttribute('aria-label', text); label.append(input, make('span', text)); checks.append(label); fields[key] = input;
         }
-        parent.append(checks);
+        parent.append(settingsRow('获奖资格', checks));
         // How medals and trophies are ranked; the trophy choices show with the trophies.
         const choices = make('div', undefined, 'xp-award-choices');
         const trophyFields = [];
@@ -290,7 +300,7 @@ if (root) {
         names.value = (initial.podiumNames || ['冠军', '亚军', '季军']).join('、'); names.setAttribute('aria-label', '奖杯名称');
         names.dataset.list = '1';
         namesWrapper.append(names); choices.append(namesWrapper); fields.podiumNames = names; trophyFields.push(namesWrapper);
-        parent.append(choices);
+        parent.append(settingsRow('排名依据', choices));
         const quotaRow = make('div', undefined, 'xp-inline-fields');
         let quotaInputs = [];
         const readQuotas = () => quotaInputs.map(input => Number(input.value));
@@ -309,7 +319,8 @@ if (root) {
         };
         renderQuotas(initial.podiumCounts || []);
         names.addEventListener('change', () => renderQuotas(readQuotas()));
-        parent.append(quotaRow); trophyFields.push(quotaRow);
+        const quotaSetting = settingsRow('奖杯数量', quotaRow);
+        parent.append(quotaSetting); trophyFields.push(quotaSetting);
         // ICPC World Finals Honors: the last place of each tier.
         const honors = initial.honors || { enabled: false, highest: 25, high: 50, standard: 100 };
         const honorsRow = make('div', undefined, 'xp-inline-fields xp-honors');
@@ -325,7 +336,7 @@ if (root) {
             input.value = String(honors[key]); input.setAttribute('aria-label', caption);
             wrapper.append(input); honorsRow.append(wrapper); honorsPlaces[key] = { wrapper, input };
         }
-        parent.append(honorsRow);
+        parent.append(settingsRow('荣誉奖', honorsRow));
         const syncHonors = () => { for (const { wrapper } of Object.values(honorsPlaces)) wrapper.hidden = !honorsEnabled.checked; };
         honorsEnabled.addEventListener('change', syncHonors); syncHonors();
         const readHonors = () => ({ enabled: honorsEnabled.checked, ...Object.fromEntries(Object.entries(honorsPlaces).map(([key, { input }]) => [key, Number(input.value) || 1])) });
@@ -387,19 +398,19 @@ if (root) {
                 const card = make('details', undefined, 'xp-board'); const summary = make('summary'); card.append(summary);
                 const label = make('label', undefined, 'checkbox'); const enabled = make('input'); enabled.type = 'checkbox'; enabled.checked = !!saved;
                 label.append(enabled, make('span', '单独设置此榜奖项')); card.append(label);
-                const body = make('div'); card.append(body);
+                const options = settingsTable(); const body = options.tBodies[0]; card.append(options);
                 const initial = saved || { ...settings, ...defaultAwardEditor.read(), ...defaultMedalRule(), medals: Object.fromEntries(medals.map((key) => [key, Number(root.querySelector(`[data-medal="${key}"]`).value)])) };
                 const fields = awardFields(body, initial, true);
-                const toggle = () => { body.hidden = !enabled.checked; fields.disable(!enabled.checked); };
+                const toggle = () => { options.hidden = !enabled.checked; fields.disable(!enabled.checked); };
                 enabled.addEventListener('change', () => {
                     if (enabled.checked && !saved) fields.set({ ...defaultAwardEditor.read(), ...defaultMedalRule(), medals: Object.fromEntries(medals.map((key) => [key, Number(root.querySelector(`[data-medal="${key}"]`).value)])) });
                     toggle();
                 }); toggle();
                 editor = { card, summary, enabled, read: fields.read }; awardEditors.set(board.id, editor);
             }
-            editor.summary.textContent = board.name;
+            editor.summary.textContent = '配置奖项';
             editor.enabled.setAttribute('aria-label', `单独设置${board.name}奖项`);
-            target.append(editor.card);
+            target.append(settingsRow(board.name, editor.card));
         }
     }
     function readBoardAwards() {
@@ -412,6 +423,11 @@ if (root) {
         return result;
     }
     for (const id of ['xp-participation', 'xp-schools', 'xp-show-identity']) document.getElementById(id).addEventListener('change', refreshAwardEditors);
+    function editorField(caption, control) {
+        const label = make('label', caption, 'xp-field');
+        label.append(control);
+        return label;
+    }
     function addBoard(board) {
         const card = make('div', undefined, 'xp-board');
         const title = make('div', undefined, 'xp-line xp-board-header');
@@ -425,7 +441,7 @@ if (root) {
             if (selected.size && !confirm(`删除“${label}”及其 ${selected.size} 名成员？保存后生效。`)) return;
             editors.splice(editors.indexOf(editor), 1); card.remove(); markDirty(); updateAddButton(); checkNames(); refreshAwardEditors(); refreshSpecialBoards();
         });
-        title.append(name, remove); card.append(title);
+        title.append(name, remove);
         const details = make('details', undefined, 'xp-member-picker'); details.open = !board.name;
         const summary = make('summary');
         const knownIds = new Set(teams.map((team) => team.team_id));
@@ -546,12 +562,13 @@ if (root) {
         undo.addEventListener('click', () => { selected = beforeBulk; undo.disabled = true; show(); });
         bulk.append(undo);
         if (stale.length) card.append(make('blockquote', `${stale.length} 名成员已不在参赛名单（ID ${stale.join(', ')}），保存后将从此分榜移除。`, 'warn'));
-        details.append(summary, search, filterPanel, bulk, list); card.append(details); container.append(card); applyFilters();
+        details.append(summary, search, filterPanel, bulk, list); card.append(settingsTable(settingsRow('分榜名称', title), settingsRow('成员', details))); container.append(card); applyFilters();
         editor.read = () => ({ id: board.id, name: name.value.trim(), teamIds: [...selected],  });
         editors.push(editor); name.addEventListener('input', () => { checkNames(); refreshAwardEditors(); });
     }
     const addButton = document.getElementById('xp-add');
     function updateAddButton() {
+        document.getElementById('xp-no-boards').hidden = editors.length > 0;
         addButton.disabled = editors.length >= 50;
         document.getElementById('xp-add-limit').hidden = !addButton.disabled;
     }
@@ -609,7 +626,7 @@ if (root) {
         const kind = make('select'); kind.setAttribute('aria-label', '获奖方式');
         for (const [value, text] of specialKinds) kind.append(new Option(text, value, false, value === award.kind));
         const remove = make('button', '删除', 'xp-delete'); remove.type = 'button';
-        head.append(name, kind, remove);
+        head.append(editorField('特别奖名称', name), editorField('获奖方式', kind), remove);
         const rule = make('div', undefined, 'xp-line');
         const board = make('select'); board.setAttribute('aria-label', '榜单');
         const rankLabel = make('label', undefined, 'xp-inline');
@@ -670,7 +687,8 @@ if (root) {
             if (id && teamById.has(id)) { picked.add(id); search.value = ''; renderChips(); markDirty(); validate(); }
         });
         pick.append(chips, search);
-        card.append(head, rule, conditions, pick);
+        const ruleRow = settingsRow('规则', rule), conditionsRow = settingsRow('参选条件', conditions), pickRow = settingsRow('获奖队伍', pick);
+        card.append(settingsTable(settingsRow('奖项', head), ruleRow, conditionsRow, pickRow));
         const counted = () => ['lastAccept', 'lastSolver'].includes(kind.value);
         const editor = { award, card, board, read: () => ({
             id: award.id, name: name.value.trim(), kind: kind.value, board: kind.value === 'manual' ? 'all' : board.value || 'all', rank: Number(rank.value) || 1,
@@ -681,7 +699,7 @@ if (root) {
         }) };
         const layout = () => {
             const manual = kind.value === 'manual';
-            rule.hidden = manual; conditions.hidden = manual; pick.hidden = !manual;
+            ruleRow.hidden = manual; conditionsRow.hidden = manual; pickRow.hidden = !manual;
             rankLabel.hidden = kind.value !== 'rank';
             countLabel.hidden = !counted();
             excludeLabel.hidden = kind.value === 'honorable';
@@ -699,7 +717,10 @@ if (root) {
         layout();
         return editor;
     }
-    function updateSpecialButton() { addSpecialButton.disabled = specialEditors.length >= 20; }
+    function updateSpecialButton() {
+        document.getElementById('xp-no-specials').hidden = specialEditors.length > 0;
+        addSpecialButton.disabled = specialEditors.length >= 20;
+    }
     for (const award of settings.specialAwards || []) addSpecial(award);
     updateSpecialButton();
     addSpecialButton.addEventListener('click', () => {

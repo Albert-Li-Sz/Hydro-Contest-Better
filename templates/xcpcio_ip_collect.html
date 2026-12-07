@@ -1,24 +1,31 @@
 {% extends "xcpcio_standalone.html" %}
 {% block title %}机位 IP 登记 · {{ title }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ codeBase }}/hydro-ui.css">{% endblock %}
 {% block content %}
-<main class="main"><div class="row"><div class="medium-6 medium-centered columns">
+<main class="main xcpcio-actions-scope"><div class="row"><div class="medium-6 medium-centered columns">
   <section class="section visible">
     <header class="section__header"><h1 class="section__title">机位 IP 登记</h1></header>
     <div class="section__body">
       <p>{{ title }}</p>
-      {% if closed %}
-        <p role="alert">{{ closed }}</p>
-      {% else %}
-        <p>本机地址 <strong>{{ ip }}</strong></p>
-        <form id="register">
-          <label>本队登录账号<input class="textbox" name="account" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
-          <input type="hidden" name="nonce" value="{{ nonce }}">
-          <button class="button primary" type="submit">登记本机 IP</button>
-        </form>
-        <p id="message" role="status" aria-live="polite"></p><h2 class="section__title" id="registered"></h2>
-        <script type="module" src="{{ codeBase }}/js/hydro-ip-collect.js"></script>
-      {% endif %}
+      {% if closed %}<p role="alert">{{ closed }}</p>{% endif %}
     </div>
   </section>
+  {% if not closed %}
+  <section class="section visible">
+    <header class="section__header"><h2 class="section__title">登记比赛账号</h2></header>
+    <div class="section__body">
+      <form id="register">
+        <div class="section__table-container"><table class="data-table xcpcio-detail-table" aria-label="登记比赛账号"><tbody>
+        <tr><th scope="row">本机地址</th><td>{{ ip }}</td></tr>
+        <tr><th scope="row"><label for="collect-account">本队登录账号</label></th><td><input id="collect-account" class="textbox" name="account" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" required></td></tr>
+      </tbody></table></div>
+        <input type="hidden" name="nonce" value="{{ nonce }}">
+        <button class="button primary" type="submit">登记本机 IP</button>
+      </form>
+      <p id="message" role="status" aria-live="polite"></p><p id="registered"></p>
+    </div>
+  </section>
+  <script type="module" src="{{ codeBase }}/js/hydro-ip-collect.js"></script>
+  {% endif %}
 </div></div></main>
 {% endblock %}

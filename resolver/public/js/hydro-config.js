@@ -85,13 +85,15 @@ function updateAwards(board, config) {
     const ratio = rules.medalBasis === 'ratio';
     const multiple = rules.medalBasis === 'multiple';
     for (const tier of ['gold', 'silver', 'bronze']) {
-        const item = document.createElement('div');
+        const row = summary.insertRow();
+        const name = document.createElement('th');
+        name.scope = 'row'; name.textContent = rules[tier + 'Citation']; row.append(name);
+        const item = row.insertCell();
         const count = config ? config[`${tier}Count`] : ratio || multiple ? board.medalCounts?.[tier] : board.medals[tier];
         // 按比例设奖: the share and what it comes to.
-        item.textContent = rules[`${tier}Citation`] + ' · ' + (count ?? '—') + ' 名';
+        item.textContent = (count ?? '—') + ' 名';
         if (ratio || (multiple && tier === 'gold')) item.append(' ', ratioMeter('奖牌名额比例', board.medals[tier]));
         else if (multiple) item.append(` · 金牌的 ${board.medals[tier]} 倍`);
-        summary.append(item);
     }
     const base = { solved: '至少过一题', submitted: '至少提交一次', registered: '全部' }[rules.medalBase || 'solved'];
     const pool = board.pool ? board.pool[rules.medalBase || 'solved'] : board.eligible;
@@ -219,21 +221,20 @@ async function loadSessions() {
     try {
         const data = await request(`${runtime.base}/sessions`);
         list.replaceChildren();
-        if (!data.sessions.length) {
-            list.textContent = '还没有滚榜会话';
-            return;
-        }
+        const empty = document.getElementById('session-empty');
+        empty.hidden = data.sessions.length > 0;
+        empty.textContent = '还没有滚榜会话';
+        document.getElementById('session-table').hidden = !data.sessions.length;
         for (const session of data.sessions) {
-            const row = document.createElement('div');
-            row.className = 'resolver-session';
-            const info = document.createElement('div');
-            info.className = 'resolver-session-info';
-            const title = document.createElement('strong');
+            const row = list.insertRow();
+            const title = document.createElement('th');
+            title.scope = 'row';
             const board = runtime.boards.find((item) => item.id === session.config.boardId);
             title.textContent = `${board?.name || session.config.boardId} · ${session.config.rehearsal ? '彩排' : '正式滚榜'}`;
-            const detail = document.createElement('small');
-            detail.textContent = `${new Date(session.createdAt).toLocaleString('zh-CN')} · ${session.overview.teamCount} 支队伍 · ${session.config.mode === 'official' ? '分榜正式，其余非正式' : '仅滚所选榜单'}`;
-            info.append(title, detail);
+            row.append(title);
+            row.insertCell().textContent = new Date(session.createdAt).toLocaleString('zh-CN');
+            row.insertCell().textContent = String(session.overview.teamCount);
+            row.insertCell().textContent = session.config.mode === 'official' ? '分榜正式，其余非正式' : '仅滚所选榜单';
             const link = document.createElement('a');
             link.className = 'button';
             link.href = `${runtime.base}/sessions/${session.id}`;
@@ -257,8 +258,10 @@ async function loadSessions() {
                     await loadSessions();
                 } catch (error) { showError(error); remove.disabled = false; }
             });
-            row.append(info, link, remove);
-            list.append(row);
+            const actions = document.createElement('div');
+            actions.className = 'resolver-actions';
+            actions.append(link, remove);
+            row.insertCell().append(actions);
         }
     } catch (error) { showError(error); }
 }
@@ -329,8 +332,9 @@ document.getElementById('preview-next').addEventListener('click', () => {
     view.applyStep(game.steps[actions[++position]]);
     showPreviewPosition();
 });
+const previewPanel = document.getElementById('preview');
 function frame(now) {
-    if (view) {
+    if (view && !previewPanel.hidden) {
         view.update(Math.min(64, now - lastFrame));
         view.render(now);
     }
@@ -391,16 +395,18 @@ async function savePhoto(uid, file, focus = 'auto') {
 function renderPhotos() {
     photoTeams.replaceChildren();
     for (const team of runtime.teams || []) {
-        const row = document.createElement('div');
-        row.className = 'resolver-session';
-        const name = document.createElement('strong');
+        const row = photoTeams.insertRow();
+        const name = document.createElement('th'); name.scope = 'row';
         name.textContent = team.name;
-        name.className = 'resolver-session-info';
+        row.append(name);
+        const photo = row.insertCell();
+        const actions = row.insertCell();
+        if (!photos[team.uid]) photo.textContent = '—';
         if (photos[team.uid]) {
             const img = new Image(64, 48);
             img.style.objectFit = 'contain';
             img.alt = `${team.name}的照片`; img.src = photos[team.uid]; img.loading = 'lazy';
-            row.append(img);
+            photo.append(img);
         }
         const upload = document.createElement('label');
         upload.className = 'button'; upload.textContent = photos[team.uid] ? '替换' : '选择照片';
@@ -412,14 +418,13 @@ function renderPhotos() {
             input.value = '';
             if (file) framePhoto(team, file).then(focus => focus && savePhoto(team.uid, file, focus)).then(refreshPreview).catch(showError);
         };
-        upload.append(input); row.append(name, upload);
+        upload.append(input); actions.append(upload);
         if (photos[team.uid]) {
             const remove = document.createElement('button');
             remove.className = 'button'; remove.textContent = '删除照片';
             remove.onclick = () => savePhoto(team.uid, null).then(refreshPreview).catch(showError);
-            row.append(remove);
+            actions.append(remove);
         }
-        photoTeams.append(row);
     }
 }
 // Drag (or move with the arrow keys) the 4:3 frame; resolves with its centre, or null when cancelled.

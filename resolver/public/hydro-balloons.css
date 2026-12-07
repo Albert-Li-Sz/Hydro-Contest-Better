@@ -1,7 +1,7 @@
-.xcpcio-balloons :is(.balloon-heading-actions, .balloon-stats, .balloon-inline, .balloon-filter-row, .balloon-hints) {
+.xcpcio-balloons :is(.balloon-stats, .balloon-inline, .balloon-filter-row, .balloon-hints) {
   display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
 }
-.xcpcio-balloons .balloon-heading-actions .textbox { width: min(100%, 15rem); margin: 0; }
+.xcpcio-balloons #balloon-heading-actions .textbox { max-width: 15rem; }
 .xcpcio-balloons .balloon-stats .button, .xcpcio-balloons .balloon-filter-row .button { margin: 0; }
 .xcpcio-balloons .balloon-pill { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
 .xcpcio-balloons .balloon-swatch { display: inline-block; width: 1em; height: 1em; border: 1px solid #8888; vertical-align: middle; }

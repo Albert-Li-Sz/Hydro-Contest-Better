@@ -1,6 +1,7 @@
+import { detailTable, fieldCells } from './hydro-workspace-table.js';
 // /manage batch rejudge: a contest, chosen problems (searched by number, id or title) or a whole
 // domain, filtered by results, with accepted submissions optionally kept.
-import { $, adminPassword, el, field, formatTime, get, input, notify, openDialog, post, runtime } from './hydro-manage-common.js';
+import { $, adminPassword, el, formatTime, get, input, notify, openDialog, post, runtime, section } from './hydro-manage-common.js';
 
 const statusLabel = new Map(runtime.statuses.map(([code, short, label]) => [code, `${short} ${label}`]));
 const state = { domain: runtime.domainId, scope: 'contest', contests: [], problems: [], picked: new Map() };
@@ -34,16 +35,16 @@ for (const [value, label] of scopes) {
 }
 
 const quick = (text, codes) => el('button', {
-    class: 'link', type: 'button', text,
+    class: 'button', type: 'button', text,
     onclick: () => { for (const box of statuses.querySelectorAll('input')) box.checked = codes.includes(Number(box.value)); syncAccepted(); },
 });
 
 contestPanel.append(
-    el('div', { class: 'resolver-fields' }, field('比赛', contest)),
+    detailTable([fieldCells('比赛', contest)], '比赛范围'),
     el('h3', {}, '题目',
         el('span', { class: 'manage-quick' },
-            el('button', { class: 'link', type: 'button', text: '全选', onclick: () => checkProblems(true) }),
-            el('button', { class: 'link', type: 'button', text: '清空', onclick: () => checkProblems(false) }))),
+            el('button', { class: 'button', type: 'button', text: '全选', onclick: () => checkProblems(true) }),
+            el('button', { class: 'button', type: 'button', text: '清空', onclick: () => checkProblems(false) }))),
     contestProblems,
 );
 problemPanel.append(
@@ -51,23 +52,20 @@ problemPanel.append(
     picked,
 );
 
+$('manage-overview').replaceChildren(el('form', { onsubmit: event => { event.preventDefault(); loadContests(); } },
+    detailTable([fieldCells('域', domain)], '目标域'), el('button', { class: 'button', type: 'submit', text: '切换域' })));
 $('manage-root').replaceChildren(
-    el('div', { class: 'manage-group' }, el('h3', { text: '域' }),
-        el('form', { class: 'manage-toolbar', onsubmit: (event) => { event.preventDefault(); loadContests(); } },
-            domain, el('button', { class: 'button', type: 'submit', text: '切换域' }))),
-    el('div', { class: 'manage-group' }, el('h3', { text: '范围' }), scopeBox, contestPanel, problemPanel, domainPanel),
-    el('div', { class: 'manage-group' }, el('h3', {}, '评测结果',
-        el('span', { class: 'manage-quick' },
-            quick('常见错误', [2, 3, 4, 5, 6]), quick('TLE / MLE', [3, 4]), quick('系统错误', [8, 10]), quick('清空（全部结果）', []))),
-        statuses,
-        el('label', { class: 'checkbox', style: 'margin-top:12px' }, skipAccepted, 'AC 不参与重测'),
-        el('label', { class: 'checkbox', hidden: state.scope !== 'contest' }, holdResults, '复核前对外暂缓公布这些题（在比赛的裁判操作页公布）')),
-    status,
-    el('div', { class: 'resolver-actions' },
-        el('button', { class: 'button', type: 'button', text: '预览数量', onclick: () => preview() }),
-        el('button', { class: 'button primary', type: 'button', text: '开始重测', onclick: () => run() })),
-    result,
-    el('div', { class: 'manage-group', style: 'margin-top:28px' }, history),
+    section('重测范围', scopeBox, contestPanel, problemPanel, domainPanel),
+    section('评测结果', detailTable([['结果类型', statuses], ['快速选择', el('div', { class: 'manage-quick' },
+            quick('常见错误', [2, 3, 4, 5, 6]), quick('TLE / MLE', [3, 4]), quick('系统错误', [8, 10]), quick('清空（全部结果）', []))]], '评测结果'),
+        el('label', { class: 'checkbox' }, skipAccepted, 'AC 不参与重测'),
+        el('label', { class: 'checkbox', hidden: state.scope !== 'contest' }, holdResults, '复核前对外暂缓公布这些题（在比赛的裁判操作页公布）'),
+        status,
+        el('div', { class: 'resolver-actions' },
+            el('button', { class: 'button', type: 'button', text: '预览数量', onclick: () => preview() }),
+            el('button', { class: 'button primary', type: 'button', text: '开始重测', onclick: () => run() })),
+        result),
+    section('重测记录', history),
 );
 
 function setScope(scope) {
@@ -238,7 +236,7 @@ async function run() {
         confirm: `重测 ${summary.total} 条提交`,
         body: [
             el('p', { text: `将重测 ${scopeName()} 中 ${summary.byProblem.length} 道题的 ${summary.total} 条提交。原评测结果会被清空并重新排队，期间这些提交显示为等待评测。` }),
-            whole ? el('div', { class: 'resolver-fields' }, field('管理员密码', password)) : null,
+            whole ? detailTable([fieldCells('管理员密码', password)], '身份确认') : null,
         ],
         submit: async () => {
             const done = await post('run', whole ? { ...selection(), password: password.value } : selection());
@@ -275,7 +273,6 @@ async function loadHistory() {
         const data = await get({ page: historyState.page }, runtime.historyUrl);
         historyState.pending = data.jobs.reduce((sum, job) => sum + job.pending, 0);
         fill(history,
-            el('h3', { text: '重测记录' }),
             el('div', { class: 'manage-scroll' }, el('table', { class: 'data-table' },
                 el('thead', {}, el('tr', {}, ...['时间', '操作人', '范围', '提交', '结果变化', '进度'].map((text) => el('th', { text })), el('th', { class: 'col-actions', text: '' }))),
                 el('tbody', {}, ...data.jobs.length ? data.jobs.map((job) => el('tr', {},
@@ -326,7 +323,7 @@ async function loadJob() {
             el('div', { class: 'manage-scroll' }, el('table', { class: 'data-table' },
                 el('thead', {}, el('tr', {}, ...['提交', '题目', '用户', '重测前', '', '重测后', '评测完成'].map((text) => el('th', { text })))),
                 el('tbody', {}, ...data.items.length ? data.items.map((item) => el('tr', { class: item.after !== null && item.after !== item.before ? 'is-selected' : undefined },
-                    el('td', {}, el('a', { href: item.url, target: '_blank', rel: 'noopener', text: item.rid.slice(-8), title: item.rid })),
+                    el('td', {}, item.rid.slice(-8) + ' ', el('a', { class: 'button', href: item.url, target: '_blank', rel: 'noopener', text: '查看提交', title: item.rid })),
                     el('td', { title: item.title }, el('strong', { text: item.problem }), item.title ? el('span', { class: 'manage-dim', text: ` ${item.title}` }) : null),
                     el('td', { text: item.displayName ? `${item.displayName}（${item.user}）` : item.user }),
                     el('td', {}, statusTag(item.before), item.beforeScore !== null ? el('span', { class: 'manage-dim manage-small', text: ` ${item.beforeScore} 分` }) : null),

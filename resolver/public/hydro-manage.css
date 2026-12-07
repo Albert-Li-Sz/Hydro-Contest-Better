@@ -6,6 +6,7 @@
 .xcpcio-manage .manage-toolbar .manage-spacer { flex: 1; }
 .xcpcio-manage .manage-tabs, .xcpcio-manage .manage-segments { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
 .xcpcio-manage :is(.manage-tabs, .manage-segments, .manage-filters, .manage-chips) .button { margin: 0; }
+.xcpcio-manage .manage-summary { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
 .xcpcio-manage .manage-scroll { overflow-x: auto; }
 .xcpcio-manage .data-table { width: 100%; }
 .xcpcio-manage .data-table td, .xcpcio-manage .data-table th { vertical-align: middle; }
@@ -108,23 +109,8 @@
 .xcpcio-manage .manage-seats .seat-cell.is-duplicate { color: var(--manage-bad); }
 .xcpcio-manage .manage-seats .is-elsewhere { color: var(--manage-warn); }
 .xcpcio-manage .manage-seats tr.is-missing td { opacity: .65; }
-.xcpcio-manage .manage-links { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 10px; margin: 0 0 12px; border: 1px solid var(--manage-line); font-size: 13px; }
-.xcpcio-manage .manage-links--plain { border: 0; padding: 4px 0; }
-.xcpcio-manage .manage-links__title { font-weight: 600; margin-right: 6px; }
-.xcpcio-manage .manage-link { display: inline-flex; gap: 4px; align-items: center; line-height: 22px; padding: 0 8px; border: 1px solid var(--manage-warn); }
-.xcpcio-manage .manage-link b { font-weight: 600; }
-.xcpcio-manage .manage-link.is-fresh { border-color: var(--manage-line); opacity: .7; }
-.xcpcio-manage .manage-link.is-none { border-style: dashed; border-color: var(--manage-line); opacity: .45; }
-.xcpcio-manage .manage-links .manage-spacer { flex: 1; }
-#hydro-resolver-config.xcpcio-manage .manage-links .button { margin: 0; height: 26px; line-height: 24px; padding: 0 12px; font-size: 13px; }
+.xcpcio-manage .manage-links { margin-bottom: 1em; }
 .xcpcio-manage .manage-scope { font-weight: 600; margin: 0 0 8px; }
-.xcpcio-manage .manage-backups { max-height: 260px; overflow: auto; border: 1px solid var(--manage-line); margin-bottom: 10px; }
-.xcpcio-manage .manage-backup { display: flex; align-items: center; gap: 10px; padding: 6px 10px; cursor: pointer; font-size: 13px; }
-.xcpcio-manage .manage-backup + .manage-backup { border-top: 1px solid var(--manage-line); }
-.xcpcio-manage .manage-backup input { margin: 0; flex: none; }
-.xcpcio-manage .manage-backup__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.xcpcio-manage .manage-backup .link { color: #5f9fd6; background: none; border: 0; padding: 0; cursor: pointer; }
-.xcpcio-manage .manage-file { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13px; }
 /* 重测复核: filter chips, and rows whose change moves a team or an award. */
 .xcpcio-review .manage-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .xcpcio-review .manage-row--warn > td { background: rgba(230, 162, 60, .12); }
@@ -147,7 +133,3 @@
 }
 .seat-coverage { max-height: 19rem; }
 .seat-coverage:not(:empty) { margin-block: .5rem 1rem; }
-.seat-quick { max-height: 55vh; overflow: auto; }
-.seat-quick-row { display: grid; grid-template-columns: minmax(5em,1fr) minmax(5em,1fr) minmax(6em,9em) 4em; align-items: center; gap: .45em; margin: .4em 0; }
-.seat-quick-row .textbox, .seat-quick-row .select { min-width: 0; width: 100%; }
-@media (max-width: 540px) { .seat-quick-row { grid-template-columns: 1fr 1fr; padding-block: .5em; border-bottom: 1px solid #8886; } }

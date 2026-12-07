@@ -1,4 +1,5 @@
-import { el, field, get, input, openDialog, post } from './hydro-manage-common.js';
+import { el, get, input, openDialog, post } from './hydro-manage-common.js';
+import { detailTable, fieldCells, listTable } from './hydro-workspace-table.js';
 import { prefixFor, printSlips, readPasswordSlips } from './seat-import-forms.js';
 
 export function seatTools(reload, report) {
@@ -14,7 +15,7 @@ export function seatTools(reload, report) {
         const text = el('textarea', { class: 'textbox', rows: 8, required: true, placeholder: 'team01\tA-01' });
         mode.onchange = () => { text.placeholder = mode.value === 'seat' ? 'team01\tA-01' : 'team01\t192.168.1.11'; };
         openDialog({ title: '批量导入座位或 IP', confirm: '导入',
-            body: [mode, field('每行填写账号和座位或 IP，用制表符分隔', text)],
+            body: [detailTable([fieldCells('导入类型', mode), fieldCells('每行填写账号和座位或 IP，用制表符分隔', text)], '导入设置')],
             submit: () => importText(mode.value, text.value) });
     });
     async function importText(mode, text) {
@@ -52,14 +53,15 @@ export function seatTools(reload, report) {
             const name = el('select', { class: 'select', 'aria-label': '登录账号' }, ...team.accounts.map(account => new Option(account, account)));
             const prefix = input({ value: prefixFor(roster.teams, team), 'aria-label': '网段前缀', placeholder: '192.168.1.' });
             const last = input({ inputmode: 'numeric', pattern: '[0-9]{1,3}', maxlength: 3, 'aria-label': `${team.name} 的 IP 末段` });
-            const node = el('div', { class: 'seat-quick-row' }, el('span', { text: [team.seat, team.name].filter(Boolean).join(' · ') }), name, prefix, last);
-            return { node, prefix, last, name };
+            return { team, prefix, last, name };
         });
         if (!fields.length) { report('没有可补录的登录账号'); return; }
         for (const [i, item] of fields.entries()) item.last.onkeydown = event => {
             if (event.key === 'Enter') { event.preventDefault(); if (i + 1 < fields.length) fields[i + 1].last.focus(); else dialog.querySelector('[type=submit]').focus(); }
         };
-        const { dialog } = openDialog({ title: '快速补录 IP', confirm: '保存 IP', body: [el('div', { class: 'seat-quick' }, ...fields.map(item => item.node))],
+        const { dialog } = openDialog({ title: '快速补录 IP', confirm: '保存 IP',
+            body: [listTable(['座位／队伍', '登录账号', '网段前缀', 'IP 末段'],
+                fields.map(({ team, name, prefix, last }) => [[team.seat, team.name].filter(Boolean).join(' · '), name, prefix, last]), '暂无机位')],
             submit: async () => {
                 const lines = fields.filter(item => item.last.value).map(({ name, prefix, last }) => {
                     const parts = prefix.value.trim().replace(/\.$/, '').split('.');
@@ -75,7 +77,7 @@ export function seatTools(reload, report) {
         const file = el('input', { type: 'file', accept: '.csv,.tsv,text/csv,text/tab-separated-values', required: true });
         const title = scope.title, teams = roster.teams;
         openDialog({ title: '打印密码条', confirm: '打印 A4 密码条',
-            body: [field('选择含「账号、口令」两列的 CSV 或 TSV，口令仅在本机读取', file)],
+            body: [detailTable([fieldCells('口令文件', file), ['文件格式', 'CSV 或 TSV，含「账号」「口令」两列。文件仅在本机读取。']], '密码条设置')],
             submit: async () => {
                 const chosen = file.files[0];
                 if (!chosen) throw new Error('请选择文件');

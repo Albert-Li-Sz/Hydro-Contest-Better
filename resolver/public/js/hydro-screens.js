@@ -1,3 +1,4 @@
+import { detailTable, fieldCells } from './hydro-workspace-table.js';
 // Hydro big-screen administration page: pick a screen in the side menu, then edit its settings and link.
 const runtime = JSON.parse(document.getElementById('screens-runtime').textContent);
 const $ = (id) => document.getElementById(id);
@@ -122,45 +123,45 @@ function posterControls(item) {
 
 function card(type) {
     const item = config.items[type];
-    const fields = el('div', { class: 'resolver-fields resolver-two' });
+    const fields = [];
     if (runtime.standingsTypes.includes(type)) {
         const options = runtime.boards.map((board) => [board.id, board.name]);
         if (!runtime.boards.some((board) => board.id === item.boardId)) options.push([item.boardId, `${item.boardId}（已不存在）`]);
-        fields.append(el('label', { text: '分榜' }, select(options, item.boardId, (value) => { item.boardId = value; })));
+        fields.push(fieldCells('分榜', select(options, item.boardId, (value) => { item.boardId = value; })));
     }
     if (runtime.variants[type]) {
-        fields.append(el('label', { text: '样式' }, select(runtime.variants[type], item.variant, (value) => { item.variant = value; })));
+        fields.push(fieldCells('样式', select(runtime.variants[type], item.variant, (value) => { item.variant = value; })));
     }
     if (type === 'reactions') {
         const layouts = [['', '使用公开页版式'], ...(runtime.reactionLayouts || []).map(layout => [layout.id, layout.name])];
         if (item.layoutId && !layouts.some(([id]) => id === item.layoutId)) layouts.push([item.layoutId, item.layoutId]);
-        fields.append(el('label', { text: '轮播版式' }, select(layouts, item.layoutId || '', value => { item.layoutId = value; })));
+        fields.push(fieldCells('轮播版式', select(layouts, item.layoutId || '', value => { item.layoutId = value; })));
     }
     if (type === 'groups') {
-        fields.append(el('label', { text: '分组方式' }, select(runtime.groupSources, item.source, (value) => { item.source = value; })));
+        fields.push(fieldCells('分组方式', select(runtime.groupSources, item.source, (value) => { item.source = value; })));
     }
     if (runtime.intervalTypes.includes(type)) {
         const input = el('input', { class: 'textbox', type: 'number', min: '2', max: '600', step: '1', required: '' });
         input.value = item.interval;
         input.addEventListener('input', () => { item.interval = input.valueAsNumber; changed(); });
-        fields.append(el('label', { text: '切换间隔（秒）' }, input));
+        fields.push(fieldCells('切换间隔（秒）', input));
     }
     if (type === 'countdown') {
         const time = el('input', { class: 'textbox', type: 'datetime-local' });
         time.value = toLocalInput(item.targetTime);
         const update = () => { time.disabled = item.target !== 'custom'; time.required = item.target === 'custom'; };
         time.addEventListener('input', () => { item.targetTime = time.value ? new Date(time.value).toISOString() : null; changed(); });
-        fields.append(el('label', { text: '倒计时到' }, select([['end', '比赛结束'], ['start', '比赛开始'], ['custom', '指定时间']], item.target, (value) => {
+        fields.push(fieldCells('倒计时到', select([['end', '比赛结束'], ['start', '比赛开始'], ['custom', '指定时间']], item.target, (value) => {
             item.target = value;
             update();
-        })), el('label', { text: '指定时间' }, time));
+        })), fieldCells('指定时间', time));
         update();
     }
     if (type === 'message') {
         const text = el('textarea', { class: 'textbox', maxlength: '2000' });
         text.value = item.text;
         text.addEventListener('input', () => { item.text = text.value; changed(); });
-        fields.append(el('label', { text: '公告文字' }, text));
+        fields.push(fieldCells('公告文字', text));
     }
     if (type === 'resolver') {
         const field = select([], item.sessionId, (value) => { item.sessionId = value; });
@@ -186,7 +187,7 @@ function card(type) {
             } catch (error) { showError(error); }
         };
         populate(runtime.sessions);
-        fields.append(el('label', { text: '跟随的滚榜会话' }, field));
+        fields.push(fieldCells('跟随的滚榜会话', field));
         addEventListener('focus', () => { if (location.hash === '#screen-resolver') refreshSessions(); });
     }
     const link = el('input', { class: 'textbox', readonly: '', 'aria-label': `${runtime.labels[type]}链接` });
@@ -217,12 +218,13 @@ function card(type) {
         $('screen-preview').showModal();
     });
     const body = el('div', { class: 'section__body' });
-    if (fields.childElementCount) body.append(fields);
-    if (type === 'poster') body.append(posterControls(item));
-    body.append(el('div', { class: 'screen-link' }, link, copy, preview, open));
+    if (type === 'poster') fields.push(['海报', posterControls(item)]);
+    fields.push(fieldCells('画面链接', link));
+    body.append(detailTable(fields, runtime.labels[type]));
     // Not the hash's id: a matching id would make the browser jump to the card on every load.
     return el('section', { class: 'section visible screen-card', id: `screen-card-${type}`, 'data-type': type, hidden: '' },
-        el('div', { class: 'section__header' }, el('h2', { class: 'section__title', text: runtime.labels[type] })), body);
+        el('div', { class: 'section__header' }, el('h2', { class: 'section__title', text: runtime.labels[type] })), body,
+        el('footer', { class: 'section__footer screen-link' }, copy, preview, open));
 }
 
 async function request(body) {
@@ -249,9 +251,11 @@ $('screen-panel').append(...runtime.types.map(card));
 const menuLinks = new Map();
 for (const [label, types] of runtime.categories) {
     $('screen-menu').append(el('li', { class: 'screens-menu-category', text: label }));
+    const choices = el('optgroup', { label });
+    $('screen-type').append(choices);
     for (const type of types) {
         const link = el('a', { class: 'menu__link', href: `#screen-${type}`, text: runtime.labels[type] });
-        link.addEventListener('click', (event) => { event.preventDefault(); choose(type, true); });
+        choices.append(new Option(runtime.labels[type], type));
         $('screen-menu').append(el('li', { class: 'menu__item' }, link));
         menuLinks.set(type, link);
     }
@@ -263,6 +267,7 @@ function choose(type, focus = false) {
         link.classList.toggle('active', key === type);
         if (key === type) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
     }
+    $('screen-type').value = type;
     if (type === 'resolver') refreshSessions();
     if (location.hash !== `#screen-${type}`) history.replaceState(null, '', `#screen-${type}`);
     if (focus && matchMedia('(max-width: 1024px)').matches) $('screen-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -276,13 +281,14 @@ function choose(type, focus = false) {
 }
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 choose(location.hash.replace(/^#screen-/, ''));
-addEventListener('hashchange', () => choose(location.hash.replace(/^#screen-/, '')));
+addEventListener('hashchange', () => choose(location.hash.replace(/^#screen-/, ''), true));
+$('screen-type').addEventListener('change', () => { location.hash = 'screen-' + $('screen-type').value; });
 $('reset-token').addEventListener('click', () => $('reset-confirm').showModal());
 $('reset-confirm').addEventListener('close', async () => {
     if ($('reset-confirm').returnValue !== 'confirm') return;
     try {
         linkBase = (await request({ operation: 'reset_token' })).linkBase;
-        for (const node of document.querySelectorAll('#screen-panel .screen-link [data-type]')) {
+        for (const node of document.querySelectorAll('#screen-panel input[data-type], #screen-panel a[data-type]')) {
             if (node.tagName === 'INPUT') node.value = linkFor(node.dataset.type);
             else node.href = linkFor(node.dataset.type);
         }

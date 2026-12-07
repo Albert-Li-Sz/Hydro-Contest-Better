@@ -36,7 +36,7 @@ export async function api(url, body) {
 }
 export const action = (name, data = {}) => api(runtime.base + '/manage', { action: name, ...data });
 export function play(v, download, share) {
-    const d = el('dialog', { class: 'rx-dialog' }),
+    const d = el('dialog', { class: 'dialog withBg rx-dialog', 'aria-labelledby': 'rx-player-title' }),
         copy = button('复制分享链接', async () => {
             const u = new URL(runtime.base, location.origin);
             u.searchParams.set('video', v.id);
@@ -50,17 +50,13 @@ export function play(v, download, share) {
         src: v.url,
         controlslist: download ? undefined : 'nodownload',
     });
-    d.append(
-        el('h2', { text: v.team + ' · ' + v.problem + ' · ' + v.verdict }),
-        video,
-        el(
-            'div',
-            { class: 'rx-actions' },
+    d.append(el('div', { class: 'dialog__content' },
+        el('div', { class: 'dialog__body' },
+            el('h2', { id: 'rx-player-title', text: v.team + ' · ' + v.problem + ' · ' + v.verdict }), video),
+        el('div', { class: 'dialog__action' },
             download ? el('a', { class: 'button', href: v.url + '?download=1', download: true, text: '下载 MP4' }) : null,
-            share ? copy : null,
-            button('关闭', () => d.close()),
-        ),
-    );
+            share ? copy : null, button('关闭', () => d.close())),
+    ));
     document.getElementById('hydro-resolver-config').append(d);
     d.addEventListener('close', () => {
         video.pause();

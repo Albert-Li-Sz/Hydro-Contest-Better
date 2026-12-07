@@ -1,20 +1,29 @@
-// 选手视角: pick a team, then Hydro's contest pages open as that team sees them (lib/perspective.ts).
+// Submit a Hydro uid to open the contest as the selected team.
 const { teams } = JSON.parse(document.getElementById('perspective-runtime').textContent);
-const list = document.getElementById('perspective-teams');
+const list = document.querySelector('#perspective-teams tbody');
 const search = document.getElementById('perspective-search');
+const empty = document.getElementById('perspective-empty');
 const key = (value) => String(value ?? '').normalize('NFKC').toLowerCase();
-const rows = teams.map((team) => {
+
+const rows = teams.map(team => {
+    const row = list.insertRow();
+    row.insertCell().textContent = team.name;
+    row.insertCell().textContent = team.school || '—';
     const button = document.createElement('button');
-    button.type = 'submit'; button.name = 'uid'; button.value = String(team.uid); button.className = 'menu__link';
-    const name = document.createElement('strong'); name.textContent = team.name;
-    const school = document.createElement('small'); school.textContent = team.school;
-    const info = document.createElement('span'); info.className = 'resolver-session-info'; info.append(name, school);
-    button.append(info);
-    return { button, text: key(team.name + ' ' + team.school + ' ' + team.uid) };
+    button.type = 'submit';
+    button.name = 'uid';
+    button.value = String(team.uid);
+    button.className = 'compact button';
+    button.textContent = '查看视角';
+    button.setAttribute('aria-label', '查看 ' + team.name + ' 的视角');
+    row.insertCell().append(button);
+    return { row, text: key(team.name + ' ' + team.school + ' ' + team.uid) };
 });
-list.append(...rows.map((row) => row.button));
-search.addEventListener('input', () => {
+
+function filter() {
     const query = key(search.value).trim();
-    for (const row of rows) row.button.hidden = !!query && !row.text.includes(query);
-});
-search.focus();
+    for (const { row, text } of rows) row.hidden = !text.includes(query);
+    empty.hidden = rows.some(({ row }) => !row.hidden);
+}
+search.addEventListener('input', filter);
+filter();

@@ -153,6 +153,7 @@ const server = http.createServer(async (request, response) => {
         }
         if (url.pathname === settingsUrl) {
             response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(env.render('xcpcio_plus_settings.html', {
+                codeBase: resolverCodeBase(pluginVersion),
                 ...defaults, boardUrl, publicUrl, controlUrl: `${base}/control`, ccsUrl: `/d/system/ccsapi/contests/${previewCcsId}`, replacementEnabled: true,
                 resolverUrl: `${base}/resolver`, screensUrl: `${base}/screens`,
                 settingsJson: toScriptJson({ settings, teams, automaticBoards: automaticBoards(teams), filterFields: rosterFields(teams, defaultProfileFields) }),

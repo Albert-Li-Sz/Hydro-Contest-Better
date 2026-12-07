@@ -19,6 +19,12 @@ export function el(tag, attrs = {}, ...children) {
     return node;
 }
 
+export function section(title, ...content) {
+    return el('section', { class: 'section visible' },
+        el('div', { class: 'section__header' }, el('h2', { class: 'section__title', text: title })),
+        el('div', { class: 'section__body' }, ...content));
+}
+
 async function parse(response) {
     const data = await response.json().catch(() => ({}));
     if (typeof data.url === 'string' && /\/login(?:[/?#]|$)/.test(data.url.split('?')[0])) throw new Error('请登录后重试');

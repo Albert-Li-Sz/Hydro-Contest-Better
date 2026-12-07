@@ -1,6 +1,7 @@
 // /manage user configuration, 座位与 IP tab: onsite-toolkit seats and IP login of one contest or the
 // whole site, with backup, cleanup, restore and the contest's no-login links.
-import { adminPassword, el, field, formatTime, get, input, notify, openDialog, post, runtime } from './hydro-manage-common.js';
+import { adminPassword, el, formatTime, get, input, notify, openDialog, post, runtime, section } from './hydro-manage-common.js';
+import { detailTable, fieldCells, listTable } from './hydro-workspace-table.js';
 
 import { seatTools } from './hydro-seat-tools.js';
 
@@ -39,8 +40,9 @@ export function createSeatsPanel() {
     const links = el('section', { class: 'manage-links', hidden: true, 'aria-label': '免登录链接' });
     const tools = seatTools(load, message => notify(status, message));
     const node = el('div', { hidden: true },
-        el('div', { class: 'manage-toolbar' }, contest, zone, search, el('span', { class: 'manage-spacer' }), backup, restore, clear),
-        links, tools.section, chips, status, el('div', { class: 'manage-scroll' }, table), pager);
+        section('座位与 IP', detailTable([fieldCells('范围', contest), fieldCells('考场', zone),
+            fieldCells('搜索座位', search), ['显示', chips]], '座位筛选'), status, el('div', { class: 'manage-scroll' }, table), pager),
+        section('座位管理', links, tools.section, el('div', { class: 'resolver-actions' }, backup, restore, clear)));
 
     const selection = () => ({ contest: state.contest, zone: state.zone, filter: state.filter, q: state.q });
     const reload = (reset = true) => { if (reset) state.page = 1; load(false); };
@@ -62,7 +64,7 @@ export function createSeatsPanel() {
         contest.value = state.contest;
         zone.replaceChildren(new Option('全部考场', '', false, !state.zone),
             ...data.zones.map((item) => new Option(`${item.zone ? `考场 ${item.zone}` : '无考场前缀'} · ${item.count}`, item.zone || '-', false, (item.zone || '-') === state.zone)));
-        zone.hidden = data.zones.length < 2 && !state.zone;
+        zone.closest('tr').hidden = data.zones.length < 2 && !state.zone;
         chips.replaceChildren(...filters.filter(([id]) => id === 'all' || data.counts[id] || state.filter === id).map(([id, label]) => el('button', {
             type: 'button', role: 'radio', 'aria-checked': String(state.filter === id),
             class: state.filter === id ? 'button primary' : 'button',
@@ -104,13 +106,12 @@ export function createSeatsPanel() {
         const ended = new Date(data.contest.endAt).getTime();
         const handedOut = data.links.filter((item) => item.count && !(item.issuedAt && new Date(item.issuedAt).getTime() > ended));
         links.replaceChildren(
-            el('span', { class: 'manage-links__title', text: '免登录链接' }),
-            ...data.links.map((item) => el(item.url && item.count ? 'a' : 'span', {
-                href: item.count ? item.url : undefined,
-                class: `manage-link${!item.count ? ' is-none' : handedOut.includes(item) ? ' is-out' : ' is-fresh'}`,
-                title: item.issuedAt ? `签发于 ${formatTime(item.issuedAt)}` : undefined,
-            }, item.label, item.count > 1 || (item.id === 'capture' && item.count) ? el('b', { text: item.count }) : null)),
-            el('span', { class: 'manage-spacer' }),
+            el('h3', { text: '免登录链接' }),
+            listTable(['用途', '数量', '签发时间', '状态', '操作'], data.links.map(item => [
+                item.label, item.count, item.issuedAt ? formatTime(item.issuedAt) : '—',
+                !item.count ? '未签发' : handedOut.includes(item) ? '已签发' : '赛后签发',
+                item.url && item.count ? el('a', { class: 'button', href: item.url, text: '打开', 'aria-label': '打开' + item.label }) : '—',
+            ]), '暂无链接'),
             el('button', { class: 'button manage-danger', type: 'button', text: '全部更换', disabled: !data.links.some((item) => item.count), onclick: () => revoke(data) }));
     }
 
@@ -136,7 +137,7 @@ export function createSeatsPanel() {
         openDialog({
             title: `${row.name || row.uname} · ${row.uname}`,
             confirm: '保存',
-            body: [el('div', { class: 'resolver-fields' }, field('座位', seat), row.kind === 'user' ? field('IP 登录', ips) : null)],
+            body: [detailTable([fieldCells('座位', seat), ...(row.kind === 'user' ? [fieldCells('IP 登录', ips)] : [])], '机位配置')],
             submit: async () => {
                 const result = await post('update_seat', { uid: row.uid, seat: seat.value, ips: ips.value });
                 const moved = result.moved.map((item) => `${item.ip}（原属 UID ${item.uid}）`);
@@ -172,10 +173,9 @@ export function createSeatsPanel() {
             title: `清理 ${data.total} 个账号`,
             confirm: '清理',
             body: [
-                el('p', { class: 'manage-scope', text: scope }),
-                el('div', { class: 'manage-statuses' }, seats.node, ips.node, sessions.node),
+                detailTable([['范围', scope], ['清理项目', seats.node, ips.node, sessions.node],
+                    fieldCells('管理员密码', password)], '清理选项'),
                 el('p', { class: 'resolver-muted manage-small', text: '清理前自动备份，可在“恢复”中还原。' }),
-                el('div', { class: 'resolver-fields' }, field('管理员密码', password)),
             ],
             submit: async () => {
                 const result = await post('clear_seats', {
@@ -198,27 +198,22 @@ export function createSeatsPanel() {
         let file = null;
         const fileInput = el('input', { type: 'file', accept: 'application/json,.json' });
         const rows = list.map((item) => {
-            const radio = el('input', { type: 'radio', name: 'seat-backup', value: item._id, checked: item._id === picked });
+            const radio = el('input', { type: 'radio', name: 'seat-backup', value: item._id, checked: item._id === picked, 'aria-label': '选择 ' + formatTime(item.createdAt) });
             radio.addEventListener('change', () => { picked = item._id; file = null; fileInput.value = ''; });
-            return el('label', { class: 'manage-backup' }, radio,
-                el('span', { class: 'manage-nowrap', text: formatTime(item.createdAt) }),
-                el('span', { class: 'manage-backup__label', text: item.label }),
-                el('span', { class: `problem__tag-item manage-tag${item.reason === 'manual' ? '' : ' manage-dim'}`, text: reasons[item.reason] || item.reason }),
-                el('span', { class: 'manage-nowrap manage-small', text: `${item.seats} 座 · ${item.ips} IP` }),
+            return [radio, formatTime(item.createdAt), item.label || '—', reasons[item.reason] || item.reason, `${item.seats} 座 · ${item.ips} IP`,
                 el('button', {
-                    class: 'link manage-small', type: 'button', text: '下载',
-                    onclick: async (event) => {
-                        event.preventDefault();
+                    class: 'button manage-small', type: 'button', text: '下载',
+                    onclick: async () => {
                         download(`seats-${stamp(item.createdAt)}.json`, await get({ tab: 'seat-backup', id: item._id }));
                     },
-                }));
+                })];
         });
         fileInput.addEventListener('change', async () => {
             file = null;
             const chosen = fileInput.files?.[0];
             if (!chosen) return;
             try { file = JSON.parse(await chosen.text()); } catch { notify(status, '备份文件不是有效的 JSON', true); return; }
-            for (const radio of rows.map((row) => row.querySelector('input'))) radio.checked = false;
+            for (const [radio] of rows) radio.checked = false;
             picked = '';
         });
         const seats = el('input', { type: 'checkbox', checked: true });
@@ -228,10 +223,9 @@ export function createSeatsPanel() {
             title: '恢复座位与 IP 登录',
             confirm: '恢复',
             body: [
-                rows.length ? el('div', { class: 'manage-backups' }, ...rows) : null,
-                el('label', { class: 'manage-file' }, '从文件', fileInput),
-                el('div', { class: 'manage-statuses' }, el('label', { class: 'checkbox' }, seats, '座位'), el('label', { class: 'checkbox' }, ips, 'IP 登录')),
-                el('div', { class: 'resolver-fields' }, field('管理员密码', password)),
+                listTable(['选择', '备份时间', '名称', '来源', '数量', '操作'], rows, '暂无备份'),
+                detailTable([fieldCells('从文件', fileInput), ['恢复项目', el('label', { class: 'checkbox' }, seats, '座位'),
+                    el('label', { class: 'checkbox' }, ips, 'IP 登录')], fieldCells('管理员密码', password)], '恢复选项'),
             ],
             submit: async () => {
                 if (!picked && !file) throw new Error('请选择备份或备份文件');
@@ -247,7 +241,7 @@ export function createSeatsPanel() {
         openDialog({
             title: `更换 ${data.contest.title} 的免登录链接`,
             confirm: '全部更换',
-            body: [el('p', { class: 'manage-links manage-links--plain' }, ...live.map((item) => el('span', { class: 'manage-link is-out' }, item.label, item.count > 1 || item.id === 'capture' ? el('b', { text: item.count }) : null)))],
+            body: [listTable(['用途', '将更换的数量'], live.map(item => [item.label, item.count]), '暂无已签发的链接')],
             submit: async () => {
                 const result = await post('revoke_links', { contest: data.contest.key });
                 const failed = result.links.filter((item) => item.error);

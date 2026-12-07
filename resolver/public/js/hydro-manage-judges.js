@@ -1,7 +1,8 @@
+import { detailTable, fieldCells } from './hydro-workspace-table.js';
 import { ratioMeter } from './hydro-ui.js';
 // /manage judge control: judge accounts, their configs (a new password per copy) and dispatch rules.
 import {
-    $, adminPassword, copyText, el, field, formatTime, get, input, notify, openDialog, post, runtime,
+    $, adminPassword, copyText, el, formatTime, get, input, notify, openDialog, post, runtime, section,
 } from './hydro-manage-common.js';
 
 const state = { judges: [], selected: new Set(), queued: 0, rejudges: 0, health: { alerts: [], machines: [] } };
@@ -9,7 +10,7 @@ const scopes = new Map(runtime.scopes);
 const langNames = new Map(runtime.langs);
 
 const status = el('p', { class: 'resolver-muted', role: 'status', hidden: true });
-const stats = el('div', { class: 'resolver-stats' });
+const stats = el('div');
 const table = el('table', { class: 'data-table' });
 const alerts = el('ul', { class: 'manage-alerts', 'aria-live': 'polite' });
 const healthTable = el('table', { class: 'data-table' });
@@ -17,18 +18,14 @@ const deleteButton = el('button', { class: 'button', type: 'button', text: '删�
 const uname = input({ placeholder: '例如 judge-1', maxlength: 31, required: true, pattern: '[A-Za-z][\\w\\-]{2,30}', 'aria-label': '评测机账号' });
 const note = input({ placeholder: '备注（可选），如机房位置、配置', maxlength: 200, 'aria-label': '备注' });
 
+$('manage-overview').replaceChildren(stats, status);
 $('manage-root').replaceChildren(
-    stats,
-    el('div', { class: 'manage-group' }, el('h3', { text: '评测机健康' }),
-        alerts, el('div', { class: 'manage-scroll' }, healthTable)),
-    el('div', { class: 'manage-group' }, el('h3', { text: '添加评测机' }),
-        el('form', { class: 'manage-toolbar', onsubmit: (event) => { event.preventDefault(); create(); } },
-            uname, note, el('button', { class: 'button primary', type: 'submit', text: '添加并复制配置' }))),
-    el('div', { class: 'manage-group' },
-        el('div', { class: 'manage-toolbar' }, el('h3', { text: '评测机账号', style: 'margin:0' }), el('span', { class: 'manage-spacer' }), deleteButton),
-        el('p', { class: 'resolver-muted manage-small', text: '复制配置会重置该评测机的密码。' }),
-        status,
-        el('div', { class: 'manage-scroll' }, table)),
+    section('评测机健康', alerts, el('div', { class: 'manage-scroll' }, healthTable)),
+    section('评测机账号', el('p', { class: 'supplementary', text: '复制配置会重置该评测机的密码。' }),
+        el('div', { class: 'manage-scroll' }, table), el('div', { class: 'resolver-actions' }, deleteButton)),
+    section('添加评测机', el('form', { onsubmit: (event) => { event.preventDefault(); create(); } },
+        detailTable([fieldCells('评测机账号', uname), fieldCells('备注', note)], '添加评测机'),
+        el('button', { class: 'button primary', type: 'submit', text: '添加并复制配置' }))),
 );
 
 const scopeText = (rule) => scopes.get(rule.scope) || rule.scope;
@@ -44,12 +41,12 @@ const ruleSummary = (rule) => {
 function renderStats() {
     const machines = state.health.machines;
     const online = machines.filter((machine) => machine.online);
-    stats.replaceChildren(...[
+    stats.replaceChildren(detailTable([
         [`${online.length} / ${machines.length}`, '在线评测机'],
         [online.reduce((sum, machine) => sum + machine.activeCount, 0), '正在评测'],
         [state.queued, '排队任务'],
         [state.rejudges, '其中重测任务'],
-    ].map(([value, label]) => el('div', {}, el('strong', { text: value }), el('span', { text: label }))));
+    ].map(([value, label]) => [label, String(value)]), '评测概况'));
 }
 
 
@@ -193,12 +190,10 @@ function editRule(judge) {
     openDialog({
         title: `评测机 ${judge.uname} 的设置`,
         confirm: '保存并生效',
-        body: [el('div', { class: 'resolver-fields' },
-            el('label', { class: 'checkbox' }, enabled, '接收新任务'),
-            field('并发上限', concurrency),
-            field('任务范围', scope),
-            el('div', {}, '语言（不选为全部）', langs),
-            field('备注', memo))],
+        body: [detailTable([
+            fieldCells('接收新任务', enabled), fieldCells('并发上限', concurrency),
+            fieldCells('任务范围', scope), ['语言（不选为全部）', langs], fieldCells('备注', memo),
+        ], '调度设置')],
         submit: async () => {
             await post('rule', {
                 uid: judge._id,
@@ -222,7 +217,7 @@ deleteButton.addEventListener('click', () => {
         body: [
             el('p', { text: '评测账号会被删除，在线的评测机立即断开，其手头任务退回队列由其他评测机评测。' }),
             el('ul', { class: 'manage-list' }, ...judges.map((judge) => el('li', { text: judge.uname }))),
-            el('div', { class: 'resolver-fields' }, field('管理员密码', password)),
+            detailTable([fieldCells('管理员密码', password)], '身份确认'),
         ],
         submit: async () => {
             const result = await post('delete', { uids: judges.map((judge) => judge._id), password: password.value });

@@ -43,11 +43,11 @@ const toneClass = { ok: 'record-status--text pass', busy: 'record-status--text p
     error: 'record-status--text fail', warning: 'record-status--text progress', muted: 'supplementary' };
 
 function summaryItem(label, value, note = '', tone = '') {
-    return el('li', {}, label + ' ', el('strong', { class: toneClass[tone], text: value }), note ? '（' + note + '）' : '');
+    return el('tr', {}, el('th', { scope: 'row', text: label }), el('td', { class: toneClass[tone], text: value }), el('td', { class: 'supplementary', text: note || '—' }));
 }
 
 function recordLink(id) {
-    return el('a', { href: `${recordBase}${id}`, target: '_blank', rel: 'noopener', text: id.slice(-6) });
+    return el('span', {}, id.slice(-6) + ' ', el('a', { class: 'button', href: `${recordBase}${id}`, target: '_blank', rel: 'noopener', text: '查看', 'aria-label': '查看提交 ' + id }));
 }
 
 function rows(tbody, items, empty, columns, build) {

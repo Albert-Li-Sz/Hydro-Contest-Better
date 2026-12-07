@@ -7,6 +7,8 @@ import { workerOrigin } from './reactions-connection';
 import { IP_LOGIN, type IpLoginDoc, normalizeIp } from './onsite';
 import { alphabeticId, describeLanguage, labelOf, parsePrint, parseSubmit, pickContest, problemByLabel, requireIpLogin, statusOf, SubmitError } from './submit';
 import { submitDownload, submitDownloads } from './submit-download';
+import { resolverCodeBase } from './resolver-data';
+import pkg from '../package.json';
 
 interface Entry { title: string; tid: string; tdoc: Tdoc; status: ContestStatusDoc }
 const downloadPath = (tdoc: Tdoc) => `/d/${encodeURIComponent(tdoc.domainId)}/contest/${tdoc.docId}/submit-client`;
@@ -166,7 +168,7 @@ export function applySubmitApi(host: typeof import('hydrooj'), ctx: Context, loa
                 return;
             }
             this.response.template = 'xcpcio_submit_client.html';
-            this.response.body = { tdoc, downloads: submitDownloads(downloadPath(tdoc)) };
+            this.response.body = { tdoc, codeBase: resolverCodeBase(pkg.version), downloads: submitDownloads(downloadPath(tdoc)) };
         }
     }
 

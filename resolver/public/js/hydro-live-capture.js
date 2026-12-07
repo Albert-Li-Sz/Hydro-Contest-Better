@@ -1,8 +1,10 @@
+import { detailTable, fieldCells } from './hydro-workspace-table.js';
 // 画面采集 management: capture devices (one per seat), their links and status, settings, and a
 // preview of any device's screen or webcam for checking the setup before and during the contest.
 import {
-    $, copyText, el, field, formatTime, get, input, notify, openDialog, post, runtime,
+    $, copyText, el, formatTime, get, input, notify, openDialog, post, runtime,
 } from './hydro-manage-common.js';
+import { mediaSection } from './hydro-media-section.js';
 import { installRecordingTabs } from './hydro-recordings.js';
 import { CaptureViewer, socketUrl } from './hydro-capture-viewer.js';
 
@@ -16,9 +18,9 @@ $('contest-title').textContent = runtime.title;
 $('back-link').href = runtime.contestUrl;
 
 const status = el('p', { class: 'resolver-muted', role: 'status', hidden: true });
-const switchBox = el('div', { class: 'manage-alert capture-switch', role: 'status' });
+const switchBox = el('div', { class: 'capture-switch', role: 'status' });
 const settingsBox = el('div');
-const table = el('table', { class: 'data-table' });
+const table = el('table', { class: 'data-table', 'aria-label': '采集设备列表' });
 const grid = el('div', { class: 'capture-grid' });
 // The status counts are the filter: each says how many devices it shows.
 const filters = el('div', { class: 'manage-segments', role: 'group', 'aria-label': '按状态筛选' });
@@ -34,19 +36,17 @@ const closeButton = el('button', { class: 'button', type: 'button', text: '全�
 $('manage-root').replaceChildren(
     ...window.isSecureContext ? [] : [el('p', { class: 'manage-alert manage-alert--error', role: 'alert',
         text: '当前地址不是 HTTPS，选手机无法采集。请用 HTTPS 打开比赛后再分发链接。' })],
-    switchBox,
-    el('div', { class: 'manage-group' },
-        el('div', { class: 'manage-toolbar' }, filters, seat, zones, el('span', { class: 'manage-spacer' }),
-            el('button', { class: 'button primary', type: 'button', text: '按座位添加', onclick: () => createFromSeats() }),
-            el('button', { class: 'button', type: 'button', text: '添加', onclick: () => deviceDialog(null) }),
-            exportButton, deleteButton),
-        status,
-        el('div', { class: 'manage-scroll' }, table)),
-    el('div', { class: 'manage-group' },
-        el('div', { class: 'manage-toolbar' }, el('h3', { text: '预览', style: 'margin:0' }), el('span', { class: 'manage-spacer' }),
-            previewStream, previewButton, closeButton),
-        grid),
-    el('details', { class: 'manage-group', id: 'capture-network' }, el('summary', { text: '采集设置' }), settingsBox),
+    mediaSection('采集开关', [switchBox]),
+    mediaSection('设备列表', [
+        el('div', { class: 'manage-toolbar' }, filters, seat, zones), status,
+        el('div', { class: 'manage-scroll' }, table),
+    ], [
+        el('button', { class: 'button primary', type: 'button', text: '按座位添加', onclick: () => createFromSeats() }),
+        el('button', { class: 'button', type: 'button', text: '添加', onclick: () => deviceDialog(null) }),
+        exportButton, deleteButton,
+    ]),
+    mediaSection('预览', [grid], [previewStream, previewButton, closeButton]),
+    mediaSection('画质与网络', [el('details', { id: 'capture-network' }, el('summary', { text: '采集设置' }), settingsBox)]),
 );
 
 const absolute = (path) => new URL(path, location.href).href;
@@ -122,8 +122,7 @@ function renderSwitch() {
             submit: apply,
         });
     });
-    switchBox.classList.toggle('manage-alert--error', !enabled);
-    switchBox.replaceChildren(el('strong', { text: enabled ? '画面采集已启用' : '画面采集未启用' }), toggle);
+    switchBox.replaceChildren(detailTable([['采集状态', enabled ? '已启用 ' : '未启用 ', toggle]], '采集开关'));
 }
 
 /** Settings apply as they change; the text box of servers when it loses focus. */
@@ -153,18 +152,16 @@ function renderSettings() {
     ice.value = state.settings.iceServers.map((server) => [server.urls[0], server.username, server.credential].filter(Boolean).join(' ')).join('\n');
     ice.addEventListener('change', () => save({ iceServers: ice.value }));
     settingsBox.replaceChildren(
-        el('div', { class: 'resolver-checks' },
-            box('prompt', '选手进入比赛时提示开启'),
-            box('webcam', '采集摄像头'),
-            box('webcamAudio', '摄像头采集声音'),
-            box('screenDuringContest', '比赛中直播可用屏幕（选手能看到直播时请关闭）')),
-        el('div', { class: 'resolver-fields resolver-two', style: 'margin-top:12px' },
-            field('屏幕', choice('screenHeight', [[720, '720p'], [1080, '1080p']])),
-            field('屏幕帧率', choice('screenFps', [[5, '5 帧'], [10, '10 帧'], [15, '15 帧'], [30, '30 帧']])),
-            field('摄像头', choice('webcamHeight', [[360, '360p'], [480, '480p'], [720, '720p'], [1080, '1080p']])),
-            field('摄像头帧率', choice('webcamFps', [[5, '5 帧'], [10, '10 帧'], [15, '15 帧'], [30, '30 帧']])),
-            field('STUN / TURN（每行一个）', ice, '同一局域网可留空。内置 STUN 需放行插件配置中的 UDP 端口（默认 3478）。')),
-        el('a', { href: 'https://albert-li-sz.github.io/Hydro-Contest-Better/#stun', target: '_blank', rel: 'noopener noreferrer', text: 'STUN 部署教程' }),
+        detailTable([
+            ['采集选项', box('prompt', '选手进入比赛时提示开启'), box('webcam', '采集摄像头'), box('webcamAudio', '摄像头采集声音'),
+                box('screenDuringContest', '比赛中直播可用屏幕（选手能看到直播时请关闭）')],
+            fieldCells('屏幕', choice('screenHeight', [[720, '720p'], [1080, '1080p']])),
+            fieldCells('屏幕帧率', choice('screenFps', [[5, '5 帧'], [10, '10 帧'], [15, '15 帧'], [30, '30 帧']])),
+            fieldCells('摄像头', choice('webcamHeight', [[360, '360p'], [480, '480p'], [720, '720p'], [1080, '1080p']])),
+            fieldCells('摄像头帧率', choice('webcamFps', [[5, '5 帧'], [10, '10 帧'], [15, '15 帧'], [30, '30 帧']])),
+            fieldCells('STUN / TURN（每行一个）', ice),
+        ], '采集设置'),
+        el('a', { class: 'button', href: 'https://albert-li-sz.github.io/Hydro-Contest-Better/#stun', target: '_blank', rel: 'noopener noreferrer', text: 'STUN 部署教程' }),
         saved,
     );
 }
@@ -260,7 +257,7 @@ function deviceDialog(device) {
     const dialog = openDialog({
         title: device ? device.name : '添加采集设备',
         confirm: device ? '保存' : '添加',
-        body: [el('div', { class: 'resolver-fields' }, field('座位号', seatBox), field('名称', name), field('队伍', team))],
+        body: [detailTable([fieldCells('座位号', seatBox), fieldCells('名称', name), fieldCells('队伍', team)], '机位设置')],
         extra: device ? [el('button', { class: 'button manage-danger', type: 'button', text: '重新生成链接', onclick: () => { dialog.close(); regenerate(device); } })] : [],
         submit: async () => {
             const payload = { seat: seatBox.value, name: name.value, teamUid: team.value ? Number(team.value) : null };
@@ -318,7 +315,7 @@ function openPreview(device, stream) {
     const switcher = el('select', { class: 'select', style: 'width:auto;margin:0;height:auto;padding:0 4px;font-size:12px' },
         ...['screen', ...state.settings.webcam ? ['webcam'] : []].map((value) => new Option(streamName[value], value, false, value === stream)));
     switcher.addEventListener('change', () => openPreview(device, switcher.value));
-    const close = el('button', { class: 'link', type: 'button', text: '关闭', style: 'color:#fff', onclick: () => closePreview(device.id) });
+    const close = el('button', { class: 'button', type: 'button', text: '关闭', onclick: () => closePreview(device.id) });
     const tile = el('div', { class: 'capture-preview' }, video, stateLine,
         el('div', { class: 'capture-caption' }, el('span', { text: `${device.name}${device.team ? ` · ${device.team.name}` : ''}` }), el('span', {}, switcher, ' ', close)));
     grid.append(tile);

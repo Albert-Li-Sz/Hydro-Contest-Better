@@ -10,10 +10,12 @@ export async function resolverCcpcoj(browser, base) {
         const host = await context.newPage();
         const errors = [];
         host.on('pageerror', e => errors.push(e.message));
-        await host.goto(base + contest + '/resolver');
+        await host.goto(base + contest + '/resolver#display');
         await host.getByLabel('滚榜样式').selectOption('ccpcoj2');
+        await host.getByRole('link', { name: '滚法与分榜' }).click();
         await host.locator('[name=freezeMode]').selectOption('custom');
         await host.locator('[name=freezeMinutes]').fill('250');
+        await host.getByRole('link', { name: '前往滚榜预览' }).click();
         await host.locator('#preview-screen[data-renderer="ccpcoj2"][data-act="1"]').waitFor(timeout);
         await host.locator('#preview-next').click();
         await host.locator('#preview-screen[data-act="2"]').waitFor(timeout);

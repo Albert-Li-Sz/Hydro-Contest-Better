@@ -3,14 +3,34 @@
 {% block content %}
 <link rel="stylesheet" href="{{ codeBase }}/hydro-config.css">
 <link rel="stylesheet" href="{{ codeBase }}/hydro-manage.css">
-<div class="row resolver-config xcpcio-manage xcpcio-review" id="hydro-resolver-config"><div class="medium-12 columns">
-  <section class="section visible">
-    <div class="section__header resolver-heading">
-      <div><h1 class="section__title">重测复核</h1><p class="resolver-muted">{{ tdoc.title }}</p></div>
-    </div>
-    <div class="section__body" id="manage-root"><p class="resolver-muted">加载中…</p></div>
-  </section>
-</div></div>
+<div class="row resolver-config xcpcio-manage xcpcio-review xcpcio-workspace" id="hydro-resolver-config">
+  <div class="medium-9 columns">
+    <section class="section visible">
+      <div class="section__header"><h1 class="section__title">重测复核</h1></div>
+      <div class="section__body"><p>{{ tdoc.title }}</p><div id="review-summary">加载中…</div><p id="review-status" role="status" hidden></p></div>
+    </section>
+    <section class="section visible" id="changes" data-section-view="changes">
+      <div class="section__header"><h2 class="section__title">结果变化</h2></div>
+      <div class="section__body" id="review-changes"></div>
+    </section>
+    <section class="section visible" id="sessions" data-section-view="sessions">
+      <div class="section__header"><h2 class="section__title">滚榜会话</h2></div>
+      <div class="section__body" id="review-sessions"></div>
+    </section>
+  </div>
+  <aside class="medium-3 columns">
+    <nav class="section side visible" data-section-nav aria-label="重测复核分类">
+      <ul class="menu">
+        <li class="menu__item"><a class="menu__link" href="#changes">结果变化</a></li>
+        <li class="menu__item"><a class="menu__link" href="#sessions">滚榜会话</a></li>
+        <li class="menu__seperator"></li>
+        <li class="menu__item"><a class="menu__link" href="jury">裁判操作</a></li>
+        <li class="menu__item"><a class="menu__link" href="control#work">赛事工作台</a></li>
+      </ul>
+    </nav>
+  </aside>
+</div>
 <script type="application/json" id="manage-runtime">{{ runtimeJson | safe }}</script>
 <script type="module" src="{{ codeBase }}/js/hydro-rejudge-review.js"></script>
+<script type="module" src="{{ codeBase }}/js/hydro-section-nav.js"></script>
 {% endblock %}

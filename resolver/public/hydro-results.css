@@ -1,30 +1,15 @@
-.results .results-title,
-.results-form,
-.results-tools {
+.results-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: end;
     gap: .75rem;
 }
 
-.results .results-title {
-    align-items: center;
-    justify-content: space-between;
-}
-
-.results .results-title p,
-.results small,
-.results-note {
-    opacity: .75;
-}
-
-.results .results-title p,
-.results .button,
-.results-form .textbox,
-.results-form .select {
+.results .button, .results-form .textbox, .results-form .select {
     margin: 0;
 }
 
+.results-form > button { margin-top: .75rem; }
 .results-form label {
     flex: 1 1 10rem;
     min-width: min(100%, 8rem);
@@ -34,11 +19,6 @@
 .results-form .select,
 .results-form .textbox {
     width: 100%;
-}
-
-.results-tools {
-    align-items: center;
-    margin-top: 1rem;
 }
 
 .results-table {
@@ -64,8 +44,3 @@
     margin: 0;
     opacity: .75;
 }
-
-.results .results-note[role='status'] {
-    margin-top: .75rem;
-}
-.results-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }

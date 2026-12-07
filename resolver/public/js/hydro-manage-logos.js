@@ -1,4 +1,5 @@
-import { $, el, field, get, input, notify, openDialog, post } from './hydro-manage-common.js';
+import { detailTable, fieldCells } from './hydro-workspace-table.js';
+import { $, el, get, input, notify, openDialog, post, section } from './hydro-manage-common.js';
 import { venueImage } from './venue-image.js';
 
 const search = input({ type: 'search', placeholder: '搜索学校或别名', 'aria-label': '搜索学校或别名' });
@@ -14,7 +15,7 @@ function edit(row) {
     const aliases = el('textarea', { class: 'textbox', rows: 3 }, (row?.names.slice(1) || []).join('\n'));
     const file = input({ type: 'file', accept: 'image/png,image/jpeg,image/webp', required: !row });
     openDialog({ title: row ? '修改校徽' : '添加校徽', confirm: '保存',
-        body: [field('学校名称', school), field('其他名称（每行一个）', aliases), field('校徽图片', file)],
+        body: [detailTable([fieldCells('学校名称', school), fieldCells('其他名称（每行一个）', aliases), fieldCells('校徽图片', file)], '校徽资料')],
         submit: async () => {
             const image = file.files[0] ? await venueImage(file.files[0], 768, 'image/png', 2 * 1024 ** 2) : undefined;
             await post('save_logo', { id: row?.id, revision, names: [school.value.trim(), ...aliases.value.split('\n').map(s => s.trim()).filter(Boolean)], image });
@@ -44,5 +45,7 @@ async function refresh() {
 }
 let timer;
 search.oninput = () => { page = 1; clearTimeout(timer); timer = setTimeout(refresh, 180); };
-$('manage-root').replaceChildren(el('div', { class: 'manage-toolbar' }, search, button('添加校徽', () => { if (state) edit(); })), status, table, pager);
+$('manage-overview').replaceChildren(detailTable([fieldCells('搜索学校或别名', search)], '搜索'), status);
+$('manage-root').replaceChildren(section('学校与校徽', table, pager,
+    el('div', { class: 'resolver-actions' }, button('添加校徽', () => { if (state) edit(); }))));
 refresh();

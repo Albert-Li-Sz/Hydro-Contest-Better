@@ -94,6 +94,69 @@ async function checkLayout(page, where, { tall = false } = {}) {
     if (result.stray) fail(where, `stray text "${result.stray}"`);
 }
 
+// Contract for the plugin workspaces. Hydro chrome and authored Markdown own their links.
+async function checkWorkspaceControls(page, where) {
+    const issues = await page.evaluate(() => {
+        const root = document.querySelector('.xcpcio-workspace, .xcpcio-actions-scope, .xcpcio-manage:not(.xcpcio-control)');
+        if (!root) return [];
+        const visible = node => node.getClientRects().length > 0;
+        const messages = [];
+        if (![...root.querySelectorAll('table')].some(visible)) messages.push('no visible data or settings table');
+        for (const node of root.querySelectorAll('tbody > :not(tr), tr > :not(th):not(td)')) messages.push('invalid table child ' + node.tagName);
+        for (const node of root.querySelectorAll('a[href], button, summary, label.button')) {
+            if (!visible(node) || node.closest('.richmedia')) continue;
+            const css = getComputedStyle(node);
+            if (['Top', 'Right', 'Bottom', 'Left'].some(side => parseFloat(css['border' + side + 'Width']) < 1 || ['none', 'hidden'].includes(css['border' + side + 'Style'])))
+                messages.push('unframed action ' + (node.getAttribute('aria-label') || node.textContent.trim()));
+            if (node.matches('a[href]') && !node.matches('.button, .menu__link')) messages.push('inline link ' + node.textContent.trim());
+        }
+        return messages;
+    });
+    for (const issue of issues) fail(where, issue);
+}
+
+// Exercise each static category in its actual page, including shared panels and browser history.
+async function workspaceNavigation(browser, base) {
+    const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
+    try {
+        for (const route of ['overview', 'monitor', 'presence', 'results', 'resolver', 'xcpcio-settings', 'submit-client', 'rejudge-review', 'live']) {
+            const page = await open(context, base, contest + '/' + route, route);
+            const menu = page.locator('nav[data-section-nav]');
+            const entries = menu.locator('a[href^="#"]');
+            const hashes = await entries.evaluateAll(links => links.map(link => link.hash));
+            check(route, hashes.length > 1, 'missing category navigation');
+            for (const [index, hash] of hashes.entries()) {
+                const item = menu.locator(`a[href="${hash}"]`);
+                if (index === 1) await item.press('Enter');
+                else await item.click();
+                await menu.locator(`[href="${hash}"][aria-current="page"]`).waitFor();
+                const categories = await page.locator('[data-section-view]:visible').evaluateAll(nodes => nodes.map(n => n.dataset.sectionView));
+                check(route + hash, categories.length > 0 && categories.every(key => '#' + key === hash), 'wrong category visible');
+                await checkWorkspaceControls(page, route + hash);
+                await checkLayout(page, route + hash);
+            }
+            await page.goBack();
+            await menu.locator(`[href="${hashes.at(-2)}"][aria-current="page"]`).waitFor();
+            await page.close();
+        }
+        const tools = [
+            'jury#holds', 'jury#credits', 'jury#verdicts', 'jury#log', 'clarification-desk#announcements', 'clarification-desk#settings',
+            'screens#screen-message', 'perspective', 'balloons', 'live/capture', 'live/capture#tests',
+            'reactions', 'reactions/manage#public', 'reactions/manage#workers', 'reactions/manage/layouts',
+        ];
+        const domains = ['users', 'judges', 'rejudge', 'onsite', 'logos', 'printers'];
+        for (const path of [...tools.map(route => contest + '/' + route), ...domains.map(name => '/manage/xcpcio-' + name)]) {
+            const page = await open(context, base, path, path);
+            try {
+                await page.locator(':is(.xcpcio-workspace,.xcpcio-manage) table:visible').first().waitFor({ timeout: 5000 });
+                await checkWorkspaceControls(page, path);
+                await checkLayout(page, path);
+            } catch (err) { fail(path, err.message.split('\n')[0]); }
+            await page.close();
+        }
+    } finally { await context.close(); }
+}
+
 async function sweep(browser, base) {
     const visit = async (url, width, height, theme, options) => {
         const where = `${url} @${width}${theme === 'dark' ? ' dark' : ''}`;
@@ -109,6 +172,7 @@ async function sweep(browser, base) {
             }
             await page.waitForTimeout(1500);
             await checkLayout(page, where, options);
+            await checkWorkspaceControls(page, where);
         } catch (error) { fail(where, error.message.split('\n')[0]); } finally { await context.close(); }
     };
     for (const url of themed) for (const [width, height] of [[375, 812], [1440, 900]]) for (const theme of ['light', 'dark']) await visit(url, width, height, theme);
@@ -297,7 +361,7 @@ async function interactions(browser, base) {
         await manage.locator('dialog[open] button[type=submit]').click();
         await manage.waitForTimeout(800);
         await manage.getByLabel('按座位前缀筛选').fill('z9');
-        const seats = await manage.locator('tbody tr td:nth-child(2)').allInnerTexts();
+        const seats = await manage.getByRole('table', { name: '采集设备列表' }).locator('tbody tr td:nth-child(2)').allInnerTexts();
         check(where, seats.length === 1 && seats[0].startsWith('Z9-01'), `seat prefix z9 shows ${JSON.stringify(seats)}`);
         await manage.locator('thead input[type=checkbox]').check();
         check(where, (await manage.getByRole('button', { name: /^删除/ }).innerText()) === '删除 1 台', 'select all does not stay within the filter');
@@ -305,7 +369,7 @@ async function interactions(browser, base) {
         await manage.locator('dialog[open] button[type=submit]').click();
         await manage.waitForTimeout(800);
         await manage.getByLabel('按座位前缀筛选').fill('');
-        check(where, (await manage.locator('tbody tr').count()) >= 2, 'deleting the filtered device removed others');
+        check(where, (await manage.getByRole('table', { name: '采集设备列表' }).locator('tbody tr').count()) >= 2, 'deleting the filtered device removed others');
         // Settings save as they change.
         await manage.locator('summary', { hasText: '采集设置' }).click();
         const audio = manage.locator('label.checkbox', { hasText: '摄像头采集声音' }).locator('input');
@@ -335,7 +399,7 @@ async function interactions(browser, base) {
         check(where, onAir && await director.getByText('在线', { exact: true }).first().isVisible(), 'the new device did not appear without reloading');
         where = 'capture preview';
         await manage.bringToFront();
-        const row = manage.locator('tbody tr', { has: manage.locator('.manage-tag--ok') }).first();
+        const row = manage.getByRole('table', { name: '采集设备列表' }).locator('tbody tr', { has: manage.locator('.manage-tag--ok') }).first();
         // Pushed as well: well before the 20-second poll.
         await row.waitFor({ timeout: 10000 }).catch(() => {});
         check(where, (await row.count()) === 1, 'no online device in the table');
@@ -372,8 +436,10 @@ async function interactions(browser, base) {
         await resolver.selectOption('[name=freezeMode]', 'custom');
         await resolver.fill('[name=freezeMinutes]', '60');
         await resolver.waitForTimeout(3000);
+        await resolver.getByRole('link', { name: '前往滚榜预览' }).click();
         check(where, (await resolver.locator('#preview-status').innerText()) === '预览已更新', 'preview did not update');
         check(where, await resolver.locator('#start-btn').isEnabled(), 'start button stays disabled');
+        await resolver.getByRole('link', { name: '显示与节奏' }).click();
         check(where, await resolver.locator('#autoplay-fields').isHidden(), 'autoplay options shown without autoplay');
         // Users are searched as typed.
         where = 'users';
@@ -392,7 +458,8 @@ async function interactions(browser, base) {
         const scope = seatPage.getByLabel('范围');
         await scope.selectOption({ index: 1 });
         await seatPage.waitForTimeout(1000);
-        const kinds = await seatPage.locator('.manage-links .manage-link').evaluateAll(items => items.map(el => el.firstChild.textContent));
+        const kinds = await seatPage.getByRole('region', { name: '免登录链接' }).locator('tbody tr td:first-child').allTextContents();
+        await checkWorkspaceControls(seatPage, where + ' contest links');
         for (const label of ['大屏', '大屏设备', '滚榜队伍照片', '气球台', '直播 overlay', '画面采集设备']) {
             check(where, kinds.includes(label), 'missing link kind ' + label);
         }
@@ -401,7 +468,7 @@ async function interactions(browser, base) {
         const duplicates = await seatPage.locator('.manage-seats tbody .seat-cell.is-duplicate').count();
         check(where, duplicates === await seatPage.locator('.manage-seats tbody tr').count() && duplicates > 1, `duplicate filter shows ${duplicates}`);
         await seatPage.getByRole('button', { name: '恢复' }).click();
-        const listed = await seatPage.locator('dialog[open] .manage-backup').first().waitFor({ timeout: 3000 }).then(() => true, () => false);
+        const listed = await seatPage.getByRole('dialog').locator('table').getByRole('radio').first().waitFor({ timeout: 3000 }).then(() => true, () => false);
         check(where, listed, 'the restore dialog lists no backups');
         await seatPage.keyboard.press('Escape');
         await checkLayout(seatPage, where);
@@ -411,8 +478,15 @@ async function interactions(browser, base) {
         check(where, await awardBoard.locator('#xp-special').isHidden(), 'an award is displayed before it has been configured');
         const settingsPage = await open(context, base, `${contest}/xcpcio-settings`, where);
         await settingsPage.waitForTimeout(800);
+        const settingsNav = settingsPage.getByRole('navigation', { name: '榜单配置分类' });
+        await settingsNav.getByRole('link', { name: '特别奖', exact: true }).click();
         await settingsPage.getByRole('button', { name: '＋ 添加特别奖' }).click();
         const special = settingsPage.locator('.xp-special-card').last();
+        await settingsNav.getByRole('link', { name: '各榜奖项' }).click();
+        await settingsPage.getByRole('button', { name: '保存设置', exact: true }).click();
+        await special.getByLabel('特别奖名称').waitFor();
+        check(where, (await settingsNav.getByRole('link', { name: '特别奖', exact: true }).getAttribute('aria-current')) === 'page',
+            'constraint validation did not return to the unfinished award');
         check(where, await special.getByLabel('榜单').isVisible(), 'a rank award shows no board');
         await special.getByLabel('获奖方式').selectOption('manual');
         check(where, await special.getByLabel('添加获奖队伍').isVisible() && await special.getByLabel('榜单').isHidden(), 'the team picker did not replace the board');
@@ -432,11 +506,12 @@ async function interactions(browser, base) {
         check(where, (await presence.locator('.presence-seat').count()) > 10, 'the seat map is empty');
         check(where, (await presence.locator('.presence-alert').count()) > 0, 'no alerts listed');
         await presence.locator('.presence-alert button').first().click();
-        check(where, await presence.locator('dialog.presence-dialog[open] dl').isVisible(), 'the details did not open');
+        check(where, await presence.getByRole('dialog').getByRole('table', { name: '机位详情' }).isVisible(), 'the details did not open');
         await presence.keyboard.press('Escape');
         // 成绩与导出: save an immutable baseline, compare outcomes, and export awards including 特别奖.
         where = 'contest results';
         const results = await open(context, base, `${contest}/results`, where);
+        await results.getByRole('navigation', { name: '成绩管理分类' }).getByRole('link', { name: '新建快照' }).click();
         await results.getByLabel('快照名称').fill('冒烟快照');
         await results.getByRole('button', { name: '拍快照' }).click();
         await results.getByRole('status').filter({ hasText: '快照已保存' }).waitFor();
@@ -591,6 +666,8 @@ async function interactions(browser, base) {
         await review.getByRole('button', { name: '恢复', exact: true }).click();
         await review.getByRole('status').filter({ hasText: '已更新 1 条提交' }).waitFor();
         check(where, (await review.locator('tbody tr', { hasText: 's-13' }).innerText()).includes('已恢复原结果'), 'the restore did not show');
+        await review.getByRole('navigation', { name: '重测复核分类' }).getByRole('link', { name: '滚榜会话' }).click();
+        await review.getByRole('heading', { name: '滚榜会话' }).waitFor();
         check(where, (await review.getByText('基于旧结果').count()) === 2, 'sessions built before the restore are not flagged');
         await checkLayout(review, where);
         where = 'control';
@@ -612,18 +689,27 @@ try {
     // UI_SMOKE=interactions skips the page sweep while working on an interaction.
     const mode = process.env.UI_SMOKE;
     if (!mode) await sweep(browser, base);
+    if (!mode || mode === 'workspace') await workspaceNavigation(browser, base);
     if (!mode || mode === 'board') await boardFilterCheck(browser, base);
     if (!mode || mode === 'overview') {
         const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
         try {
             await page.goto(base + contest + '/overview?theme=dark');
             await page.locator('#rank tbody tr').first().waitFor();
-            check('overview', await page.locator('html').evaluate(el => el.classList.contains('theme--dark')), 'standalone theme missing');
+            check('overview', await page.locator('html').evaluate(el => el.classList.contains('theme--dark')), 'Hydro theme missing');
+            const statistics = page.getByRole('link', { name: '提交统计', exact: true });
+            await statistics.click();
+            await page.getByRole('heading', { name: '评测结果' }).waitFor();
+            check('overview', !await page.locator('#rank').isVisible(), 'inactive rankings still visible');
             await page.getByRole('button', { name: '全屏', exact: true }).click();
             await page.getByRole('button', { name: '退出全屏' }).waitFor();
+            check('overview', await page.locator('#rank').isVisible() && await page.locator('#judges').isVisible(), 'fullscreen missing overview panels');
             await page.keyboard.press('f');
             await page.getByRole('button', { name: '全屏', exact: true }).waitFor();
+            check('overview', await statistics.getAttribute('aria-current') === 'page' && !await page.locator('#rank').isVisible(), 'fullscreen lost the selected category');
             await page.setViewportSize({ width: 375, height: 812 });
+            await page.goBack();
+            await page.locator('#rank tbody tr').first().waitFor();
             await page.waitForFunction(() => document.querySelector('#lock-at').getBoundingClientRect().right <= innerWidth);
             await checkLayout(page, 'mobile overview');
         } finally { await page.close(); }

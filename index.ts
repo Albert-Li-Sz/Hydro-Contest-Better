@@ -12,6 +12,7 @@ import { replacementRequest } from './lib/access';
 import { loadBoardProfiles, describeTeam, memberIds, type TeamEntry } from './lib/teams';
 import { applyPerspective } from './lib/perspective';
 import { applyResolver } from './lib/resolver-routes';
+import { resolverCodeBase } from './lib/resolver-data';
 import { applyReactions } from './lib/reactions-routes';
 import { applyScreens } from './lib/screens-routes';
 import { applyLive } from './lib/live/routes';
@@ -337,6 +338,7 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
                 publicUrl: publicPath(this.tdoc),
                 ccsUrl: `/d/${encodeURIComponent(this.tdoc.domainId)}/ccsapi/contests/${this.tdoc.docId}`,
                 replacementEnabled: config.asDefault,
+                codeBase: resolverCodeBase(manifest.base),
                 assetBase: manifest.base,
                 settingsJson: toScriptJson({ settings, teams, automaticBoards: automaticBoards(teams), filterFields: rosterFields(teams, profileFields) }),
             };

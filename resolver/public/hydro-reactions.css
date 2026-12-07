@@ -1,4 +1,3 @@
-.rx-tabs,
 .rx-tools,
 .rx-actions,
 .rx-fields {
@@ -6,10 +5,6 @@
     gap: 0.65rem;
     align-items: center;
     flex-wrap: wrap;
-}
-.rx-tabs {
-    border-bottom: 1px solid #ccd5df;
-    margin-bottom: 1.2rem;
 }
 .rx-tools,
 .rx-actions,
@@ -57,7 +52,7 @@
 .rx-table .data-table { table-layout: auto; }
 .rx-table small { display: block; }
 .rx-tools { align-items: end; }
-.rx-tools :is(.button, .select, .textbox), .rx-actions .button, .rx-tabs .button { margin: 0; }
+.rx-tools :is(.button, .select, .textbox), .rx-actions .button { margin: 0; }
 .rx-fields :is(.textbox, .select), .rx-editor :is(.textbox, .select) { max-width: 100%; }
 .rx-dialog {
     max-width: min(840px, 94vw);
@@ -77,7 +72,6 @@
     justify-content: flex-end;
 }
 
-.reactions-page .rx-tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; padding: .75rem .9375rem; border: 0; }
 #rx-status:empty { display: none; }
 .rx-more summary { cursor: pointer; }
 .rx-empty { text-align: center; padding: 2.5rem 1rem; opacity: .8; }
@@ -105,3 +99,7 @@
     .rx-metrics { grid-template-columns: repeat(2, 1fr); }
     .rx-tools { align-items: end; }
 }
+
+.rx-filter-fields label, .rx-filter-fields .select { display: block; width: 100%; }
+.reactions-page .section__footer { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.reactions-page .section__footer :is(.button, .rx-actions) { margin: 0; }

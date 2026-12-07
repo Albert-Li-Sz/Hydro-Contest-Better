@@ -42,6 +42,9 @@ try {
     const res = await fetch(base + problemPage);
     assert.match(await res.text(), /href="\/contest\/demo\/submit-client"/);
     const page = await (await fetch(base + downloadPage)).text();
+    const navScript = page.match(/src="(\/hydro-resolver\/[^"/]+\/js\/hydro-section-nav\.js)"/)?.[1];
+    assert.ok(navScript, '命令行帮助页应载入当前插件版本的分类导航');
+    assert.equal((await fetch(base + navScript)).status, 200);
     assert.equal((page.match(/href="[^"]+\/submit-client\/(?:windows|darwin|linux)-/g) || []).length, 6);
     const zipResponse = await fetch(base + downloadPage + '/' + platform);
     assert.equal(zipResponse.status, 200, '请先运行 pnpm build:submit-client 和 pnpm build');

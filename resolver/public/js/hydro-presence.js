@@ -1,3 +1,4 @@
+import { detailTable } from './hydro-workspace-table.js';
 // 机位监控: every team's computer by room, its state from the reports of its contest pages, and alerts.
 import { venueClock } from './venue-time.js';
 
@@ -100,14 +101,14 @@ let last = null;
 
 function counts(data) {
     const items = [];
-    if (data.phase === 'before') items.push('签到 ' + data.checkedIn + ' / ' + data.total);
+    if (data.phase === 'before') items.push(['签到', data.checkedIn + ' / ' + data.total]);
     for (const state of ['online', 'weak', 'offline', 'never']) {
         if (!data.counts[state] && state !== 'online') continue;
         const name = data.phase === 'before' && state === 'never' ? '未签到' : labels[state];
-        items.push(name + ' ' + data.counts[state]);
+        items.push([name, data.counts[state]]);
     }
-    if (data.phase === 'ended') items.push('比赛已结束');
-    $('counts').replaceChildren(...items.map(text => el('li', { text })));
+    if (data.phase === 'ended') items.push(['已结束', data.total]);
+    $('counts').replaceChildren(...items.map(([name, value]) => el('tr', {}, el('th', { scope: 'row', text: name }), el('td', { text: value }))));
 }
 
 const seatTone = { online: 'pass', weak: 'progress', offline: 'fail', never: 'pending' };
@@ -131,11 +132,11 @@ function map(data) {
 }
 
 function alerts(data) {
-    const items = data.alerts.map((alert) => el('li', { class: 'menu__item presence-alert' },
-        el('button', { type: 'button', class: 'menu__link', onclick: () => details(alert.uid) },
-            el('b', { text: [alert.seat, alert.name].filter(Boolean).join(' · ') }),
-            el('span', { class: 'supplementary', text: alert.since ? alert.text + ' ' + ago(data.now - alert.since) : alert.text }))));
-    $('alerts').replaceChildren(...(items.length ? items : [el('li', { class: 'section__body supplementary', text: '暂无告警' })]));
+    const items = data.alerts.map((alert) => el('tr', { class: 'presence-alert' },
+        el('th', { scope: 'row', text: [alert.seat, alert.name].filter(Boolean).join(' · ') }),
+        el('td', { text: alert.since ? alert.text + ' ' + ago(data.now - alert.since) : alert.text }),
+        el('td', {}, el('button', { type: 'button', class: 'button', text: '查看机位', onclick: () => details(alert.uid) }))));
+    $('alerts').replaceChildren(...(items.length ? items : [el('tr', {}, el('td', { colspan: 3, text: '暂无告警' }))]));
 }
 
 function details(uid) {
@@ -155,7 +156,7 @@ function details(uid) {
     const dialog = el('dialog', { class: 'presence-dialog' }, el('form', { method: 'dialog' },
         el('h2', { text: `${team.seat || '无座位'} · ${team.name}` }),
         issues.length ? el('ul', { class: 'typo' }, ...issues.map((alert) => el('li', { class: 'record-status--text progress', text: alert.text }))) : null,
-        el('dl', {}, ...rows.flatMap(([term, value]) => [el('dt', { text: term }), el('dd', { text: value })])),
+        detailTable(rows, '机位详情'),
         el('div', { class: 'resolver-actions' }, runtime.seatsUrl ? el('a', { class: 'button', href: runtime.seatsUrl, text: '座位与 IP' }) : null, el('button', { class: 'button primary', text: '关闭' }))));
     document.getElementById('hydro-resolver-config').append(dialog);
     dialog.addEventListener('close', () => dialog.remove());

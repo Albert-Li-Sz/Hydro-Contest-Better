@@ -1,6 +1,7 @@
+import { detailTable, fieldCells } from './hydro-workspace-table.js';
 // 气球配送: the balloons a contest owes, by room (seat prefix) and problem, for contest managers
 // (with the settings: colours, receipt tickets) and for volunteers on a no-login link.
-import { $, copyText, el, get, notify, openDialog, post, runtime } from './hydro-manage-common.js';
+import { $, copyText, el, get, notify, openDialog, post, runtime, section } from './hydro-manage-common.js';
 import { venueClock } from './venue-time.js';
 
 const manager = runtime.mode === 'manager';
@@ -45,11 +46,6 @@ const zoneKey = (team) => (team?.seat ? team.zone || '（无前缀）' : '（未
 const stateOf = (balloon) => (balloon.state === 'revoked' ? 'revoked' : balloon.delivered ? 'delivered' : balloon.held ? 'held' : 'pending');
 const tones = { 'manage-tag--ok': 'record-status--text pass', 'manage-tag--warn': 'record-status--text progress', 'manage-tag--bad': 'record-status--text fail' };
 const tag = (text, tone = '', title) => el('span', { class: tones[tone], text, title });
-
-function section(title, ...body) {
-    return el('section', { class: 'section visible' }, el('div', { class: 'section__header' }, el('h2', { class: 'section__title', text: title })),
-        el('div', { class: 'section__body' }, ...body));
-}
 
 function lookups() {
     const teams = new Map(data.teams.map((team) => [team.uid, team]));
@@ -305,7 +301,7 @@ function renderList() {
 function renderDeliver() {
     if (!data || view.tab !== 'deliver') return;
     if (!data.enabled) {
-        root.replaceChildren(status, manager ? intro() : el('p', { class: 'record-status--text progress', text: '这场比赛的气球配送已关闭。' }));
+        root.replaceChildren(status, intro());
         return;
     }
     listBox = el('div', { class: 'balloon-list' });
@@ -319,9 +315,9 @@ function renderDeliver() {
 }
 
 function intro() {
-    return section('气球配送设置',
-        el('p', { text: '为每支队伍首次通过的每道题生成一个气球，按考场和题目配送。' }),
-        el('button', { class: 'button primary', type: 'button', text: '开启气球配送', onclick: () => act('enable', { enabled: true }, () => '已开启气球配送') }));
+    const controls = manager ? [el('button', { class: 'button primary', type: 'button', text: '开启气球配送',
+        onclick: () => act('enable', { enabled: true }, () => '已开启气球配送') })] : [];
+    return section('气球配送设置', detailTable([['配送状态', '已关闭 ', ...controls]], '气球配送'));
 }
 
 // ---------------------------------------------------------------- Settings (managers)
@@ -367,19 +363,20 @@ function renderSettings() {
     teamColors.addEventListener('change', () => { draft.teamColors = teamColors.checked; markDirty(); });
     const desk = el('input', { class: 'textbox', readonly: true, value: new URL(data.deskUrl, location.href).href, 'aria-label': '配送员链接' });
     const basics = section('基本设置',
-        el('div', { class: 'resolver-fields resolver-two' },
-            el('label', {}, '气球配送', el('div', { class: 'balloon-inline' }, tag(data.enabled ? '已开启' : '已关闭', data.enabled ? 'manage-tag--ok' : 'manage-tag--warn'),
+        detailTable([
+            ['气球配送', el('div', { class: 'balloon-inline' }, tag(data.enabled ? '已开启' : '已关闭', data.enabled ? 'manage-tag--ok' : 'manage-tag--warn'),
                 el('button', { class: 'button', type: 'button', text: data.enabled ? '关闭' : '开启', onclick: () => {
                     if (!data.enabled) { act('enable', { enabled: true }, () => '已开启气球配送'); return; }
                     openDialog({ title: '关闭气球配送', confirm: '关闭', body: [el('p', { text: '关闭后不再生成新气球、不再打印小票，配送员链接暂停使用；已有的气球和送达记录保留，重新开启后继续。' })],
                         submit: async () => { await post('enable', { enabled: false }); await refresh(true); } });
-                } }))),
-            el('label', {}, '封榜之后的通过', afterFreeze),
-            el('label', { hidden: draft.afterFreeze !== 'encourage' }, '每队封榜后仍可收到的气球（含封榜前）', encourageCount),
-            el('label', {}, '一血气球', firstStyle),
-            el('label', { hidden: draft.first.style === 'problem' }, '一血气球颜色', el('div', { class: 'balloon-inline' }, firstPicker, firstName)),
-            el('label', { hidden: draft.first.style !== 'sequence' }, '一血编号', firstLabels),
-            el('label', { class: 'checkbox' }, teamColors, el('span', { text: '每队使用各自的颜色对应' }))),
+                } }))],
+            fieldCells('封榜之后的通过', afterFreeze),
+            ...(draft.afterFreeze === 'encourage' ? [fieldCells('每队最多气球（含封榜前）', encourageCount)] : []),
+            fieldCells('一血气球', firstStyle),
+            ...(draft.first.style !== 'problem' ? [['一血气球颜色', firstPicker, firstName]] : []),
+            ...(draft.first.style === 'sequence' ? [fieldCells('一血编号', firstLabels)] : []),
+            fieldCells('每队使用各自的颜色对应', teamColors),
+        ], '配送设置'),
         el('label', {}, '配送员链接（免登录，可查看并标记气球；请只发给志愿者）'),
         el('div', { class: 'manage-toolbar' }, desk,
             el('button', { class: 'button', type: 'button', text: '复制', onclick: async (event) => { event.target.textContent = await copyText(desk.value) ? '已复制' : '请手动复制'; } }),
@@ -489,7 +486,8 @@ function renderSettings() {
                 el('td', { text: printer.serverName }), el('td', { text: printer.printer }), el('td', {}, printerState(printer)),
                 el('td', { text: `${printer.config.width} mm · ${printer.config.mode === 'escpos' ? 'ESC/POS' : '系统驱动'}${printer.config.cut ? ' · 切纸' : ''}` }),
                 el('td', { text: printer.seatPrefixes.length ? printer.seatPrefixes.map((prefix) => `${prefix}*`).join(' ') : '其他座位' })))))) :
-            el('p', { class: 'record-status--text progress' }, '还没有小票机。系统管理员在 ', el('a', { href: runtime.printersUrl, text: '打印服务器管理' }), ' 中把连接在打印电脑上的热敏打印机的类型设为“小票机”。'),
+            el('p', { class: 'record-status--text progress', text: '暂无小票机。请在打印服务器管理中设置打印机类型。' }),
+            el('a', { class: 'button', href: runtime.printersUrl, text: '管理打印服务器' }),
         el('h4', { text: '分配方案' }),
         ...ruleCards,
         el('div', { class: 'manage-toolbar' },
@@ -511,20 +509,19 @@ function renderSettings() {
 
 function renderHeading() {
     if (manager) {
-        const tabs = el('div', { class: 'manage-tabs balloon-tabs', role: 'tablist' },
-            ...[['deliver', '配送'], ['settings', '设置']].map(([value, label]) => el('button', { type: 'button', class: view.tab === value ? 'button primary' : 'button', role: 'tab', 'aria-selected': view.tab === value ? 'true' : 'false', text: label,
-                onclick: () => {
-                    if (view.tab === value) return;
-                    if (dirty && !confirm('设置有未保存的更改，离开设置页将丢失。继续？')) return;
-                    if (dirty) { dirty = false; draft = null; }
-                    view.tab = value; history.replaceState(history.state, '', '#' + value); remember(); renderHeading(); if (data) render();
-                } })));
-        heading.replaceChildren(tabs, el('a', { class: 'button', href: 'control#venue', text: '比赛配置' }), el('a', { class: 'button', href: runtime.contestUrl, text: '返回比赛' }));
+        for (const link of $('balloon-tabs').querySelectorAll('a')) {
+            const current = link.hash === '#' + view.tab;
+            link.classList.toggle('active', current);
+            link.setAttribute('aria-selected', String(current));
+            if (current) link.setAttribute('aria-current', 'page');
+            else link.removeAttribute('aria-current');
+        }
+        $('balloon-contest').href = runtime.contestUrl;
         return;
     }
     const name = el('input', { class: 'textbox', value: view.by, maxlength: 20, placeholder: '你的名字（记录谁送达）', 'aria-label': '配送员姓名' });
     name.addEventListener('change', () => { view.by = name.value.trim(); remember(); });
-    heading.replaceChildren(name);
+    heading.replaceChildren(el('label', {}, '配送员姓名', name));
 }
 
 function render() {

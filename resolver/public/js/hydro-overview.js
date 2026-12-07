@@ -48,8 +48,9 @@ function balloon(label, color) {
 function kpi(id, label, value, { format = thousands, unit = '', note = '' } = {}) {
     let item = $(`kpi-${id}`);
     if (!item) {
-        item = el('div', { id: `kpi-${id}` }, el('dt', { class: 'supplementary', text: label }), el('dd'));
-        $('kpis').append(item);
+        item = el('tr', { id: `kpi-${id}` }, el('th', { scope: 'row', text: label }), el('td'));
+        const group = ['teams', 'schools', 'problems', 'solved'].includes(id) ? 'teams' : 'runs';
+        $('kpis-' + group).append(item);
     }
     item.lastChild.replaceChildren(el('strong', { text: format(value) + (unit ? ' ' + unit : '') }),
         ...(note ? [el('span', { class: 'supplementary', text: note })] : []));
@@ -125,9 +126,9 @@ function systemPanel(system) {
     $('mem').textContent = percent(host.memoryRate);
     $('mem').className = loadClass(host.memoryRate);
     $('mem-note').textContent = `${bytes(host.memoryUsed)} / ${bytes(host.memoryTotal)}`;
-    const fact = (label, value) => [label, el('b', { text: value })];
-    $('sys-facts').replaceChildren(...fact('Hydro 进程 ', bytes(host.processRss)), ' · ', ...fact('评测队列 ', thousands(queue)),
-        ' · ', ...fact('已运行 ', duration(host.uptimeSeconds)));
+    $('sys-process').textContent = bytes(host.processRss);
+    $('sys-queue').textContent = thousands(queue);
+    $('sys-uptime').textContent = duration(host.uptimeSeconds);
     fill('judges', ['评测机', 'CPU', '内存', '数据'], judges.map(judge => el('tr', {},
         cell(judge.name), cell(percent(judge.cpu), `ov-num ${loadClass(judge.cpu)}`), cell(percent(judge.memoryRate), `ov-num ${loadClass(judge.memoryRate)}`),
         cell(ago(judge.reportedSecondsAgo), '', judge.kind === 'local' ? '与服务器同机，实时' : '评测机每 20 分钟上报一次')
@@ -259,36 +260,45 @@ async function poll() {
 }
 
 // F and the button toggle fullscreen. Esc exits through the browser.
+const overview = $('overview');
 const full = $('full');
 async function toggleFull() {
     const feedback = $('full-status');
     feedback.textContent = '';
     try {
         if (document.fullscreenElement) await document.exitFullscreen();
-        else if (document.fullscreenEnabled) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        else if (document.fullscreenEnabled) await overview.requestFullscreen({ navigationUI: 'hide' });
         else feedback.textContent = '当前浏览器未启用全屏';
     } catch {
         feedback.textContent = '未能切换全屏，请使用浏览器的全屏菜单';
     }
 }
 full.addEventListener('click', (event) => { event.stopPropagation(); toggleFull(); });
-document.addEventListener('click', () => { if (!document.fullscreenElement) toggleFull(); });
+overview.addEventListener('click', (event) => {
+    if (!document.fullscreenElement && !event.target.closest('a, button') && !window.getSelection()?.toString()) toggleFull();
+});
 window.addEventListener('keydown', (event) => { if (event.key.toLowerCase() === 'f' && !event.ctrlKey && !event.metaKey && !event.altKey) toggleFull(); });
 document.addEventListener('fullscreenchange', () => {
-    document.body.classList.toggle('fullscreen', !!document.fullscreenElement);
+    scheduleRender();
+    showControls();
     full.textContent = document.fullscreenElement ? '退出全屏' : '全屏';
 });
 let idleTimer;
 function showControls() {
-    document.body.classList.remove('idle');
+    overview.classList.remove('idle');
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => document.body.classList.add('idle'), 3000);
+    idleTimer = setTimeout(() => overview.classList.add('idle'), 3000);
 }
 window.addEventListener('pointermove', showControls, { passive: true });
 showControls();
 
 let resizeFrame = 0;
-window.addEventListener('resize', () => { cancelAnimationFrame(resizeFrame); resizeFrame = requestAnimationFrame(render); });
+function scheduleRender() {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(render);
+}
+window.addEventListener('resize', scheduleRender);
+document.addEventListener('xcpcio:sectionchange', scheduleRender);
 setInterval(tick, 250);
 tick();
 poll();

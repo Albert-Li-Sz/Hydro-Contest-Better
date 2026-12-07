@@ -23,7 +23,11 @@
 #hydro-resolver-config .resolver-preview { width:100%; aspect-ratio:16/9; background:#000; }
 #hydro-resolver-config .resolver-preview canvas { display:block; width:100%; height:100%; object-fit:contain; }
 #hydro-resolver-config .resolver-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-top:16px; }
+#hydro-resolver-config .section__footer.resolver-actions { margin-top:0; }
 #hydro-resolver-config .resolver-actions .button { margin:0; }
+#hydro-resolver-config .resolver-session-table { overflow-x:auto; }
+#hydro-resolver-config .resolver-session-table .resolver-actions { flex-wrap:nowrap; margin:0; }
+#hydro-resolver-config .resolver-session-table .button { white-space:nowrap; }
 #hydro-resolver-config .resolver-session { display:flex; align-items:center; gap:12px; padding:12px 0; }
 #hydro-resolver-config .resolver-session + .resolver-session { border-top:1px solid #8883; }
 #hydro-resolver-config .resolver-session-info { flex:1; min-width:0; }

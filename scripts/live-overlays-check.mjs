@@ -20,13 +20,14 @@ export async function liveOverlays(browser, base, contest) {
             runsSockets.add(socket);
             socket.on('close', () => runsSockets.delete(socket));
         });
-        await settings.goto(base + contest + '/live');
+        await settings.goto(base + contest + '/live#obs');
         const link = await settings.locator('#overlay-link').inputValue();
         const url = new URL(link);
         url.searchParams.set('onlyWidgets', 'scoreboard');
         await output.goto(url.href);
         await settings.bringToFront();
-        const row = settings.locator('#overlay-clients li').filter({ hasText: '组件 scoreboard' });
+        await settings.getByRole('link', { name: '直播画面客户端' }).click();
+        const row = settings.locator('#overlay-clients tr').filter({ hasText: '组件 scoreboard' });
         await row.locator('[data-info]').filter({ hasText: '1920 × 1080' }).waitFor();
         const id = await row.getAttribute('data-id');
         const name = await row.locator('[data-name]').innerText();
@@ -61,9 +62,11 @@ export async function liveOverlays(browser, base, contest) {
         await panel.getByRole('button', { name: '隐藏', exact: true }).click();
 
         await settings.bringToFront();
+        await settings.getByRole('link', { name: 'OBS 直播画面' }).click();
         await settings.getByRole('button', { name: '作废并重新生成链接' }).click();
         await settings.getByRole('dialog').getByRole('button', { name: '作废并重新生成' }).click();
         await settings.getByText('已生成新链接，旧链接已失效', { exact: true }).waitFor();
+        await settings.getByRole('link', { name: '直播画面客户端' }).click();
         await settings.getByText('暂无直播画面连接', { exact: true }).waitFor();
         assert.equal((await context.request.get(link)).status(), 404);
         assert.deepEqual(errors, []);

@@ -81,6 +81,8 @@ function setTab(tab) {
         const current = button.dataset.deskTab === tab;
         button.classList.toggle('active', current);
         button.setAttribute('aria-pressed', String(current));
+        if (current) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
     }
     if (questions) byId('queue-title').textContent = tab === 'pending' ? '待回复' : '已回复';
     if (state.data) render();
@@ -155,14 +157,22 @@ function showQuestion(row) {
     }
 }
 
+function noRows(columns, message) {
+    const row = element('tr');
+    const cell = element('td', message, 'supplementary');
+    cell.colSpan = columns;
+    row.append(cell);
+    return row;
+}
+
 function renderQueue() {
     const list = byId('queue');
     const filtered = rowsForTab();
     if (!filtered.some(({ id }) => id === state.selected)) state.selected = filtered[0]?.id ?? null;
     const focused = document.activeElement?.dataset?.question;
     list.replaceChildren(fragments(filtered, (row) => {
-        const li = element('li', undefined, 'menu__item');
-        const button = element('button', undefined, 'menu__link');
+        const tr = element('tr');
+        const button = element('button', '查看', 'button');
         button.type = 'button';
         button.dataset.question = row.id;
         if (row.id === state.selected) { button.classList.add('active'); button.setAttribute('aria-current', 'true'); }
@@ -170,12 +180,12 @@ function renderQueue() {
         const time = state.data.now - row.at;
         const label = [row.label, team.name, team.seat].filter(Boolean).join(' · ');
         const meta = reply ? date(reply.at) : `等待 ${duration(time)}${claim ? ` · 处理中 · ${claim.name}` : ''}`;
-        button.append(element('strong', label), element('span', row.text, 'desk-preview'),
-            element('span', meta, !reply && time > 5 * 60_000 ? 'supplementary text-red desk-delayed' : 'supplementary'));
-        li.append(button);
-        return li;
+        button.setAttribute('aria-label', '查看提问 ' + label);
+        const action = element('td'); action.append(button);
+        tr.append(element('td', label), element('td', row.text, 'desk-preview'), element('td', meta, !reply && time > 5 * 60_000 ? 'text-red desk-delayed' : ''), action);
+        return tr;
     }));
-    if (!filtered.length) list.append(element('li', states[state.tab], 'section__body supplementary'));
+    if (!filtered.length) list.append(noRows(4, states[state.tab]));
     if (focused) [...list.querySelectorAll('[data-question]')].find((node) => node.dataset.question === focused)?.focus({ preventScroll: true });
     showQuestion(filtered.find((row) => row.id === state.selected));
 }
@@ -183,13 +193,14 @@ function renderQueue() {
 function renderAnnouncementList() {
     const history = byId('announcement-history');
     history.replaceChildren(fragments(state.data.announcements, (row) => {
-        const li = element('li', undefined, 'section__list__item');
+        const tr = element('tr');
         const content = element('div', undefined, 'typo richmedia');
         showMarkdown(content, row.text);
-        li.append(element('p', `${row.label} · ${date(row.at)}`, 'supplementary'), content);
-        return li;
+        const message = element('td'); message.append(content);
+        tr.append(element('td', row.label), element('td', date(row.at)), message);
+        return tr;
     }));
-    if (!state.data.announcements.length) history.append(element('li', states.announcements, 'section__body supplementary'));
+    if (!state.data.announcements.length) history.append(noRows(3, states.announcements));
 }
 
 function renderLinks() {
@@ -199,10 +210,9 @@ function renderLinks() {
     if (target.dataset.signature === signature) return;
     target.dataset.signature = signature;
     target.replaceChildren(fragments(items, (assignment) => {
-        const li = element('li', undefined, 'section__list__item');
+        const tr = element('tr');
         const subject = state.data.subjects.find((item) => item.pid === assignment.pid)?.label || `题目 #${assignment.pid} 已移出比赛`;
-        const heading = element('strong', `${assignment.label} · ${subject}`);
-        const actions = element('div');
+        const actions = element('td');
         if (assignment.url) {
             const link = element('a', '打开答疑员链接', 'rounded button');
             link.href = assignment.url;
@@ -237,9 +247,10 @@ function renderLinks() {
         remove.type = 'button';
         remove.onclick = () => send({ action: 'link-remove', id: assignment.id }, '已撤销链接。');
         actions.append(remove);
-        li.append(heading, actions);
-        return li;
+        tr.append(element('td', assignment.label), element('td', subject), actions);
+        return tr;
     }));
+    if (!items.length) target.append(noRows(3, '暂无答疑员链接'));
 }
 function render() {
     const { data } = state;
@@ -247,7 +258,10 @@ function render() {
     byId('pending-count').textContent = data.stats.pending;
     byId('answered-count').textContent = data.stats.answered;
     byId('response').textContent = duration(data.stats.averageResponseMs);
-    byId('count-by-subject').replaceChildren(fragments(data.stats.subjects, (item) => element('li', `${item.label} · ${item.count} 条`)));
+    byId('count-by-subject').replaceChildren(fragments(data.stats.subjects, (item) => {
+        const row = element('tr'); row.append(element('td', item.label), element('td', item.count));
+        return row;
+    }));
     const subjects = data.subjects.map(({ pid, label }) => [pid, label]);
     fillSelect(byId('subject'), [['', '全部分类']], subjects);
     fillSelect(byId('preset'), [['', '选择回复模板']], (data.settings?.replies ?? data.replies).map((text) => [text, text]));

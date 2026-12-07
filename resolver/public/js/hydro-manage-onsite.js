@@ -1,4 +1,5 @@
-import { $, adminPassword, el, field, get, input, notify, openDialog, post, runtime } from './hydro-manage-common.js';
+import { detailTable, fieldCells } from './hydro-workspace-table.js';
+import { $, adminPassword, el, get, input, notify, openDialog, post, runtime, section } from './hydro-manage-common.js';
 
 const button = (text, click, primary = false) => el('button', { type: 'button', class: 'button' + (primary ? ' primary' : ''), text, onclick: click });
 const search = input({ type: 'search', placeholder: '搜索编号、队名、学校、座位或 IP', 'aria-label': '搜索名单' });
@@ -8,8 +9,9 @@ const lines = value => value.split('\n').map(v => v.trim()).filter(Boolean);
 function contestPicker() {
     const select = el('select', { class: 'select', multiple: true, size: Math.min(4, Math.max(2, contests.length)), 'aria-label': '同时报名比赛' },
         ...contests.map(c => el('option', { value: c.id, text: c.title })));
-    return { node: field('同时报名比赛（可留空或多选）', select), value: () => [...select.selectedOptions].map(o => o.value) };
+    return select;
 }
+const contestKeys = picker => [...picker.selectedOptions].map(option => option.value);
 function report(result) {
     return el('div', { class: 'manage-scroll' }, el('table', { class: 'data-table' },
         el('thead', {}, el('tr', {}, ...['行', '名单编号', '登录名', '结果'].map(text => el('th', { text })))),
@@ -23,7 +25,7 @@ function bulk() {
     const request = () => {
         let rows;
         try { rows = JSON.parse(text.value.replace(/^\uFEFF/, '')); } catch { throw new Error('JSON 格式无效，请检查括号、引号和逗号'); }
-        return { rows, contests: picker.value() };
+        return { rows, contests: contestKeys(picker) };
     };
     let approved = '', epoch = 0;
     const check = button('预览导入', async () => {
@@ -36,7 +38,8 @@ function bulk() {
         } catch (e) { if (revision === epoch) { approved = ''; ok.disabled = true; result.textContent = e.message; } }
     });
     const { dialog } = openDialog({ title: '导入 Onsite Toolkit 名单', confirm: '确认导入',
-        body: [field('选择 JSON 文件', file), field('或粘贴 JSON 名单', text), picker.node, check, result],
+        body: [detailTable([fieldCells('选择 JSON 文件', file), fieldCells('或粘贴 JSON 名单', text),
+            fieldCells('同时报名比赛（可多选）', picker)], '导入设置'), check, result],
         submit: async () => {
             const payload = request();
             if (JSON.stringify(payload) !== approved) throw new Error('请先预览当前名单');
@@ -46,7 +49,7 @@ function bulk() {
         } });
     const ok = dialog.querySelector('button[type=submit]'); ok.disabled = true;
     const invalidate = () => { epoch++; approved = ''; result.replaceChildren(); ok.disabled = true; };
-    text.oninput = picker.node.onchange = invalidate;
+    text.oninput = picker.onchange = invalidate;
     file.onchange = async () => {
         invalidate();
         const selected = file.files[0];
@@ -62,7 +65,7 @@ function edit(row) {
     const labels = { id: '名单编号', name: '登录名', displayName: '显示队名', school: '学校', coach: '教练', seat: '座位' };
     const fields = Object.entries(labels).map(([k, label]) => {
         controls[k] = input({ value: row?.[k] || '', readonly: k === 'id' && !!row, required: ['id', 'name'].includes(k) });
-        return field(label, controls[k]);
+        return fieldCells(label, controls[k]);
     });
     const members = el('textarea', { class: 'textbox', rows: 2 }, (row?.members || []).join('\n'));
     const ips = el('textarea', { class: 'textbox', rows: 2 }, (row?.ips || []).join('\n'));
@@ -70,8 +73,9 @@ function edit(row) {
     const picker = contestPicker();
     const rank = el('select', { class: 'select' }, el('option', { value: '', text: '沿用报名设置' }), el('option', { value: 'yes', text: '正式' }), el('option', { value: 'no', text: '打星' }));
     openDialog({ title: row ? '修改 Onsite 账号' : '添加 Onsite 账号', confirm: '保存',
-        body: [el('div', { class: 'resolver-fields resolver-three' }, ...fields), field('队员（每行一人）', members),
-            field(row ? 'IP 登录地址（每行一个）' : 'IP 登录地址', ips), field('密码', password), picker.node, field('所选比赛参赛资格', rank)],
+        body: [detailTable([...fields, fieldCells('队员（每行一人）', members),
+            fieldCells(row ? 'IP 登录地址（每行一个）' : 'IP 登录地址', ips), fieldCells('密码', password),
+            fieldCells('同时报名比赛（可多选）', picker), fieldCells('所选比赛参赛资格', rank)], '现场参赛资料')],
         submit: async () => {
             const entry = Object.fromEntries(Object.entries(controls).map(([key, control]) => [key, control.value]));
             entry.members = lines(members.value);
@@ -80,7 +84,7 @@ function edit(row) {
             if (!row && addresses[0]) entry.ip = addresses[0];
             if (password.value) entry.password = password.value;
             if (rank.value) entry.rank = rank.value === 'yes';
-            const data = await post('import_onsite', { rows: [entry], contests: picker.value(), ...(row ? { editUid: row.uid, ips: addresses } : {}) });
+            const data = await post('import_onsite', { rows: [entry], contests: contestKeys(picker), ...(row ? { editUid: row.uid, ips: addresses } : {}) });
             if (!data.valid) throw new Error(data.rows.find(r => r.error)?.error || '保存失败');
             search.value = entry.id; page = 1; await refresh(); notify(status, '账号已保存');
         } });
@@ -88,7 +92,8 @@ function edit(row) {
 function remove(row) {
     const password = adminPassword();
     openDialog({ title: '删除 Onsite 账号', confirm: '删除账号',
-        body: [el('p', { text: '删除账号 ' + row.name + ' 并解除其 IP 登录绑定？比赛记录将保留。' }), field('管理员密码', password)],
+        body: [el('p', { text: '删除账号 ' + row.name + ' 并解除其 IP 登录绑定？比赛记录将保留。' }),
+            detailTable([fieldCells('管理员密码', password)], '身份确认')],
         submit: async () => { await post('delete_onsite', { uid: row.uid, id: row.id, password: password.value }); await refresh(); notify(status, '账号已删除'); } });
 }
 async function refresh() {
@@ -114,6 +119,8 @@ async function refresh() {
 }
 let timer;
 search.oninput = () => { page = 1; clearTimeout(timer); timer = setTimeout(refresh, 180); };
-$('manage-root').replaceChildren(el('div', { class: 'manage-toolbar' }, search, button('导入名单', bulk, true), button('添加账号', () => edit()),
-    el('a', { class: 'button', href: runtime.base.replace(/xcpcio-onsite$/, 'xcpcio-users') + '#seats', text: '座位与 IP' })), status, table, pager);
+$('manage-overview').replaceChildren(detailTable([fieldCells('搜索现场账号', search)], '搜索'), status);
+$('manage-root').replaceChildren(section('现场账号', table, pager,
+    el('div', { class: 'resolver-actions' }, button('导入名单', bulk, true), button('添加账号', () => edit()),
+        el('a', { class: 'button', href: runtime.base.replace(/xcpcio-onsite$/, 'xcpcio-users') + '#seats', text: '座位与 IP' }))));
 refresh();

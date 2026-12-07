@@ -3,24 +3,27 @@
 {% block content %}
 <link rel="stylesheet" href="{{ codeBase }}/hydro-jury.css">
 
-<div class="row" id="jury">
-  <aside class="medium-3 medium-push-9 columns">
-    <div class="section side visible">
-      <div class="section__header"><h1 class="section__title">裁判操作</h1><p class="supplementary">{{ tdoc.title }}</p></div>
-      <ol class="menu" id="jury-menu">
+<link rel="stylesheet" href="{{ codeBase }}/hydro-ui.css">
+<div class="row xcpcio-workspace" id="jury">
+  <div class="medium-9 columns">
+    <section class="section visible">
+      <div class="section__header"><h1 class="section__title">裁判操作</h1></div>
+      <div class="section__body"><p>{{ tdoc.title }} <span id="jury-status" class="supplementary" role="status">加载中…</span></p></div>
+    </section>
+    <div id="jury-panel"></div>
+  </div>
+  <aside class="medium-3 columns">
+    <nav class="section side visible" aria-label="裁判操作分类">
+      <ul class="menu" id="jury-menu">
         <li class="menu__item"><a class="menu__link" href="#holds">暂缓公布</a></li>
         <li class="menu__item"><a class="menu__link" href="#credits">计时补偿</a></li>
         {% if canVerdict %}<li class="menu__item"><a class="menu__link" href="#verdicts">人工改判</a></li>{% endif %}
         <li class="menu__item"><a class="menu__link" href="#log">操作记录</a></li>
         <li class="menu__seperator"></li>
         <li class="menu__item"><a class="menu__link" href="control#work">赛事工作台</a></li>
-      </ol>
-    </div>
+      </ul>
+    </nav>
   </aside>
-  <div class="medium-9 medium-pull-3 columns">
-    <p id="jury-status" class="supplementary" role="status">加载中…</p>
-    <div id="jury-panel"></div>
-  </div>
 </div>
 <script type="application/json" id="manage-runtime">{{ runtimeJson | safe }}</script>
 <script type="module" src="{{ codeBase }}/js/hydro-jury.js"></script>

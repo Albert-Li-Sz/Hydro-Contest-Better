@@ -25,7 +25,7 @@ export async function venueOps(browser, base, contest) {
         await page.getByText('已导入 1 个座位，可从备份恢复').waitFor();
         await page.getByRole('button', { name: '快速补录 IP' }).click();
         dialog = page.getByRole('dialog');
-        const fields = dialog.locator('.seat-quick-row');
+        const fields = dialog.getByRole('table').locator('tbody tr');
         assert.ok((await fields.count()) > 1);
         const first = fields.first(), next = fields.nth(1);
         assert.match(await first.getByLabel('网段前缀').inputValue(), /^10\.\d+\.0\.$/);
@@ -59,6 +59,17 @@ export async function venueOps(browser, base, contest) {
         for (const value of [secret, 'player52', '选手 52', 'Z-99', '河海大学']) assert.ok(strip.includes(value), value);
         assert.deepEqual(sent, []);
         assert.equal(await page.locator('iframe[title="密码条打印页"]').count(), 0);
+
+        // The queue category contains both live and pending submissions and survives browser history.
+        await page.goto(base + contest + '/monitor#queue');
+        await page.getByRole('heading', { name: '正在评测' }).waitFor();
+        await page.getByRole('heading', { name: '本场待评测提交' }).waitFor();
+        assert.equal(await page.getByRole('link', { name: '评测队列' }).getAttribute('aria-current'), 'page');
+        await page.getByRole('link', { name: '最近完成' }).click();
+        await page.getByRole('heading', { name: '最近完成' }).waitFor();
+        assert.equal(await page.getByRole('heading', { name: '正在评测' }).count(), 0);
+        await page.goBack();
+        await page.getByRole('heading', { name: '本场待评测提交' }).waitFor();
 
         await page.goto(base + contest + '/presence?phase=before');
         await page.getByText('收集机位 IP', { exact: true }).click();

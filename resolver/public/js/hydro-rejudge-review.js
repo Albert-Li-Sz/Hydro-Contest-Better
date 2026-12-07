@@ -1,3 +1,4 @@
+import { detailTable } from './hydro-workspace-table.js';
 // 重测复核: submissions whose result a rejudge changed, what that did to the teams, and resolver sessions built
 // before it. The new results stand; the jury may restore the original results of the submissions it picks.
 import { $, el, formatTime, get, notify, openDialog, post, runtime } from './hydro-manage-common.js';
@@ -6,7 +7,7 @@ const kinds = [['lostAccept', 'AC → 非 AC'], ['gainedAccept', '非 AC → AC'
 const states = [['kept', '采用新结果'], ['restored', '已恢复原结果'], ['moved', '之后又有变化']];
 const filter = { pids: new Set(), kinds: new Set(), states: new Set(), affecting: false };
 const selected = new Set();
-const status = el('p', { class: 'resolver-muted', role: 'status', hidden: true });
+const status = $('review-status');
 let data = null;
 
 const clock = (seconds) => `${Math.floor(seconds / 3600)}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
@@ -48,7 +49,7 @@ function changesTable() {
             const state = states.find(([value]) => value === change.state)[1];
             return el('tr', { class: change.impact?.changed ? 'manage-row--warn' : '' },
                 el('td', {}, box),
-                el('td', {}, el('a', { href: `/d/${encodeURIComponent(runtime.domainId)}/record/${change.rid}`, text: change.rid.slice(-8) })),
+                el('td', {}, change.rid.slice(-8) + ' ', el('a', { class: 'button', href: `/d/${encodeURIComponent(runtime.domainId)}/record/${change.rid}`, text: '查看提交' })),
                 el('td', { text: change.teamName }),
                 el('td', { text: change.label }),
                 el('td', { text: clock(Math.max(0, change.time)) }),
@@ -101,7 +102,7 @@ function sessionsBlock() {
         el('div', { class: 'manage-scroll' }, el('table', { class: 'data-table' },
             el('thead', {}, el('tr', {}, ...['创建时间', '分榜', '创建者', '状态'].map((text) => el('th', { text })))),
             el('tbody', {}, ...data.sessions.map((session) => el('tr', {},
-                el('td', {}, session.own ? el('a', { href: `${runtime.contestUrl}/resolver/sessions/${session.id}`, text: formatTime(session.createdAt) }) : formatTime(session.createdAt)),
+                el('td', {}, formatTime(session.createdAt), session.own ? el('a', { class: 'button', href: `${runtime.contestUrl}/resolver/sessions/${session.id}`, text: '打开会话' }) : null),
                 el('td', { text: session.board === 'all' ? '主榜' : session.board }),
                 el('td', { text: session.owner }),
                 el('td', {}, session.stale ? tag('基于旧结果', 'manage-tag--warn') : tag('最新', 'manage-tag--ok'), session.rehearsal ? ' 彩排' : '')))))),
@@ -115,17 +116,11 @@ function render() {
             ...states.map(([value, text]) => chip(text, filter.states.has(value), () => toggle(filter.states, value))),
             chip('影响名次或奖项', filter.affecting, () => { filter.affecting = !filter.affecting; selected.clear(); load(); })));
     renderActions();
-    const summary = [
-        data.jobs.length ? `${data.jobs.length} 次重测` : '本场比赛没有批量重测记录',
-        data.total ? `${data.total} 条提交结果有变化` : '',
-        data.pending ? `${data.pending} 条仍在评测` : '',
-    ].filter(Boolean).join(' · ');
-    $('manage-root').replaceChildren(
-        status,
-        el('p', { text: summary }),
-        el('div', { class: 'manage-group' }, el('h3', { text: '结果变化' }), filters, actions, changesTable()),
-        el('div', { class: 'manage-group' }, el('h3', { text: '滚榜会话' }), sessionsBlock()),
-    );
+    $('review-summary').replaceChildren(detailTable([
+        ['批量重测', data.jobs.length], ['结果变化', data.total], ['仍在评测', data.pending],
+    ], '重测概况'));
+    $('review-changes').replaceChildren(filters, changesTable(), actions);
+    $('review-sessions').replaceChildren(sessionsBlock());
 }
 
 load();

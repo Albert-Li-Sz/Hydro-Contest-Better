@@ -2,10 +2,6 @@
 #hydro-presence .presence-seat { display: grid; gap: .2rem; margin: 0; padding: .5rem; text-align: left; height: auto; white-space: normal; line-height: 1.4; overflow-wrap: anywhere; }
 #hydro-presence .menu__link { width: 100%; text-align: left; white-space: normal; }
 #hydro-presence .menu__link .supplementary { display: block; margin-top: .25rem; line-height: 1.4; }
-#hydro-presence .presence-dialog dl { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; }
-#hydro-presence .presence-dialog dd { margin: 0; overflow-wrap: anywhere; }
-#hydro-presence .presence-dialog { width: 28rem; }
-#hydro-presence summary { cursor: pointer; }
-#hydro-presence #collect-config { display: flex; align-items: end; flex-wrap: wrap; gap: .65rem; padding-top: .75rem; }
-#hydro-presence #collect-config :is(label, .button, .textbox) { margin: 0; }
+.presence-dialog { width: min(28rem, 94vw); }
+#hydro-presence #collect-config .textbox { max-width: 32rem; }
 #hydro-presence #collect-config [hidden] { display: none; }

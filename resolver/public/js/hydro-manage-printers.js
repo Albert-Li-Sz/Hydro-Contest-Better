@@ -1,7 +1,8 @@
+import { detailTable, fieldCells } from './hydro-workspace-table.js';
 // /manage print servers: PCs running the print client, their printers (as each PC reports them),
 // which contests and seats each PC prints for, the print queue, and how printouts look.
 import {
-    $, adminPassword, copyText, el, field, formatTime, get, input, listen, notify, openDialog, post, runtime,
+    $, adminPassword, copyText, el, formatTime, get, input, listen, notify, openDialog, post, runtime, section,
 } from './hydro-manage-common.js';
 
 const state = { servers: [], contests: [], clients: [], queue: {}, recent: [], settings: null, selected: new Set() };
@@ -16,25 +17,20 @@ const status = el('p', { class: 'resolver-muted', role: 'status', hidden: true }
 const recentStatus = el('p', { class: 'resolver-muted', role: 'status', hidden: true });
 // Whether the status line shows a failed refresh, which the next successful one clears.
 let loadFailed = false;
-const stats = el('div', { class: 'resolver-stats' });
-const downloads = el('div', { class: 'manage-group' });
+const stats = el('div');
+const downloads = el('div');
 const serverList = el('div');
 const recentTable = el('table', { class: 'data-table' });
 const settingsBox = el('div');
 
+$('manage-overview').replaceChildren(stats, status);
 $('manage-root').replaceChildren(
-    stats,
-    downloads,
-    el('div', { class: 'manage-toolbar' }, el('h3', { text: '打印服务器', style: 'margin:0' }), el('span', { class: 'manage-spacer' }),
-        el('button', { class: 'button primary', type: 'button', text: '添加打印服务器', onclick: () => create() })),
-    status,
-    serverList,
-    el('div', { class: 'manage-group' },
-        el('div', { class: 'manage-toolbar' }, el('h3', { text: '最近的打印请求', style: 'margin:0' }), el('span', { class: 'manage-spacer' }),
-            el('button', { class: 'button', type: 'button', text: '重新排队所选', onclick: () => requeue() })),
-        recentStatus,
-        el('div', { class: 'manage-scroll' }, recentTable)),
-    el('div', { class: 'manage-group' }, el('h3', { text: '打印排版' }), settingsBox),
+    section('打印服务器', serverList, el('div', { class: 'resolver-actions' },
+        el('button', { class: 'button primary', type: 'button', text: '添加打印服务器', onclick: () => create() }))),
+    section('最近的打印请求', el('div', { class: 'manage-scroll' }, recentTable), recentStatus,
+        el('div', { class: 'resolver-actions' }, el('button', { class: 'button', type: 'button', text: '重新排队所选', onclick: () => requeue() }))),
+    section('打印客户端', downloads),
+    section('打印排版', settingsBox),
 );
 
 const tag = ([label, tone]) => el('span', { class: `problem__tag-item manage-tag ${tone}`, text: label });
@@ -43,21 +39,20 @@ function renderStats() {
     const online = state.servers.filter((server) => server.online);
     const printers = online.flatMap((server) => server.printers).filter((printer) => !['offline', 'missing'].includes(printer.status));
     const receipts = printers.filter((printer) => printer.preference.kind === 'receipt');
-    stats.replaceChildren(...[
+    stats.replaceChildren(detailTable([
         [`${online.length} / ${state.servers.length}`, '在线打印服务器'],
         [printers.length - receipts.length, '在线打印机'],
         [receipts.length, '在线小票机'],
         [state.queue.pending || 0, '待打印'],
         [state.queue.printing || 0, '打印中'],
         [state.queue.failed || 0, '打印失败'],
-    ].map(([value, label]) => el('div', {}, el('strong', { text: value }), el('span', { text: label }))));
+    ].map(([value, label]) => [label, String(value)]), '打印概况'));
 }
 
 function renderDownloads() {
     downloads.replaceChildren(
-        el('h3', { text: '打印客户端' }),
         state.clients.length
-            ? el('div', { class: 'manage-toolbar' }, ...state.clients.map((client) => el('a', { class: 'button', href: client.url, download: client.name, text: `${client.label}（${(client.size / 1048576).toFixed(1)} MB）` })))
+            ? detailTable(state.clients.map(client => [client.label, (client.size / 1048576).toFixed(1) + ' MB ', el('a', { class: 'button', href: client.url, download: client.name, text: '下载安装包', 'aria-label': '下载 ' + client.label })]), '打印客户端')
             : el('p', { class: 'manage-alert', text: '此安装包未包含打印客户端。请从插件的 GitHub Release 下载 hydro-print-client，或用 pnpm build:print-client 构建。' }),
     );
 }
@@ -204,9 +199,10 @@ function renderSettings() {
         return el('label', {}, node, el('span', { text: label }));
     }));
     settingsBox.replaceChildren(
-        el('div', { class: 'resolver-checks' }, box('highlight', '代码高亮'), box('lineNumbers', '显示行号')),
-        el('div', { class: 'resolver-fields resolver-two', style: 'margin-top:12px' }, field('代码字号（磅）', fontSize)),
-        el('h3', { text: '页眉' }), header,
+        detailTable([
+            ['代码', box('highlight', '代码高亮'), box('lineNumbers', '显示行号')],
+            fieldCells('代码字号（磅）', fontSize), ['页眉', header],
+        ], '打印排版'),
         saved,
     );
 }
@@ -306,12 +302,12 @@ function serverDialog(server) {
     openDialog({
         title: server ? `打印服务器 ${server.name} 的设置` : '添加打印服务器',
         confirm: server ? '保存' : '添加并生成连接信息',
-        body: [el('div', { class: 'resolver-fields' },
-            field('名称', serverName), field('备注', serverNote),
-            server ? el('label', { class: 'checkbox' }, enabled, '启用') : null,
-            field('服务比赛', scope),
-            picker,
-            field('座位前缀', prefixes))],
+        body: [detailTable([
+            fieldCells('名称', serverName), fieldCells('备注', serverNote),
+            ...(server ? [fieldCells('启用', enabled)] : []),
+            [...fieldCells('服务比赛', scope), picker],
+            fieldCells('座位前缀', prefixes),
+        ], '服务器设置')],
         submit: async () => {
             if (!serverName.reportValidity()) throw new Error('请填写名称');
             if (scope.value === 'some' && !chosen.size) throw new Error('请至少选择一场比赛，或改为“服务全部比赛”');
@@ -338,7 +334,8 @@ function remove(server) {
     openDialog({
         title: `删除打印服务器 ${server.name}`,
         confirm: '确认删除',
-        body: [el('p', { text: '删除后这台电脑的客户端立即断开，它正在打印的请求退回队列，由其他打印服务器打印。' }), el('div', { class: 'resolver-fields' }, field('管理员密码', password))],
+        body: [el('p', { text: '删除后这台电脑的客户端立即断开，它正在打印的请求退回队列，由其他打印服务器打印。' }),
+            detailTable([fieldCells('管理员密码', password)], '身份确认')],
         submit: async () => {
             await post('delete', { id: server.id, password: password.value });
             notify(status, `已删除打印服务器 ${server.name}`);

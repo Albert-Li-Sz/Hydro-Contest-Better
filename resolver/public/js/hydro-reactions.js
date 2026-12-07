@@ -1,3 +1,4 @@
+import { detailTable, fieldCells, listTable } from './hydro-workspace-table.js';
 import {
     api,
     action,
@@ -14,6 +15,7 @@ import {
     select,
 } from './hydro-reaction-ui.js';
 import { helpTip, ratioMeter } from './hydro-ui.js';
+import { mediaSection } from './hydro-media-section.js';
 import { editLayout } from './hydro-reaction-layout.js';
 const tabs = [
     ['videos', '视频'],
@@ -63,16 +65,19 @@ async function save(name, payload) {
 }
 function render() {
     const nav = document.getElementById('rx-tabs');
-    if (!nav.childElementCount) nav.append(...tabs.map(([id, label]) => el('a', { class: 'button', href: '#' + id, text: label })));
-    for (const link of nav.children) {
-        link.classList.toggle('primary', link.hash === '#' + tab);
+    if (!nav.childElementCount) nav.append(...tabs.map(([id, label]) => el('li', { class: 'menu__item' },
+        el('a', { class: 'menu__link', href: '#' + id, text: label }))));
+    for (const link of nav.querySelectorAll('a')) {
+        link.classList.toggle('active', link.hash === '#' + tab);
         if (link.hash === '#' + tab) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
     }
     root.setAttribute('aria-busy', 'false');
     root.replaceChildren();
     if (tab === 'layouts') {
-        editLayout(root, data, load);
+        const editor = el('div');
+        root.append(mediaSection('成片版式', [editor]));
+        editLayout(editor, data, load);
         return;
     }
     if (tab === 'workers') {
@@ -88,20 +93,20 @@ function render() {
     if (tab === 'queue') {
         const done = data.stats?.done ?? videos.filter((v) => v.readyAt >= hour && v.state === 'ready').length,
             fail = data.stats?.fail ?? videos.filter((v) => v.state === 'failed' && v.updatedAt >= hour).length;
-        root.append(
-            el('dl', { class: 'rx-metrics' }, ...[
+        root.append(mediaSection('队列状态', [
+            detailTable([
                 ['待处理', data.stats?.waiting ?? videos.filter((v) => ['waiting', 'stale'].includes(v.state)).length],
                 ['渲染中', data.stats?.rendering ?? videos.filter((v) => v.state === 'rendering').length],
                 ['一小时内完成', done],
                 ['一小时失败率', ratioMeter('渲染失败率', done + fail ? fail / (done + fail) * 100 : null, { tone: fail ? 'bad' : 'ok' })],
-            ].map(([name, value]) => el('div', {}, el('dt', { text: name }), el('dd', {}, value)))),
+            ], '队列状态'),
             ...data.workers
                 .filter((w) => w.current && Date.now() - w.lastSeen < 60000)
                 .map((w) => el('p', { text: `${w.name} · ${w.current.runId} / ${w.current.layoutId}` })),
-        );
+        ]));
     }
     const options = (key) => (data.paging?.options[key] ?? [...new Set(videos.map((v) => v[key]).filter(Boolean))]).map((v) => [v, v]);
-    const controls = el('div', { class: 'rx-tools' });
+    const controls = [];
     for (const [k, label, opts] of [
         ['team', '队伍', options('team')],
         ['problem', '题目', options('problem')],
@@ -109,8 +114,8 @@ function render() {
         ['layoutId', '版式', data.layouts.map((l) => [l.id, l.name])],
         ['state', '状态', [...Object.entries(states), ['hidden', '已撤下']]],
     ]) {
-        controls.append(
-            field(
+        controls.push(
+            fieldCells(
                 label,
                 select(label, [['', '全部'], ...opts], filters[k] || '', (v) => {
                     filters[k] = v;
@@ -120,8 +125,9 @@ function render() {
             ),
         );
     }
-    controls.append(button('刷新', load));
-    root.append(controls);
+    root.append(mediaSection('筛选', [detailTable(controls, '反应视频筛选')], [button('刷新', load)]));
+    const results = el('div');
+    root.append(mediaSection(tab === 'queue' ? '渲染队列' : '视频列表', [results]));
     let rows = videos.filter((v) =>
         Object.entries(filters).every(([k, val]) => !val || (k === 'state' && val === 'hidden' ? v.hidden : v[k] === val)),
     );
@@ -132,7 +138,7 @@ function render() {
                   .sort((a, b) => a.priority - b.priority || a.submittedAt - b.submittedAt)
             : rows.sort((a, b) => b.submittedAt - a.submittedAt);
     if (!rows.length) {
-        root.append(el('p', { class: 'rx-empty', text: tab === 'queue' ? '渲染队列为空' : '暂无符合条件的视频' }));
+        results.append(el('p', { class: 'rx-empty', text: tab === 'queue' ? '渲染队列为空' : '暂无符合条件的视频' }));
         return;
     }
     const maxPage = data.paging?.pages ?? Math.max(1, Math.ceil(rows.length / 40));
@@ -149,10 +155,10 @@ function render() {
             el('td', {}, v.hidden ? '已撤下' : states[v.state] || v.state, v.error ? el('small', { class: 'text-red', text: v.error }) : null),
             el('td', {}, v.url ? button('预览', () => play(v, true, false)) : null, more)));
     }
-    root.append(el('div', { class: 'rx-table' }, el('table', { class: 'data-table' },
+    results.append(el('div', { class: 'rx-table' }, el('table', { class: 'data-table' },
         el('thead', {}, el('tr', {}, ...['提交', '版式', '状态', '操作'].map(text => el('th', { scope: 'col', text })))), list)));
     if (maxPage > 1)
-        root.append(
+        results.append(
             pageControls(page, maxPage, (number) => {
                 page = number;
                 return data.paging ? refresh() : render();
@@ -181,31 +187,24 @@ function workers() {
             create.disabled = false;
         }
     });
-    root.append(el('h2', { text: '媒体机连接' }), el('div', { class: 'rx-tools' }, field('媒体机名称', name), create));
-    for (const c of data.connections || []) {
-        root.append(
-            el(
-                'div',
-                { class: 'rx-row' },
-                el('strong', { text: c.name }),
-                el('span', { text: '签发于 ' + formatTime(c.issuedAt) }),
-                el(
-                    'div',
-                    { class: 'rx-actions' },
-                    button('更换密钥', async () => {
-                        if (confirm('更换「' + c.name + '」的密钥后，需要在这台媒体机更新连接码。继续？'))
-                            await issue('rotateConnection', { id: c.id, revision: c.revision });
-                    }),
-                    button('撤销连接', async () => {
-                        if (confirm('撤销「' + c.name + '」的连接后，这台媒体机将失去本场访问权。继续？')) {
-                            if (justIssued?.id === c.id) justIssued = null;
-                            await save('revokeConnection', { id: c.id, revision: c.revision });
-                        }
-                    }),
-                ),
-            ),
-        );
-    }
+    const help = el('div', { class: 'rx-actions' },
+            el('a', { class: 'button', href: 'https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.compose.yaml', text: '下载 Compose 配置' }),
+            el('a', { class: 'button', href: 'https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#install', target: '_blank', rel: 'noopener', text: '媒体机安装图解' }),
+            helpTip('Compose 部署', '将 compose.yaml 与含连接码的 .env 放在同一目录，运行 docker compose up -d。'));
+    const connectionList = el('div');
+    root.append(mediaSection('媒体机连接', [detailTable([fieldCells('媒体机名称', name)], '创建连接'), connectionList], [create, help]));
+    const rows = (data.connections || []).map(c => [c.name, formatTime(c.issuedAt),
+        el('div', { class: 'rx-actions' }, button('更换密钥', async () => {
+                if (confirm('更换「' + c.name + '」的密钥后，需要在这台媒体机更新连接码。继续？'))
+                    await issue('rotateConnection', { id: c.id, revision: c.revision });
+            }),
+            button('撤销连接', async () => {
+                if (confirm('撤销「' + c.name + '」的连接后，这台媒体机将失去本场访问权。继续？')) {
+                    if (justIssued?.id === c.id) justIssued = null;
+                    await save('revokeConnection', { id: c.id, revision: c.revision });
+                }
+            }))]);
+    connectionList.append(listTable(['媒体机', '签发时间', '操作'], rows, '暂无连接'));
     if (justIssued && data.connections?.some((c) => c.id === justIssued.id && c.revision === justIssued.revision)) {
         const code = justIssued.code,
             box = el('textarea', { readonly: true, rows: 3, spellcheck: false, 'aria-label': '新签发的媒体机连接码', style: 'width:100%' });
@@ -218,8 +217,7 @@ function workers() {
             }
             notify('已复制');
         };
-        root.append(
-            el('h3', { text: '新签发的连接码' }),
+        root.append(mediaSection('新签发的连接码', [
             el('p', { text: '离开此页后，如需重新取得连接码，请更换该连接的密钥。' }),
             box,
             el(
@@ -232,12 +230,12 @@ function workers() {
                     render();
                 }),
             ),
-        );
+        ]));
     } else {
         justIssued = null;
     }
     if (data.legacyEnabled)
-        root.append(
+        connectionList.append(
             el(
                 'div',
                 { class: 'rx-actions' },
@@ -247,39 +245,20 @@ function workers() {
                 }),
             ),
         );
-    root.append(
-        el('div', { class: 'rx-actions' },
-            el('a', { href: 'https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.compose.yaml', text: '下载 Compose 配置' }),
-            el('a', { href: 'https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#install', target: '_blank', rel: 'noopener', text: '媒体机安装图解' }),
-            helpTip('Compose 部署', '将 compose.yaml 与含连接码的 .env 放在同一目录，运行 docker compose up -d。')),
-        el('h2', { text: '媒体机心跳' }),
-        button('刷新', load),
-    );
+    const heartbeats = el('div');
+    root.append(mediaSection('媒体机心跳', [heartbeats], [button('刷新', load)]));
     const connections = new Map((data.connections || []).map((c) => [c.id, c]));
-    for (const w of data.workers) {
+    const reports = data.workers.map(w => {
         const registered = connections.get(w.connectionId);
         const valid = w.connectionId ? registered && w.connectionRevision === registered.revision : data.legacyEnabled;
-        root.append(
-            el(
-                'div',
-                { class: 'rx-row' },
-                el('strong', { text: [registered?.name, w.name, w.version].filter(Boolean).join(' · ') }),
-                el('span', {
-                    text:
-                        '分区 ' +
-                        w.partition +
-                        ' · ' +
-                        (!valid ? (registered ? '密钥已更换' : '连接已撤销') : Date.now() - w.lastSeen < 60000 ? '在线' : '离线'),
-                }),
-                el('span', { text: formatTime(w.lastSeen) + ' · 队列 ' + w.queue }),
-            ),
-        );
-    }
-    if (!data.workers.length) root.append(el('p', { text: '尚未收到媒体机心跳' }));
+        const state = !valid ? (registered ? '密钥已更换' : '连接已撤销') : Date.now() - w.lastSeen < 60000 ? '在线' : '离线';
+        return [[registered?.name, w.name, w.version].filter(Boolean).join(' · '), w.partition, state, formatTime(w.lastSeen), w.queue];
+    });
+    heartbeats.append(listTable(['媒体机', '分区', '状态', '上次心跳', '队列'], reports, '尚未收到媒体机心跳'));
 }
 function publication() {
     const c = { ...data.config },
-        fields = el('div', { class: 'rx-fields' });
+        fields = [];
     function flag(k, title) {
         const input = el('input', {
             type: 'checkbox',
@@ -288,11 +267,11 @@ function publication() {
                 c[k] = e.target.checked;
             },
         });
-        fields.append(el('label', { class: 'checkbox rx-check' }, input, title));
+        fields.push(fieldCells(title, input));
     }
     function choice(k, title, options) {
-        fields.append(
-            field(
+        fields.push(
+            fieldCells(
                 title,
                 select(title, options, c[k], (v) => {
                     c[k] = v;
@@ -326,16 +305,12 @@ function publication() {
         ['hide', '隐藏'],
     ]);
     flag('download', '允许下载');
-    root.append(
-        el('h2', { text: '观众访问' }), fields,
+    root.append(mediaSection('观众访问', [detailTable(fields, '公开与下载权限'),
         helpTip('学校隐私', '隐藏学校时，含学校名称或 Logo 的成品也会从公开页隐藏。'),
-        el(
-            'div',
-            { class: 'rx-actions' },
-            button('保存公开设置', () => save('public', { settings: c })),
-            data.config.enabled ? el('a', { class: 'button', href: runtime.base, text: '打开公开页', target: '_blank', rel: 'noopener' }) : null,
-        ),
-    );
+    ], [
+        button('保存公开设置', () => save('public', { settings: c })),
+        data.config.enabled ? el('a', { class: 'button', href: runtime.base, text: '打开公开页', target: '_blank', rel: 'noopener' }) : null,
+    ]));
 }
 load().catch((e) => notify(e.message, true));
 setInterval(() => {

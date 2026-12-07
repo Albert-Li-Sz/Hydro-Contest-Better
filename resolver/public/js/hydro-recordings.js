@@ -1,5 +1,7 @@
+import { detailTable, fieldCells } from './hydro-workspace-table.js';
 import { $, el, field as labeled, formatTime, get, input, notify, openDialog, post, runtime } from './hydro-manage-common.js';
 
+import { mediaSection } from './hydro-media-section.js';
 import { helpTip, ratioMeter } from './hydro-ui.js';
 
 function field(label, control) {
@@ -25,7 +27,7 @@ const select = (rows, selected) => el('select', { class: 'select' }, ...rows.map
 const options = (obj) => Object.entries(obj);
 const labelCheck = (label, checked) => { const c = el('input', { type: 'checkbox', checked }); return [el('label', { class: 'checkbox' }, c, label), c]; };
 const status = () => el('p', { class: 'resolver-muted', role: 'status', hidden: true });
-const group = (title, ...children) => el('section', { class: 'manage-group' }, el('h3', { text: title }), ...children);
+const group = (title, ...children) => mediaSection(title, children);
 const toolbar = (...children) => el('div', { class: 'record-toolbar' }, ...children);
 const table = (labels, rows, empty) => el('div', { class: 'manage-scroll' }, el('table', { class: 'data-table' },
     el('thead', {}, el('tr', {}, ...labels.map((label) => el('th', { text: label })))),
@@ -155,7 +157,7 @@ function showRecordings(panel, state, data, query, reload) {
             const title = input({ required: true, autocomplete: 'off' });
             openDialog({ title: all ? '删除本场全部录像' : '确认删除选定录像', confirm: '永久删除',
                 body: [el('p', { text: '将永久删除 ' + review.count + ' 个文件（' + bytes(review.bytes) + '）。' }),
-                    ...(all ? [field('输入比赛名称确认：' + runtime.title, title)] : [])],
+                    ...(all ? [detailTable([fieldCells('输入比赛名称确认：' + runtime.title, title)], '清理确认')] : [])],
                 submit: async () => {
                     if (all && title.value !== runtime.title) throw new Error('比赛名称不匹配');
                     await operate(recordings, 'delete', { ...payload, confirmation: review.confirmation, ...(all ? { title: title.value } : {}) });
@@ -168,11 +170,12 @@ function showRecordings(panel, state, data, query, reload) {
     const next = button('下一页队伍', () => reload({ teamPage: currentPage + 1 }));
     previous.disabled = currentPage <= 1; next.disabled = currentPage >= totalPages;
     const page = !query.teamUid && totalPages > 1 ? toolbar(previous, el('span', { text: currentPage + ' / ' + totalPages + ' 页' }), next) : null;
-    panel.replaceChildren(group('提交片段', toolbar(field('队伍', team), field('题目', pid), field('结果', verdict), field('状态', phase), button('刷新', () => reload())), page, list),
+    panel.replaceChildren(group('提交片段', detailTable([fieldCells('队伍', team), fieldCells('题目', pid), fieldCells('结果', verdict), fieldCells('状态', phase)], '录像筛选'),
+        button('刷新', () => reload()), page, list),
         group('留档时间轴', toolbar(el('span', { class: 'record-key' }, '有录像'), el('span', { class: 'record-key record-key--gap' }, '缺段'), helpTip('留档回看', '选择时间段可从该时刻播放。')), timeline),
         group('存储用量', el('p', { text: '已用 ' + bytes(usage.reduce((s, r) => s + r.bytes, 0)) + (Number.isFinite(data.freeBytes) ? ' · 磁盘可用 ' + bytes(data.freeBytes) : '') }),
             table(['队伍', '类型', '文件数', '用量'], usage.map((r) => [teamName(state, r.teamUid), kinds[r.kind] || r.kind, String(r.count), bytes(r.bytes)]), '尚无录像文件')),
-        group('清理录像', toolbar(field('类型', cleanKind), field('队伍', cleanTeam), field('起始时间', from), field('结束时间', to)),
+        group('清理录像', detailTable([fieldCells('类型', cleanKind), fieldCells('队伍', cleanTeam), fieldCells('起始时间', from), fieldCells('结束时间', to)], '清理范围'),
             toolbar(button('预览删除范围', () => clean(false)), button('删除本场全部录像', () => clean(true), 'manage-danger')), message));
 }
 
@@ -180,13 +183,13 @@ export async function mountRecordingSettings(panel, captureBase) {
     panel.replaceChildren(el('p', { class: 'resolver-muted', text: '加载中…' }));
     try {
         const [state, data] = await Promise.all([get({}, captureBase + '/data'), get({ view: 'settings' }, captureBase + '/recordings/data')]);
-        showSettings(panel, state, data, captureBase);
+        showSettings(panel, state, data, captureBase, (title, ...nodes) => el('section', { class: 'manage-group' }, el('h3', { text: title }), ...nodes));
     } catch (error) {
         panel.replaceChildren(el('p', { role: 'alert', text: error.message }), button('重试', () => mountRecordingSettings(panel, captureBase)));
     }
 }
 
-function showSettings(panel, state, data, captureBase = runtime.base) {
+function showSettings(panel, state, data, captureBase = runtime.base, settingsGroup = group) {
     const recording = structuredClone(state.settings.recording);
     let savedRecording = structuredClone(recording);
     const message = status(), estimate = el('div', { role: 'status' });
@@ -254,14 +257,25 @@ function showSettings(panel, state, data, captureBase = runtime.base) {
     const scope = select(options({ all: '所有判完的提交', accepted: '只录通过', first: '只录一血' }), recording.clips.scope);
     scope.onchange = () => { recording.clips.scope = scope.value; changed(); };
     const form = el('form');
-    form.append(group('提交片段', toggle('录制提交片段', recording.clips, 'enabled'), toolbar(field('录制范围', scope),
-        numberField('提交前 / 秒', recording.clips, 'beforeSeconds', 0, 120), numberField('通过后 / 秒', recording.clips, 'afterAcceptedSeconds', 0, 120),
-        numberField('其他结果后 / 秒', recording.clips, 'afterOtherSeconds', 0, 120)), qualityRow('clips', 'screen'), qualityRow('clips', 'webcam')),
-    group('全程留档', toggle('录制全程留档', recording.archive, 'enabled'), qualityRow('archive', 'screen'), qualityRow('archive', 'webcam'),
-        toggle('上传积压时自动降低画质', recording, 'autoDowngrade')),
-    group('带宽与存储', toolbar(numberField('上行 / Mbps', recording.planning, 'uplinkMbps', .01, 1e6, 'any', true),
-        numberField('每队提交数', recording.planning, 'submissionsPerTeam', 0, 10000), numberField('每队通过数', recording.planning, 'acceptedPerTeam', 0, 10000),
-        numberField('峰值系数', recording.planning, 'peakFactor', 1, 100, 'any')), estimate),
+    function settingsSection(title, rows, ...extra) {
+        const fields = settingsGroup === group ? [detailTable(rows, title)] : rows.map(([, control]) => control);
+        return settingsGroup(title, ...fields, ...extra);
+    }
+    form.append(settingsSection('提交片段', [
+        ['录制', toggle('录制提交片段', recording.clips, 'enabled')],
+        ['片段范围', toolbar(field('录制范围', scope), numberField('提交前 / 秒', recording.clips, 'beforeSeconds', 0, 120),
+            numberField('通过后 / 秒', recording.clips, 'afterAcceptedSeconds', 0, 120), numberField('其他结果后 / 秒', recording.clips, 'afterOtherSeconds', 0, 120))],
+        ['屏幕', qualityRow('clips', 'screen')], ['摄像头', qualityRow('clips', 'webcam')],
+    ]), settingsSection('全程留档', [
+        ['录制', toggle('录制全程留档', recording.archive, 'enabled')],
+        ['屏幕', qualityRow('archive', 'screen')], ['摄像头', qualityRow('archive', 'webcam')],
+        ['上传', toggle('上传积压时自动降低画质', recording, 'autoDowngrade')],
+    ]), settingsSection('带宽与存储', [
+        ['估算参数', toolbar(numberField('上行 / Mbps', recording.planning, 'uplinkMbps', .01, 1e6, 'any', true),
+            numberField('每队提交数', recording.planning, 'submissionsPerTeam', 0, 10000),
+            numberField('每队通过数', recording.planning, 'acceptedPerTeam', 0, 10000),
+            numberField('峰值系数', recording.planning, 'peakFactor', 1, 100, 'any'))],
+    ], estimate),
     el('button', { type: 'submit', class: 'button primary', text: '保存录制设置' }), message);
     displayPlan(data.estimate);
     form.onsubmit = async (event) => {
@@ -346,7 +360,7 @@ function showTests(panel, state, data) {
     renderReports(data);
     panel.replaceChildren(group('设备自检', helpTip('设备自检', '按当前画质试录并上传各路视频，约 30 秒。留空时测试全部在线设备。'),
         toolbar(...selected.map(([, label]) => label)), button('开始设备自检', () => run('start', { kind: 'device', deviceIds: selected.filter(([, , check]) => check.checked).map(([id]) => id) }))),
-    group('全场压力测试', toolbar(field('测试时长 / 分钟', minutes), field('每队模拟提交间隔 / 秒', interval), field('方式', mode)),
+    group('全场压力测试', detailTable([fieldCells('测试时长 / 分钟', minutes), fieldCells('每队模拟提交间隔 / 秒', interval), fieldCells('方式', mode)], '压力测试参数'),
         toolbar(button('开始全场压力测试', () => run('start', { kind: 'venue', durationSeconds: minutes.valueAsNumber * 60, intervalSeconds: interval.valueAsNumber, mode: mode.value }), 'primary'),
             button('测试存储写入与读回', () => run('storage', {})))), message, group('测试报告', button('刷新报告', refresh), reports));
     return refresh;
@@ -363,11 +377,15 @@ export function installRecordingTabs(state, loadCapture) {
         const current = ++generation;
         clearInterval(timer);
         for (const [id, item] of buttons) {
-            item.classList.toggle('primary', id === key);
+            item.classList.toggle('active', id === key);
+            item.tabIndex = id === key ? 0 : -1;
+            if (id === key) item.setAttribute('aria-current', 'page');
+            else item.removeAttribute('aria-current');
             item.setAttribute('aria-selected', String(id === key));
         }
         root.hidden = key !== 'capture';
         extra.hidden = key === 'capture';
+        extra.setAttribute('aria-labelledby', 'record-tab-' + key);
         if (extra.hidden) return;
         extra.replaceChildren(el('p', { class: 'resolver-muted', text: '加载中…' }));
         try {
@@ -386,10 +404,22 @@ export function installRecordingTabs(state, loadCapture) {
         }
     }
     for (const [key, name] of options({ capture: '采集设备', recordings: '录像', tests: '测试', settings: '录制设置' })) {
-        const node = button(name, () => { if (location.hash !== '#' + key) location.hash = key; else open(key); });
-        node.setAttribute('role', 'tab');
-        buttons.set(key, node); nav.append(node);
+        const node = el('a', { class: 'menu__link', href: '#' + key, role: 'tab', id: 'record-tab-' + key,
+            'aria-controls': key === 'capture' ? 'manage-root' : 'record-panel', text: name });
+        buttons.set(key, node);
+        nav.append(el('li', { class: 'menu__item', role: 'presentation' }, node));
     }
+    nav.addEventListener('keydown', event => {
+        const tabs = [...buttons.values()];
+        const position = tabs.indexOf(event.target);
+        if (position < 0) return;
+        const next = { ArrowDown: (position + 1) % tabs.length, ArrowUp: (position + tabs.length - 1) % tabs.length,
+            Home: 0, End: tabs.length - 1 }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        tabs[next].focus();
+        tabs[next].click();
+    });
     const fromHash = () => { const key = location.hash.slice(1); open(buttons.has(key) ? key : 'capture');
         if (key === 'network') { const details = $('capture-network'); details.open = true; details.scrollIntoView({ block: 'start' }); } };
     window.addEventListener('hashchange', fromHash);

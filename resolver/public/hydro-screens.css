@@ -1,9 +1,8 @@
 #hydro-screens .screen-card .section__body { display: grid; gap: 12px; }
 #hydro-screens .screen-link { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-#hydro-screens .screen-link .textbox { flex: 1 1 320px; min-width: 0; margin: 0; font-family: var(--code-font-family, monospace); font-size: 12px; }
+#hydro-screens .screen-card .textbox[readonly] { display: block; width: 100%; min-width: 0; margin: 0; font-family: var(--code-font-family, monospace); font-size: 12px; }
 #hydro-screens .screen-link .button { margin: 0; }
 #hydro-screens .screen-card textarea.textbox { width: 100%; min-height: 72px; resize: vertical; }
-#hydro-screens .screens-spacer { flex: 1; }
 #hydro-screens #screen-menu { margin: 0; padding: 0; list-style: none; }
 #hydro-screens #screen-menu .menu__link { display: block; cursor: pointer; }
 #hydro-screens .screens-menu-category { padding: .7em 1em .25em; font-size: .85em; font-weight: 700; opacity: .72; }
@@ -26,9 +25,8 @@
 }
 
 #device-list { display:grid; gap:.6rem; }
-.device-row { display:grid; grid-template-columns:176px minmax(0,1fr); gap:.4rem .9rem; align-items:start; padding:.8rem 0; border-bottom:1px solid #8884; }
-.device-main { display:grid; gap:.4rem; min-width:0; }
-.device-status, .device-controls { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; }
+.device-row { padding:.8rem 0; border-bottom:1px solid #8884; }
+.device-status { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; }
 .device-thumb { display:grid; place-items:center; width:176px; aspect-ratio:16/9; padding:0; border:0; overflow:hidden; background:#000; cursor:zoom-in; }
 .device-thumb img { display:block; max-width:100%; max-height:100%; object-fit:contain; }
 .device-thumb-html, .device-thumb-large .device-thumb-html { position:relative; display:block; overflow:hidden; background:#000; pointer-events:none; }
@@ -38,7 +36,6 @@
 .device-remote { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem; }
 .device-remote .button { margin:0; min-width:2.6em; }
 .device-receipt { margin-left:.4rem; font-variant-numeric:tabular-nums; }
-@media (max-width:640px) { .device-row { grid-template-columns:1fr; } }
 .device-row .textbox, .device-row .select { width:auto; max-width:100%; margin:0; }
 .device-row .device-name { width:9em; }
 .device-row .device-scale { width:4.2em; }
@@ -48,3 +45,10 @@
 .device-row .device-actions .button { margin:0; }
 #device-dialog label { display:block; margin:.5em 0; }
 #device-dialog [hidden] { display:none; }
+
+#hydro-screens .screen-mobile-choice { display: none; }
+@media (max-width: 599px) {
+  #hydro-screens #screen-menu { display: none; }
+  #hydro-screens .screen-mobile-choice { display: block; }
+  #hydro-screens .screen-mobile-choice .select { width: 100%; margin-bottom: 0; }
+}

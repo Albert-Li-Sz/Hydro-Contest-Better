@@ -1,6 +1,7 @@
+import { detailTable, fieldCells } from './hydro-workspace-table.js';
 // /manage user configuration: accounts and Hydro 5.1 teams, edit and (batch) delete; seats and IP login.
 import {
-    $, adminPassword, el, field, formatTime, get, input, notify, openDialog, post, randomPassword,
+    $, adminPassword, el, formatTime, get, input, notify, openDialog, post, section, randomPassword,
 } from './hydro-manage-common.js';
 import { createSeatsPanel } from './hydro-manage-seats.js';
 
@@ -11,26 +12,26 @@ const labels = { users: '用户', teams: '队伍', seats: '座位与 IP' };
 const status = el('p', { class: 'resolver-muted', role: 'status', hidden: true });
 const search = input({ type: 'search', placeholder: '账号、显示名、邮箱、学校、学号或 UID', 'aria-label': '搜索' });
 const deleteButton = el('button', { class: 'button manage-danger', type: 'button', text: '删除', disabled: true });
-const tabs = el('div', { class: 'manage-tabs', role: 'tablist' });
+const tabs = el('div', { class: 'manage-tabs', role: 'tablist', 'aria-label': '用户、队伍与座位分类' });
 const table = el('table', { class: 'data-table' });
 const pager = el('div', { class: 'manage-pager' });
 
-for (const tab of ['users', 'teams', 'seats']) {
-    tabs.append(el('button', {
-        class: 'button', type: 'button', role: 'tab', text: labels[tab], 'data-tab': tab,
-        onclick: () => {
-            if (state.tab === tab) return;
-            state.tab = tab;
-            state.page = 1;
-            state.q = '';
-            search.value = '';
-            state.selected.clear();
-            notify(status, '');
-            history.replaceState(null, '', tab === 'users' ? location.pathname + location.search : `#${tab}`);
-            load();
-        },
-    }));
+for (const [tab, label] of Object.entries(labels)) {
+    tabs.append(el('a', { class: 'button', href: '#' + tab, role: 'tab', text: label, 'data-tab': tab }));
 }
+
+let loadId = 0;
+addEventListener('hashchange', () => {
+    const tab = hashTabs[location.hash] || 'users';
+    if (tab === state.tab) return;
+    state.tab = tab;
+    state.page = 1;
+    state.q = '';
+    search.value = '';
+    state.selected.clear();
+    notify(status, '');
+    load();
+});
 
 // Results follow the search box as it is typed in.
 let searchTimer = 0;
@@ -46,13 +47,11 @@ search.addEventListener('input', () => {
 });
 
 const root = $('manage-root');
-const accounts = el('div', {},
-    el('div', { class: 'manage-toolbar' }, search, el('span', { class: 'manage-spacer' }), deleteButton),
-    status,
-    el('div', { class: 'manage-scroll' }, table),
-    pager);
+const accounts = section('账号列表', detailTable([fieldCells('搜索', search)], '账号筛选'), status, el('div', { class: 'manage-scroll' }, table), pager,
+    el('div', { class: 'resolver-actions' }, deleteButton));
 const seats = createSeatsPanel();
-root.replaceChildren(tabs, accounts, seats.node);
+$('manage-overview').replaceChildren(tabs);
+root.replaceChildren(accounts, seats.node);
 
 function updateSelection() {
     const count = state.selected.size;
@@ -138,23 +137,26 @@ function renderPager() {
 }
 
 async function load() {
+    const id = ++loadId;
     for (const tab of tabs.children) {
         tab.classList.toggle('primary', tab.dataset.tab === state.tab);
         tab.setAttribute('aria-selected', String(tab.dataset.tab === state.tab));
     }
     accounts.hidden = state.tab === 'seats';
     if (state.tab === 'seats') { seats.show(); return; }
+    accounts.querySelector('h2').textContent = state.tab === 'teams' ? '队伍列表' : '用户列表';
     seats.hide();
     search.placeholder = state.tab === 'teams' ? '搜索队名或队伍账号' : '搜索账号、显示名、邮箱、学校、学号或 UID';
     try {
         const data = await get({ tab: state.tab, q: state.q, page: state.page });
+        if (id !== loadId) return;
         state.total = data.total;
         state.pageSize = data.pageSize;
         state.rows = state.tab === 'teams' ? data.teams : data.users;
         if (state.tab === 'teams') renderTeams(); else renderUsers();
         renderPager();
         updateSelection();
-    } catch (error) { notify(status, error.message, true); }
+    } catch (error) { if (id === loadId) notify(status, error.message, true); }
 }
 
 function passwordInput(placeholder) {
@@ -175,15 +177,11 @@ function editUser(row) {
         extra: [deleteAction(row, false, () => dialog.close())],
         title: `编辑用户 ${row.uname}`,
         confirm: '保存',
-        body: [el('div', { class: 'resolver-fields resolver-two' },
-            field('UID', el('div', { class: 'manage-readonly', text: row._id })),
-            field('账号', el('div', { class: 'manage-readonly', text: row.uname })),
-            field('显示名', displayName),
-            field('邮箱', mail),
-            field('学校', school),
-            field('学号', studentId)),
-        el('div', { class: 'resolver-fields' }, field('新密码', password.wrap),
-            row.admin ? field('管理员密码', operator) : null)],
+        body: [detailTable([
+            ['UID', row._id], ['账号', row.uname], fieldCells('显示名', displayName), fieldCells('邮箱', mail),
+            fieldCells('学校', school), fieldCells('学号', studentId), fieldCells('新密码', password.box, password.wrap),
+            ...(row.admin ? [fieldCells('管理员密码', operator)] : []),
+        ], '用户资料')],
         submit: async () => {
             const edit = { displayName: displayName.value, mail: mail.value, school: school.value, studentId: studentId.value };
             if (password.box.value) edit.password = password.box.value;
@@ -211,16 +209,12 @@ function editTeam(row) {
         extra: [deleteAction(row, true, () => dialog.close())],
         title: `编辑队伍 ${row.displayName || row.uname}`,
         confirm: '保存',
-        body: [el('div', { class: 'resolver-fields resolver-two' },
-            field('ID', el('div', { class: 'manage-readonly', text: row._id })),
-            field('队伍账号', el('div', { class: 'manage-readonly', text: row.uname }))),
-        el('div', { class: 'resolver-fields' },
-            field('队名', displayName),
-            field('队员（账号名或 UID）', members),
-            field('待接受邀请', invite),
-            field('重置全体队员密码', password.wrap),
-            el('label', { class: 'checkbox' }, sync, '同步队名与队员到该队已报名的比赛')),
-        ],
+        body: [detailTable([
+            ['ID', row._id], ['队伍账号', row.uname], fieldCells('队名', displayName),
+            fieldCells('队员（账号名或 UID）', members), fieldCells('待接受邀请', invite),
+            fieldCells('重置全体队员密码', password.box, password.wrap),
+            ['比赛', el('label', { class: 'checkbox' }, sync, '同步队名与队员到该队已报名的比赛')],
+        ], '队伍资料')],
         submit: async () => {
             const edit = { displayName: displayName.value, members: splitNames(members.value), invite: splitNames(invite.value) };
             if (password.box.value) edit.memberPassword = password.box.value;
@@ -246,8 +240,9 @@ function confirmDelete(rows, teams) {
         body: [
             el('p', { text: teams ? '队伍删除后队员账号保留，无法恢复。' : '账号删除后无法恢复，其登录会话、域成员身份、用户组和队伍成员身份会一并移除。' }),
             el('ul', { class: 'manage-list' }, ...names),
-            el('label', { class: 'checkbox' }, extra, teams ? '同时取消这些队伍的比赛报名（从榜单中移除）' : '同时删除其提交记录与比赛报名'),
-            el('div', { class: 'resolver-fields' }, field('管理员密码', password)),
+            detailTable([['关联记录', el('label', { class: 'checkbox' }, extra,
+                teams ? '同时取消这些队伍的比赛报名（从榜单中移除）' : '同时删除其提交记录与比赛报名')],
+                fieldCells('管理员密码', password)], '删除选项'),
         ],
         submit: async () => {
             const payload = { uids: rows.map((row) => row._id), password: password.value };

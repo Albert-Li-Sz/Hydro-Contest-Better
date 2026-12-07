@@ -1,3 +1,4 @@
+import { detailTable, fieldCells } from './hydro-workspace-table.js';
 // DOM screens arrive as markup and are shown in a sandbox without scripts, styled by the screen's own sheet.
 const screenCss = new URL('../hydro-screen.css', import.meta.url).href;
 const srcdoc = (thumb) => `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${location.origin} 'unsafe-inline'; img-src ${location.origin} data:; font-src ${location.origin}"><link rel="stylesheet" href="${screenCss}"></head><body>${thumb.data}</body></html>`;
@@ -141,8 +142,10 @@ export function deviceAdmin(runtime, el, showError) {
         };
         actions.prepend(remote);
         const status = el('div', { class: 'device-status' }, online, last, monitor);
-        const controls = el('div', { class: 'device-controls' }, name, type, board, minus, scale, plus);
-        row.append(preview, el('div', { class: 'device-main' }, status, controls, actions, pad));
+        row.append(detailTable([
+            ['预览', preview], ['状态', status], fieldCells('设备名称', name), fieldCells('画面', type),
+            fieldCells('分榜', board), ['缩放', minus, scale, plus], ['操作', actions, pad],
+        ], '大屏设备'));
         list.append(row);
         return Object.assign(api, { row, update(d) {
             void loadThumb(d).catch(() => {});

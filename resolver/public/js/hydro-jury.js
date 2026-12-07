@@ -1,3 +1,4 @@
+import { detailTable, fieldCells } from './hydro-workspace-table.js';
 import { $, el, formatTime, get, post, runtime } from './hydro-manage-common.js';
 
 const panel = $('jury-panel');
@@ -18,9 +19,6 @@ function parseClock(value) {
 const actionNames = { hold: '暂缓公布', release: '恢复公布', credit: '计时补偿', uncredit: '撤销补偿', verdict: '人工改判' };
 const button = (text, onclick) => el('button', { class: 'rounded button', type: 'button', text, onclick });
 const input = (attributes = {}) => el('input', { class: 'textbox', type: 'text', required: true, ...attributes });
-const field = (name, control) => el('label', {}, name, control);
-const column = (width, content) => el('div', { class: `medium-${width} columns` }, content);
-const row = (...columns) => el('div', { class: 'row' }, ...columns);
 const body = (...content) => el('div', { class: 'section__body' }, ...content);
 
 function section(title, ...children) {
@@ -29,17 +27,19 @@ function section(title, ...children) {
 }
 
 function table(headings, rows, empty) {
-    if (!rows.length) return body(el('p', { class: 'supplementary', text: empty }));
     return el('div', { class: 'section__table-container' }, el('table', { class: 'data-table jury-table' },
         el('thead', {}, el('tr', {}, ...headings.map((text) => el('th', { scope: 'col', text })))),
-        el('tbody', {}, ...rows.map((cells) => el('tr', {}, ...cells.map((value) => el('td', {}, value)))))));
+        el('tbody', {}, ...(rows.length ? rows.map((cells) => el('tr', {}, ...cells.map((value) => el('td', {}, value)))) : [el('tr', {}, el('td', { colspan: headings.length, text: empty }))]))));
 }
 
 function actionForm(operation, fields, payload, label, onCancel) {
     const reason = input({ maxlength: 200 });
     const error = el('p', { class: 'text-red', role: 'alert', hidden: true });
     const submit = el('button', { class: 'rounded primary button', type: 'submit', text: label });
-    const form = el('form', {}, ...fields, field('原因', reason), error, submit, onCancel && button('取消', onCancel));
+    const rows = [...fields, ['原因', reason]];
+    for (const [name, control] of rows) if (control instanceof HTMLElement) control.setAttribute('aria-label', name);
+    const form = el('form', {}, detailTable(rows, label), error,
+        el('div', { class: 'section__footer' }, submit, onCancel && button('取消', onCancel)));
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         error.hidden = true;
@@ -74,8 +74,7 @@ function holds() {
     const problem = el('select', { class: 'select' }, ...data.problems.map((item) => new Option(`${item.label} 题`, item.pid)));
     const since = input({ value: '0:00', placeholder: '3:20' });
     const form = actionForm('hold', [
-        el('p', { class: 'supplementary', text: '从指定比赛时间起，公开榜单将这些提交显示为评测中，相关气球也会暂缓发放。' }),
-        row(column(6, field('题目', problem)), column(6, field('比赛时间起点（时:分）', since))),
+        ['题目', problem], ['比赛时间起点（时:分）', since],
     ], () => {
         const seconds = parseClock(since.value);
         if (!Number.isSafeInteger(seconds) || seconds > data.duration) throw new Error('请填写比赛时间内的起点，例如 3:20');
@@ -94,9 +93,7 @@ function credits() {
     const from = input({ placeholder: '2:15' });
     const minutes = input({ type: 'number', min: 1, max: Math.ceil(data.duration / 60), step: 1, value: 5 });
     const form = actionForm('credit', [
-        el('p', { class: 'supplementary', text: '系统从该队后续提交的用时中扣除实际停机时间。比赛仍按原定时间结束。' }),
-        field('队伍', team),
-        row(column(6, field('停机开始（时:分）', from)), column(6, field('停机时长（分钟）', minutes))),
+        ['队伍', team], ['停机开始（时:分）', from], ['停机时长（分钟）', minutes],
     ], () => {
         const seconds = parseClock(from.value);
         if (!Number.isSafeInteger(seconds) || seconds >= data.duration) throw new Error('请填写比赛时间内的停机开始时间，例如 2:15');
@@ -114,8 +111,7 @@ function verdict(run, trigger) {
     const choice = el('select', { class: 'select' }, ...runtime.verdicts.map(([code, short, name]) => new Option(`${short} · ${name}`, code)));
     const password = input({ type: 'password', autocomplete: 'current-password' });
     confirmation(`改判 ${run.team} 的 ${run.label} 题提交`, 'verdict', [
-        el('p', { text: `提交时间 ${clock(run.time)}，当前结果 ${run.status}。改判前将自动保存成绩快照。` }),
-        field('改判为', choice), field('当前账号密码', password),
+        ['提交时间', clock(run.time)], ['原判定', run.status], ['改判为', choice], ['当前账号密码', password],
     ], () => ({ rid: run.rid, status: Number(choice.value), password: password.value }), '确认改判', trigger);
 }
 
@@ -126,13 +122,15 @@ function verdicts() {
         const needle = filter.trim().toLowerCase();
         const runs = data.submissions.filter((run) => `${run.team} ${run.label} ${run.rid}`.toLowerCase().includes(needle)).slice(0, 200);
         const rows = runs.map((run) => [clock(run.time), run.team, run.label, run.status,
-            el('a', { href: `${runtime.recordBase}${run.rid}`, target: '_blank', rel: 'noopener', text: run.rid.slice(-6) }),
-            button('改判', (event) => verdict(run, event.currentTarget))]);
+            run.rid.slice(-6), el('div', { class: 'xcpcio-actions' },
+                el('a', { class: 'button', href: runtime.recordBase + run.rid, target: '_blank', rel: 'noopener', text: '查看提交' }),
+                button('改判', (event) => verdict(run, event.currentTarget)))]);
         results.replaceChildren(table(['比赛时间', '队伍', '题目', '结果', '提交', '操作'], rows, '没有符合条件的提交。'));
     };
     search.addEventListener('input', () => { filter = search.value; refresh(); });
     refresh();
-    return [section('人工改判', body(field('筛选提交', search), el('a', { class: 'rounded button', href: runtime.reviewUrl, text: '重测复核' })), results)];
+    return [section('人工改判', body(detailTable([fieldCells('筛选提交', search)], '查询条件')), results,
+        el('footer', { class: 'section__footer' }, el('a', { class: 'button', href: runtime.reviewUrl, text: '重测复核' })))];
 }
 
 function history() {

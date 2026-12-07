@@ -60,7 +60,7 @@ export function applyOverview(ctx: Context, dependencies: {
             const base = contestBase(this.tdoc);
             this.response.template = 'xcpcio_overview.html';
             this.response.body = {
-                codeBase, title: `${this.tdoc.title} · 赛况总览`,
+                codeBase, tdoc: this.tdoc, contestUrl: base,
                 runtimeJson: toScriptJson({ timeZone: timeZone(), dataUrl: `${base}/overview/data`, contestUrl: base, refreshMs: 3000 }),
             };
         }

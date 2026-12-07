@@ -20,7 +20,7 @@ async function resolver(context, base, image) {
             return draw.call(this, source, ...args);
         };
     });
-    await page.goto(base + contest + '/resolver');
+    await page.goto(base + contest + '/resolver#team-photos');
     const files = Array.from({ length: 8 }, (_, i) => ({ ...image, name: 'team' + (i + 1) + '.png' }));
     await page.locator('#photo-files').setInputFiles([...files, { ...image, name: 'unknown.png' }]);
     await page.getByText('已上传 8 / 9 张照片').waitFor();
@@ -29,7 +29,7 @@ async function resolver(context, base, image) {
     // Batch uploads are cut to 4:3 on their own; a single photo is framed in the dialog first.
     assert.ok(await page.locator('#photo-teams img').first().evaluate(img => img.decode().then(() => Math.abs(img.naturalWidth / img.naturalHeight - 4 / 3) < 0.01)));
     const oldPhoto = await page.locator('#photo-teams img').first().getAttribute('src');
-    const firstRow = page.locator('#photo-teams .resolver-session').first();
+    const firstRow = page.locator('#photo-teams tr').first();
     const frame = async () => { await page.locator('#photo-crop[open]').waitFor(); await page.locator('#photo-crop').getByRole('button', { name: '上传' }).click(); };
     await firstRow.locator('input[type=file]').setInputFiles(image); await frame();
     await page.waitForFunction(old => document.querySelector('#photo-teams img').getAttribute('src') !== old, oldPhoto);
@@ -38,9 +38,12 @@ async function resolver(context, base, image) {
     await firstRow.locator('img').waitFor({ state: 'detached' });
     await firstRow.locator('input[type=file]').setInputFiles(image); await frame();
     await firstRow.locator('img').waitFor();
+    await page.getByRole('link', { name: '滚法与分榜' }).click();
     await page.locator('[name=freezeMode]').selectOption('custom');
     await page.locator('[name=freezeMinutes]').fill('250');
+    await page.getByRole('link', { name: '显示与节奏' }).click();
     await page.locator('[name=autoplay]').uncheck();
+    await page.getByRole('link', { name: '预览当前设置' }).click();
     await page.locator('#start-btn').click();
     await page.waitForFunction(() => window.ICPCResolver?.game);
     const game = await page.evaluate(() => window.ICPCResolver.game);

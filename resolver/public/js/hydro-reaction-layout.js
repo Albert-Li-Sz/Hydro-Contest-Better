@@ -1,4 +1,5 @@
-import { action, api, button, el, field, notify, runtime, select } from './hydro-reaction-ui.js';
+import { detailTable, fieldCells } from './hydro-workspace-table.js';
+import { action, api, button, el, notify, runtime, select } from './hydro-reaction-ui.js';
 import { helpTip } from './hydro-ui.js';
 
 let selectedId = 'portrait';
@@ -24,7 +25,7 @@ export function editLayout(root, data, reload) {
         selectedId = id;
         editLayout(root, data, reload);
     });
-    const controls = el('div', { class: 'rx-editor-controls' }, field('成片版式', choose));
+    const rows = [fieldCells('成片版式', choose)];
     const clip = select('提交录像', [
         ['', '选择一条提交录像'],
         ...data.clips.map((c) => {
@@ -46,7 +47,7 @@ export function editLayout(root, data, reload) {
         } finally { update(); }
     });
     const reset = button('恢复默认图样', () => { artwork = null; update(); });
-    const input = el('input', { type: 'file', accept: 'image/png,image/jpeg' });
+    const input = el('input', { type: 'file', 'aria-label': '上传图片', accept: 'image/png,image/jpeg' });
     let uploading = false;
     function update() {
         const dirty = artwork !== (model.artwork || null);
@@ -69,11 +70,11 @@ export function editLayout(root, data, reload) {
         } catch (e) { notify(e.message, true); }
         finally { uploading = false; input.value = ''; update(); }
     });
-    if (portrait) controls.append(el('fieldset', {}, el('legend', {}, '底部图样',
-        helpTip('图样尺寸', 'PNG 或 JPEG，建议 1080 × 192 像素。其他比例会居中裁剪。')),
-        field('上传图片', input), el('label', { class: 'rx-check' }, rerender, '同时重渲染历史视频'),
-        el('div', { class: 'rx-actions' }, save, reset)));
-    controls.append(el('fieldset', {}, el('legend', {}, '赛事样片'), field('提交录像', clip), sample));
+    if (portrait) rows.push(
+        [el('span', {}, '底部图样 ', helpTip('图样尺寸', 'PNG 或 JPEG，建议 1080 × 192 像素。')), input,
+            el('label', { class: 'rx-check' }, rerender, '同时重渲染历史视频'), el('div', { class: 'rx-actions' }, save, reset)]);
+    rows.push([...fieldCells('赛事样片', clip), sample]);
+    const controls = detailTable(rows, '成片版式');
     update();
     root.replaceChildren(el('div', { class: 'rx-editor' },
         el('figure', { class: 'rx-preview' }, figure,
