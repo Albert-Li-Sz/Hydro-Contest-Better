@@ -8,6 +8,7 @@ import { awardsFor, toScriptJson } from '../lib/settings';
 import { resolverBoards, resolverCodeBase } from '../lib/resolver-data';
 import { hideProblemLabels } from '../lib/ccpc-board';
 import { ScreenDevices, screenClient, deviceItem, deviceState } from '../lib/screen-devices';
+import { matchesScreenToken, newScreenLinkKey, screenLink, screenLinks } from '../lib/screen-links';
 import type { ContestLinks } from '../lib/links';
 import { ResolverSessions } from '../lib/resolver-sessions';
 import {
@@ -25,12 +26,12 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
     const sessions = new ResolverSessions(db);
     const base = '/contest/demo';
     let config = defaultScreenConfig();
-    let token = 'preview0000000000000000000000000000000000000000';
+    let linkKey = newScreenLinkKey();
     const devices = new ScreenDevices(db);
     const indexes = devices.ensureIndexes();
     const contestKey = 'system/demo';
-    links?.add({ id: 'screens', label: '大屏', status: async () => ({ count: 1, issuedAt: null }),
-        revoke: async () => { token = randomBytes(24).toString('hex'); return 1; } });
+    links?.add({ id: 'screens', label: '大屏', status: async () => ({ count: screenTypes.length, issuedAt: null }),
+        revoke: async () => { linkKey = newScreenLinkKey(); return screenTypes.length; } });
     links?.add({ id: 'screen-devices', label: '大屏设备', status: () => devices.status(contestKey), revoke: () => devices.revoke(contestKey) });
     const images = new Map<string, ReturnType<typeof decodePoster>>();
     return async (request: IncomingMessage, response: ServerResponse, url: URL, data: BoardData, settings: BoardSettings) => {
@@ -87,11 +88,11 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
                         else {
                             await sessions.get(scope, body.sessionId);
                             config.items.resolver.sessionId = body.sessionId;
-                            json({ sessionId: body.sessionId, audienceUrl: `${base}/screen/${token}/resolver` });
+                            json({ sessionId: body.sessionId, audienceUrl: screenLink(base, linkKey, 'resolver') });
                         }
                     } else if (body.operation === 'reset_token') {
-                        token = `preview${Date.now().toString(16).padStart(41, '0')}`;
-                        json({ linkBase: `${base}/screen/${token}` });
+                        linkKey = newScreenLinkKey();
+                        json({ links: screenLinks(base, linkKey) });
                     } else if (body.operation === 'upload_poster') {
                         if (config.items.poster.images.length >= maxPosterImages) throw new ScreenError(`最多上传 ${maxPosterImages} 张图片`);
                         const id = randomBytes(12).toString('hex');
@@ -111,7 +112,7 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
                 const own = await sessions.list({ domainId: 'system', contestId: 'demo', ownerId: 1 });
                 response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(env.render('xcpcio_screens.html', {
                     codeBase, tdoc: { title: data.contest.contest_name }, runtimeJson: toScriptJson({
-                        base: `${base}/screens`, contestUrl: `${base}/scoreboard/xcpcio-plus`, linkBase: `${base}/screen/${token}`,
+                        base: `${base}/screens`, contestUrl: `${base}/scoreboard/xcpcio-plus`, links: screenLinks(base, linkKey),
                         title: data.contest.contest_name, config, types: screenTypes, labels: screenLabels, variants: screenVariants, query: url.search,
                         categories: screenCategories, groupSources, intervalTypes: [...intervalTypes],
                         reactionLayouts: reactionLayouts(), standingsTypes: [...standingsTypes], scalableTypes: [...scalableTypes], boards: boards.map(({ id, name }) => ({ id, name })),
@@ -122,7 +123,7 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
                 }));
                 return true;
             }
-            const match = /^\/contest\/demo\/screen\/([^/]+)\/([a-z-]+)(\/data|\/images\/([a-f\d]{24}))?$/.exec(url.pathname);
+            const match = /^\/contest\/demo\/screen\/([^/]+)\/([a-z-]+)(\/data|\/images\/([a-f\d]{24})|\/videos\/([^/]+))?$/.exec(url.pathname);
             const pairedRoute = url.pathname.startsWith(site + '/');
             if (!match && !pairedRoute) return false;
             const device = pairedRoute ? await devices.authenticate(cookie) : null;
@@ -131,9 +132,9 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
                 return true;
             }
             if (match) match[2] = currentScreenType(match[2]);
-            if (match && (match[1] !== token || !screenTypes.includes(match[2] as ScreenType))) throw new ScreenError('大屏链接无效或已作废', 404);
+            if (match && (!screenTypes.includes(match[2] as ScreenType) || !matchesScreenToken(linkKey, match[2] as ScreenType, match[1]))) throw new ScreenError('大屏链接无效或已作废', 404);
             const type = device?.type || match![2] as ScreenType;
-            const mediaBase = device ? site : `${base}/screen/${token}/${type}`;
+            const mediaBase = device ? site : screenLink(base, linkKey, type);
             const item = deviceItem(type, config.items[type], device?.boardId);
             const image = match?.[4] || (device && /^\/xcpcio-screen\/images\/([a-f0-9]{24})$/.exec(url.pathname)?.[1]);
             if (image) {
@@ -142,10 +143,10 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
                 response.writeHead(200, { 'Content-Type': file.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' }).end(file.data);
                 return true;
             }
-            if (device && url.pathname !== site + '/data') {
-                const id = decodeURIComponent(url.pathname.slice((site + '/videos/').length));
+            if (match?.[5] || (device && url.pathname !== site + '/data')) {
+                const id = decodeURIComponent(match?.[5] || url.pathname.slice((site + '/videos/').length));
                 const teams = item.boardId === 'all' ? null : new Set(boards.find(b => b.id === item.boardId)?.teamIds || []);
-                const video = type === 'reactions' && url.pathname.startsWith(site + '/videos/') && publicVideos(item.layoutId || undefined)
+                const video = type === 'reactions' && (match?.[5] || url.pathname.startsWith(site + '/videos/')) && publicVideos(item.layoutId || undefined)
                     .find(v => v.id === id && eligibleScreenReaction(v, item, teams));
                 if (!video || !playVideo) throw new ScreenError('视频不可播放', 404);
                 playVideo(request, response); return true;
@@ -182,7 +183,7 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
             let payload: unknown;
             const problems = data.contest.problem_id as string[];
             if (type === 'poster') payload = item.images.map((id) => `${mediaBase}/images/${id}`);
-            else if (type === 'reactions') payload = reactionPlaylist(publicVideos(item.layoutId || undefined).map(v => ({ ...v, url: device ? mediaBase + '/videos/' + encodeURIComponent(v.id) : v.url })), item, boardId === 'all' ? null : new Set(board?.teamIds));
+            else if (type === 'reactions') payload = reactionPlaylist(publicVideos(item.layoutId || undefined).map(v => ({ ...v, url: mediaBase + '/videos/' + encodeURIComponent(v.id) })), item, boardId === 'all' ? null : new Set(board?.teamIds));
             else if (type === 'clarifications') payload = announcements().map((item) => ({
                 ...item, subject: item.subject === -1 ? '技术' : problems[item.subject - 101] || '',
             }));

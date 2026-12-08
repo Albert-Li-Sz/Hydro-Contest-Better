@@ -734,24 +734,30 @@ describe('Hydro Resolver routes', () => {
         await remove.prepare('system', tid(), sid); await remove.post();
         expect([...app.resolverTables.values()].every((table) => table.size === 0)).toBe(true);
     });
-    it('manages big-screen links: managers only, one shared token, frozen public data, revocable', async () => {
+    it('migrates fixed screens to one link per view and revokes them without changing screen settings', async () => {
         state.locked = true;
         state.entries[0].journal = [record(state.contest.lockAt.getTime() / 1000 + 20)];
         const app = setup(); await app.init();
+        const legacy = '1'.repeat(48);
+        const key = `system/${tid()}`;
+        app.resolverTables.get('xcpcio.screens')!.set(key, { _id: key, token: legacy, config: { items: { message: { text: '原有設定' } } } });
         await expect(app.screens().prepare('system', tid())).rejects.toThrow('Forbidden');
         const admin = app.screens(); admin.user.own = () => true;
         await admin.prepare('system', tid()); await admin.get();
         const runtime = JSON.parse(admin.response.body.runtimeJson);
-        const token = runtime.linkBase.split('/').pop();
-        expect(runtime.linkBase).toBe(`/d/system/contest/${tid()}/screen/${token}`);
+        expect(runtime.config.items.message.text).toBe('原有設定');
+        expect(app.resolverTables.get('xcpcio.screens')!.get(key)).not.toHaveProperty('token');
+        const token = runtime.links.scoreboard.split('/').at(-2);
+        expect(runtime.links.scoreboard).toBe(`/d/system/contest/${tid()}/screen/${token}/scoreboard`);
         const again = app.screens(); again.user.own = () => true; await again.prepare('system', tid()); await again.get();
-        expect(JSON.parse(again.response.body.runtimeJson).linkBase).toBe(runtime.linkBase);
+        expect(JSON.parse(again.response.body.runtimeJson).links).toEqual(runtime.links);
         await admin.post('system', JSON.stringify({ items: { message: { text: '封榜' } } }));
         expect(admin.response.body.config.items.message.text).toBe('封榜');
 
         const guest = app.screens('_data'); guest.user._id = 0;
         expect(guest.noCheckPermView).toBe(true);
-        await expect(guest.prepare('system', tid(), 'x'.repeat(48), 'scoreboard')).rejects.toThrow('作废');
+        await expect(guest.prepare('system', tid(), legacy, 'scoreboard')).rejects.toThrow('作废');
+        await expect(guest.prepare('system', tid(), token, 'queue')).rejects.toThrow('作废');
         await expect(guest.prepare('system', tid(), token, 'nope')).rejects.toThrow('作废');
         await guest.prepare('system', tid(), token, 'scoreboard'); await guest.get('system');
         const body = guest.response.body;
@@ -759,10 +765,10 @@ describe('Hydro Resolver routes', () => {
         expect(body.data.frozen).toBe(true);
         expect(body.data.results['1'][0].status).toBe('pending');
         expect(JSON.stringify(body)).not.toMatch(/张三|南京晓庄学院/);
-        const queue = app.screens('_data'); await queue.prepare('system', tid(), token, 'queue'); await queue.get('system');
+        const queue = app.screens('_data'); await queue.prepare('system', tid(), runtime.links.queue.split('/').at(-2), 'queue'); await queue.get('system');
         expect(queue.response.body.item).toEqual({ type: 'queue', variant: 'queue' });
         expect(queue.response.body.data.contest.submissions[0]).toMatchObject({ teamId: '1', status: 'pending' });
-        const message = app.screens('_data'); await message.prepare('system', tid(), token, 'message'); await message.get('system');
+        const message = app.screens('_data'); await message.prepare('system', tid(), runtime.links.message.split('/').at(-2), 'message'); await message.get('system');
         expect(message.response.body.item).toEqual({ type: 'message', text: '封榜' });
 
         state.started = false;
@@ -770,8 +776,8 @@ describe('Hydro Resolver routes', () => {
         expect(early.response.body.notice).toBe('比赛尚未开始');
 
         await admin.postResetToken();
-        expect(admin.response.body.linkBase).not.toContain(token);
-        await expect(app.screens('_view').prepare('system', tid(), token, 'clock')).rejects.toThrow('作废');
+        expect(admin.response.body.links.scoreboard).not.toContain(token);
+        await expect(app.screens('_view').prepare('system', tid(), token, 'scoreboard')).rejects.toThrow('作废');
     });
     it('runs the live module: console for managers only, a revocable token for OBS, public data', async () => {
         state.locked = true;
@@ -878,12 +884,13 @@ describe('Hydro Resolver routes', () => {
         // The console page is the built ICPC Live admin, told where its backend is.
         const page = app.live('_admin_page'); page.user.own = () => true;
         await page.get('system', tid());
-        expect(page.response.template).toBe('xcpcio_live_admin.html');
-        expect(page.response.body.entry).toMatch(/^\/hydro-live\/admin\/assets\//);
-        expect(page.response.body.bootstrap).toContain(`"adminApi":"/d/system/contest/${tid()}/live/api/admin"`);
+        expect(page.response.type).toBe('text/html');
+        expect(page.response.body).toContain('/hydro-live/admin/assets/');
+        expect(page.response.body).not.toMatch(/hydro-live-admin\.(?:css|js)|\/theme-[^"]+\.css/);
+        expect(page.response.body).toContain(`"adminApi":"/d/system/contest/${tid()}/live/api/admin"`);
         // Its overlay preview does not depend on the OBS token.
-        expect(page.response.body.bootstrap).toContain(`"overlay":"/d/system/contest/${tid()}/live/preview"`);
-        expect(page.response.body.bootstrap).toContain("e.data==='ping'");
+        expect(page.response.body).toContain(`"overlay":"/d/system/contest/${tid()}/live/preview"`);
+        expect(page.response.body).toContain("e.data==='ping'");
 
         // Before the start the overlay knows the clock, but no teams (like the public board);
         // the director still sees them, to prepare team views.
@@ -1027,7 +1034,8 @@ describe('Hydro Resolver routes', () => {
         expect(JSON.stringify((await creator.payload(config)).snapshot.teams)).toContain('南京晓庄学院');
         const admin = app.screens(); admin.user.own = () => true; admin.user._id = 99;
         await admin.prepare('system', tid()); await admin.get();
-        const token = JSON.parse(admin.response.body.runtimeJson).linkBase.split('/').pop();
+        const audienceUrl = JSON.parse(admin.response.body.runtimeJson).links.resolver;
+        const token = audienceUrl.split('/').at(-2);
         await admin.post('system', JSON.stringify({ items: { resolver: { sessionId: sid } } }));
         const screen = app.screens('_data'); await screen.prepare('system', tid(), token, 'resolver'); await screen.get('system');
         const { game, playback, session } = screen.response.body;
@@ -1055,7 +1063,7 @@ describe('Hydro Resolver routes', () => {
         presenter.request.body = { operation: 'bind_resolver', sessionId: sid };
         await presenter.post('system');
         await presenter.postBindResolver('system', sid);
-        expect(presenter.response.body).toMatchObject({ sessionId: sid, audienceUrl: expect.stringContaining('/resolver') });
+        expect(presenter.response.body).toMatchObject({ sessionId: sid, audienceUrl });
         await expect(admin.postBindResolver('system', sid)).rejects.toThrow('不属于');
         const dbSession = [...app.resolverTables.get('xcpcio.resolver.sessions')!.values()][0] as any;
         const next = dbSession.actions.find((index: number) => index > playback.index);
@@ -1094,6 +1102,23 @@ describe('Hydro Resolver routes', () => {
             state.entries = [{ uid: 12, journal: [] }];
             expect(await run(tdoc, contestant)).toBeUndefined();
         } finally { vi.useRealTimers(); }
+    });
+    it('uses the current capture-device assignment when a team opens its capture page', async () => {
+        const app = setup(); await app.init();
+        const page = (uid: number) => {
+            state.entries = [{ uid, attend: 1, journal: [] }];
+            const handler = app.live('_capture_own');
+            handler.user._id = uid;
+            return handler;
+        };
+        await page(12).get('system', tid());
+        const [device] = app.resolverTables.get('xcpcio.live.capture')!.values();
+        device.teamUid = 13;
+        const current = page(13);
+        await current.get('system', tid());
+        expect(JSON.parse(current.response.body.runtimeJson).name).toBe(device.name);
+        await expect(page(12).get('system', tid())).rejects.toMatchObject({ status: 403 });
+        expect(device.teamUid).toBe(13);
     });
     it('only supplies the sidebar URL to managers of ACM contests', async () => {
         const app = setup(); await app.init();
@@ -1210,7 +1235,7 @@ describe('闭幕式观众与设备路由', () => {
         const tid = state.contest.docId;
         const admin = app.screens(); admin.user.own = () => true;
         await admin.prepare('system', tid); await admin.get();
-        const token = JSON.parse(admin.response.body.runtimeJson).linkBase.split('/').pop();
+        const token = JSON.parse(admin.response.body.runtimeJson).links.scoreboard.split('/').at(-2);
         let cookie: string | undefined;
         const jar = { get: () => cookie, set: vi.fn((_key, value) => { cookie = value; }) };
         const pair = app.route('xcpcio_screen_pair');

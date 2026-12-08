@@ -185,11 +185,9 @@ const objectIdAt = (ms: number) => new ObjectId(Math.floor(ms / 1000).toString(1
                 if (!user.hasPriv(PRIV.PRIV_USER_PROFILE)) throw new CcsError(401, '账号已停用');
                 if (user.own(tdoc) || user.hasPerm(PERM.PERM_EDIT_CONTEST)) return { role: 'admin', team: null };
                 if (user.hasPerm(PERM.PERM_VIEW_CONTEST_HIDDEN_SCOREBOARD)) return { role: 'judge', team: null };
-                const entry = await ContestModel.getMultiStatus(tdoc.domainId, {
-                    docId: tdoc.docId, $or: [{ uid: user._id }, { members: user._id }],
-                }).toArray() as { uid: number; attend?: number }[];
-                const attended = entry.find((item) => !!item.attend);
-                if (attended) return { role: 'team', team: teamId(attended.uid) };
+                const uid = tdoc.allowTeam ? await ContestModel.getTeamVid(tdoc.domainId, tdoc.docId, user._id) ?? user._id : user._id;
+                const status = await ContestModel.getStatus(tdoc.domainId, tdoc.docId, uid);
+                if (status?.attend) return { role: 'team', team: teamId(uid) };
             }
             if (settingsPublic) return { role: 'public', team: null };
             throw user ? new CcsError(403, '没有权限访问此比赛') : new CcsError(401, '需要登录');
@@ -245,6 +243,7 @@ const objectIdAt = (ms: number) => new ObjectId(Math.floor(ms / 1000).toString(1
             const access: AccessContext = {
                 role, identity: role === 'judge' || role === 'admin' || settings.showIdentity,
                 teamContest: !!(tdoc as { allowTeam?: boolean }).allowTeam,
+                teamSubmit: role === 'team' && this.caller.user.hasPerm(PERM.PERM_SUBMIT_PROBLEM),
             };
             const [, , endpoint, oid, file, name] = route;
             if (method !== 'GET' && (await store.contest(tdoc.domainId, cid)).snapshotId) throw new CcsError(409, '比赛数据已确认最终结果，不能继续修改 CCS 数据');
@@ -466,6 +465,7 @@ const objectIdAt = (ms: number) => new ObjectId(Math.floor(ms / 1000).toString(1
         private async submit(tdoc: Tdoc, access: AccessContext, team: string | null, body: Record<string, any>, id: string | null) {
             const admin = access.role === 'admin';
             if (access.role !== 'team' && !admin) throw new CcsError(403, '没有提交权限');
+            if (!admin && !access.teamSubmit) throw new CcsError(403, '没有提交题目的权限');
             const timed = 'time' in body;
             if (id !== null && !(admin && timed)) throw new CcsError(400, 'PUT 提交需要 admin_submit 并提供 time');
             if (!admin && (timed || body.contest_time !== undefined)) throw new CcsError(400, '队伍提交不能指定 time');
@@ -516,8 +516,22 @@ const objectIdAt = (ms: number) => new ObjectId(Math.floor(ms / 1000).toString(1
             if (id !== null && (await store.refOf(key, 'submissions', id) || source.records.some((record) => record.submissionId === id))) {
                 throw new CcsError(409, `提交 ${id} 已存在`);
             }
-            const status = await ContestModel.getStatus(tdoc.domainId, tdoc.docId, rankingUid) as { attend?: number } | null;
+            let status = await ContestModel.getStatus(tdoc.domainId, tdoc.docId, rankingUid);
             if (!status?.attend) throw new CcsError(400, '该队伍没有参加比赛');
+            const activeMember = () => status?.attend && (rankingUid === uid || status.members?.includes(uid));
+            if (!admin && !activeMember()) throw new CcsError(403, '未以当前队伍成员身份参加比赛');
+            if (!admin && tdoc.duration && !status.startAt && (!status.endAt || status.endAt > new Date())) {
+                await DocumentModel.collStatus.updateOne({ domainId: tdoc.domainId, docType: DocumentModel.TYPE_CONTEST,
+                    docId: tdoc.docId, uid: rankingUid, attend: status.attend, startAt: null,
+                    ...(rankingUid !== uid ? { members: uid } : {}) }, { $set: { startAt: new Date() } });
+                status = await ContestModel.getStatus(tdoc.domainId, tdoc.docId, rankingUid);
+            }
+            if (!admin) {
+                if (!status || !activeMember()) throw new CcsError(403, '未以当前队伍成员身份参加比赛');
+                if (status.startAt && status.startAt.getTime() > Date.now() || tdoc.duration && !status.startAt || !ContestModel.isOngoing(tdoc, status)) {
+                    throw new CcsError(403, '当前不在本队的比赛时间内');
+                }
+            }
             if (this.limitRate) {
                 await this.limitRate('ccs_submit', 60, Number(SystemModel.get('limit.submission')) || 30, String(uid));
             }

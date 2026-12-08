@@ -277,6 +277,8 @@ class WorkerTests(unittest.TestCase):
             writes = []
             beats = []
             observed = []
+            result_leases = []
+            fixture_lease = "l" * 32
             media_path = API_PATH + "/files/segments/testsegment"
 
             class Server(BaseHTTPRequestHandler):
@@ -317,10 +319,12 @@ class WorkerTests(unittest.TestCase):
                     beats.append(
                         json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                     )
-                    self.send_blob(200, b"{}")
+                    response = {"lease": fixture_lease} if beats[-1].get("claim") else {}
+                    self.send_blob(200, json.dumps(response).encode())
 
                 def do_PUT(self):
                     observed.append((self.path, self.headers.get("Authorization")))
+                    result_leases.append(self.headers.get("X-Hydro-Reaction-Lease"))
                     writes.append(self.rfile.read(int(self.headers["Content-Length"])))
                     self.send_blob(503 if len(writes) == 1 else 200, b"{}")
 
@@ -352,6 +356,7 @@ class WorkerTests(unittest.TestCase):
             for body in writes:
                 self.assertIn(final.read_bytes(), body)
             self.assertEqual(len(writes), 2)
+            self.assertEqual(result_leases, [fixture_lease, fixture_lease])
             self.assertTrue(any(b["current"] for b in beats))
             info = json.loads(
                 media.run(

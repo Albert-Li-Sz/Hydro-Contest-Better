@@ -5,7 +5,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import {
-    ContestModel, type Context, ForbiddenError, Handler, NotFoundError, ObjectId, param, PERM, PRIV, type Tdoc, Types, UserModel,
+    ContestModel, type Context, ForbiddenError, Handler, NotFoundError, ObjectId, param, PERM, PRIV, RecordModel, type Tdoc, Types, UserModel,
 } from 'hydrooj';
 import { resolverCodeBase } from './resolver-data';
 import pkg from '../package.json';
@@ -24,8 +24,7 @@ export function perspectiveScope(path: string, query: URLSearchParams, tid: stri
     const p = local(path);
     if (new RegExp(`^/contest/${tid}(?:/(?:problems|clarification|scoreboard(?:/[^/]+)?|file/[^/]+/[^/]+))?/?$`).test(p)) return true;
     if (/^\/p\/[^/]+(?:\/file\/[^/]+)?\/?$/.test(p) && query.get('tid') === tid) return true;
-    if (/^\/record(?:-conn)?\/?$/.test(p) && query.get('tid') === tid) return true;
-    return /^\/record\/[a-f\d]{24}\/?$/.test(p) || /^\/record-detail-conn\/?$/.test(p);
+    return /^\/record(?:-conn)?\/?$/.test(p) && query.get('tid') === tid;
 }
 /** What a participant does in that contest: attend, submit, ask, print. Refused during the view. */
 export function perspectiveAction(path: string, query: URLSearchParams, tid: string) {
@@ -97,7 +96,18 @@ export function applyPerspective(ctx: Context, dependencies: {
             if (perspectiveAction(path, query, doc.tid)) throw new ForbiddenError('选手视角为只读，请先返回管理视角');
             return;
         }
-        if (!perspectiveScope(path, query, doc.tid)) return;
+        const page = local(path);
+        if (/^\/record\/[a-f\d]{24}\/?$/i.test(page) || /^\/record-detail-conn\/?$/.test(page)) {
+            const rid = handler.args.rid;
+            if (typeof rid !== 'string' || !/^[a-f\d]{24}$/i.test(rid)) return;
+            const record = await RecordModel.coll.findOne({ _id: new ObjectId(rid), domainId: doc.domainId, contest: new ObjectId(doc.tid) },
+                { projection: { _id: 1 } });
+            if (!record) return;
+        } else {
+            if (!perspectiveScope(path, query, doc.tid)) return;
+            if (!page.startsWith('/contest/') && handler.args.tid !== doc.tid) return;
+            if (/^\/record(?:-conn)?\/?$/.test(page) && (Types.Boolean[0](handler.args.all) || Types.Boolean[0](handler.args.allDomain))) return;
+        }
         const tdoc = await ContestModel.get(doc.domainId, new ObjectId(doc.tid));
         if (!tdoc || !canManage(handler, tdoc)) return;
         const team = await UserModel.getById(doc.domainId, doc.uid);

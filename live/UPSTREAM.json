@@ -24,6 +24,6 @@
     "src/cds/core scoreboard calculators, FirstToSolve/AfterFirstOk adapters -> lib/live/scoreboard.ts, model.ts",
     "src/backend-api settings and widgets -> lib/live/widget-settings.ts, types.ts"
   ],
-  "patchSha256": "b080f8c0de5d89e48bf9c881300fce036f9f68c0021889f37a43614ccb644c4f",
-  "builtAt": "2026-11-27T20:14:04.643Z"
+  "patchSha256": "0b941a1f951f40a04d729e13314caf63cae4802a93dda56ca4317f0bf70a03fe",
+  "builtAt": "2026-12-08T07:30:50.000Z"
 }

@@ -41,3 +41,11 @@ export function workerAuthorized(authorization: unknown, hash: string) {
     const token = /^Bearer ([A-Za-z0-9_-]{32})$/i.exec(authorization)?.[1];
     return !!token && tokenMatches(token, hash);
 }
+
+export const workerLeaseMs = 60_000;
+
+export function workerLeaseHash(value: unknown) {
+    if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{32}$/.test(value))
+        throw new ReactionError('缺少有效的任务租约，请更新媒体机后重新领取任务', 409);
+    return hashToken(value);
+}

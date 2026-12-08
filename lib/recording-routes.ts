@@ -4,7 +4,7 @@ import { captureSecretMatches, deviceRecording, isCaptureOnline, type CaptureDev
 import type { CaptureHelpers } from './live/capture-routes';
 import {
     clipPriority, clipWindow, estimateRecording, missingIntervals, inScope, normalizeRecording, presets, uploadedRecordingQuality, RecordingError,
-    STORAGE_RESERVE_BYTES, teamStorageLimit, type Measured, type SourceName, type StreamName,
+    teamStorageLimit, type Measured, type SourceName, type StreamName,
 } from './recording';
 import { inspectSegment, RecordingStore, serveRecordingMedia, type Clip, type Segment } from './recording-store';
 import { probeRecordingStorage, recordingTests } from './recording-tests';
@@ -42,21 +42,12 @@ export function applyRecording(ctx: Context, hooks: Hooks) {
         }
         return entry.value;
     }
-    // Free space of the recording disk (null on object storage), read at most every 5 s across uploads.
-    let freeCache: { expires: number; value: Promise<number | null> } | null = null;
-    function freeSpace() {
-        const now = Date.now();
-        if (!freeCache || freeCache.expires <= now) {
-            const value = store.freeBytes().catch(() => null);
-            freeCache = { expires: now + 5000, value };
-        }
-        return freeCache.value;
-    }
-    async function teamFor(tdoc: Tdoc, doc: CaptureDevice) {
+    async function teamFor(tdoc: Tdoc, doc: CaptureDevice, freshSeats = false) {
         if (doc.teamUid !== null) return doc.teamUid;
         if (!doc.seat) return null;
         const seat = doc.seat.trim().toLowerCase();
-        const matched = [...await currentSeats(tdoc)].filter(([, s]) => s.trim().toLowerCase() === seat);
+        const seats = await (freshSeats ? hooks.teamSeats(tdoc) : currentSeats(tdoc));
+        const matched = [...seats].filter(([, s]) => s.trim().toLowerCase() === seat);
         if (matched.length !== 1) return null;
         // A manual binding supersedes the seat even when the manually bound computer is offline.
         if (await hooks.devices.findOne({ contestKey: hooks.key(tdoc), teamUid: matched[0][0] }, { projection: { _id: 1 } })) return null;
@@ -192,21 +183,10 @@ export function applyRecording(ctx: Context, hooks: Hooks) {
             const file = this.request.files?.file;
             if (!file?.filepath) throw new RecordingError('请选择录像段');
             const { bytes, mime, extension } = await inspectSegment(file.filepath, file.mimetype || '');
-            // A nearly full disk: the device keeps the segment and retries later (507 is not a permanent failure).
-            const free = await freeSpace();
-            if (free !== null && free - bytes < STORAGE_RESERVE_BYTES) throw new RecordingError('录像服务器磁盘空间不足，设备会稍后重试', 507);
-            // Per team, scaled to this contest's own settings and length: a full HD archive always fits.
-            if (kind !== 'test' && teamUid !== null) {
-                const totals = await store.segments.aggregate([
-                    { $match: { contestKey, teamUid, kind: { $in: ['clip', 'archive'] }, deleting: { $ne: true } } },
-                    { $group: { _id: null, bytes: { $sum: '$bytes' } } },
-                ]).toArray() as { bytes: number }[];
-                const limit = teamStorageLimit(settings.recording, (+tdoc.endAt - +tdoc.beginAt) / 1000, settings.webcam);
-                if ((totals[0]?.bytes ?? 0) + bytes > limit) throw new RecordingError('本队录像已超过本场录制设置预计用量的 3 倍', 413);
-            }
+            const limit = kind === 'test' ? undefined : teamStorageLimit(settings.recording, (+tdoc.endAt - +tdoc.beginAt) / 1000, settings.webcam);
             const quality = uploadedRecordingQuality(a.quality);
             const begin = performance.now();
-            const result = await store.save({ contestKey, device: device._id, teamUid: teamUid ?? 0, kind, stream: s, startAt, endAt, bytes, mime, ...extra, ...(quality ? { quality } : {}) }, file.filepath, extension);
+            const result = await store.save({ contestKey, device: device._id, teamUid: teamUid ?? 0, kind, stream: s, startAt, endAt, bytes, mime, ...extra, ...(quality ? { quality } : {}) }, file.filepath, extension, limit);
             if (clip) await store.clips.updateOne({ _id: clip._id, state: { $in: ['requested', 'missing'] } }, { $set: { state: 'uploading' } });
             if (kind === 'test' && result.created) {
                 const at = Math.floor(now / 1000), testId = extra.testId!;
@@ -227,7 +207,7 @@ export function applyRecording(ctx: Context, hooks: Hooks) {
             const tdoc = await ContestModel.get(domainId, tid);
             const doc = tdoc?.rule === 'acm' && id24.test(id) ? await hooks.devices.findOne({ contestKey: hooks.key(tdoc), _id: id }) : null;
             if (!doc || !captureSecretMatches(secret, doc.secret)) throw new RecordingError('采集链接无效', 404);
-            await this.upload(tdoc!, doc, await teamFor(tdoc!, doc));
+            await this.upload(tdoc!, doc, await teamFor(tdoc!, doc, true));
         }
     }
     class OwnUpload extends Upload {
@@ -235,7 +215,7 @@ export function applyRecording(ctx: Context, hooks: Hooks) {
         async post(_domainId: string, tid: ObjectId) {
             const { tdoc, teamUid } = await hooks.contestantContext(this, tid);
             const doc = await hooks.participantDevice(tdoc, teamUid);
-            if (await teamFor(tdoc, doc) !== teamUid) throw new RecordingError('设备已绑定其他队伍', 403);
+            if (await teamFor(tdoc, doc, true) !== teamUid) throw new RecordingError('设备已绑定其他队伍', 403);
             await this.upload(tdoc, doc, teamUid);
         }
     }
@@ -417,6 +397,8 @@ export function applyRecording(ctx: Context, hooks: Hooks) {
     ctx.Route('contest_xcpcio_recording_tests', base + '/tests', TestPage);
     on('app/started', async () => {
         await store.ensureIndexes().catch(warn);
+        await store.recoverAllocations().catch(warn);
+        ctx.interval(() => { void store.recoverAllocations().catch(warn); }, 60000);
         ctx.interval(() => { void (async () => {
             await tests.tick();
             for await (const c of store.clips.find({ refreshToken: { $exists: true } }).limit(200)) await finish(c, 'deleted');

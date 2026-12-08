@@ -1,5 +1,5 @@
 import { schoolLogos } from './school-logos';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -21,12 +21,14 @@ import {
 import { judgeHealth } from './manage/judges';
 import type { MonitorMachine } from './monitor';
 import { ScreenDevices, deviceItem, deviceState, screenClient, type ScreenDevice } from './screen-devices';
+import { matchesScreenToken, newScreenLinkKey, screenLink, screenLinks } from './screen-links';
 import { seatOf } from './print';
 import { isTeamEntry, loadSeats, memberIds, type TeamEntry } from './teams';
 
 interface ScreenDoc {
     _id: string;
-    token: string;
+    linkKey: string;
+    token?: string;
     /** When the token was issued (absent on documents from early versions). */
     tokenAt?: Date;
     config: ScreenConfig;
@@ -39,8 +41,6 @@ declare module 'hydrooj' {
         'xcpcio.screens.media': { _id: string; mime: string; data: Buffer };
     }
 }
-
-const newToken = () => randomBytes(24).toString('hex');
 
 export function applyScreens(ctx: Context, dependencies: {
     loadSettings: (tdoc: Tdoc) => Promise<BoardSettings>;
@@ -79,13 +79,18 @@ export function applyScreens(ctx: Context, dependencies: {
         return value;
     }
     async function loadDoc(tdoc: Tdoc, userId?: number) {
-        const existing = await collection.findOne({ _id: key(tdoc) });
-        if (existing) return { ...existing, config: normalizeScreenConfig(existing.config) };
-        if (userId === undefined) return null;
-        const doc: ScreenDoc = { _id: key(tdoc), token: newToken(), tokenAt: new Date(), config: defaultScreenConfig(), updatedAt: new Date(), updatedBy: userId };
-        // Two administrators opening the page at once must end up with the same token.
-        await collection.updateOne({ _id: doc._id }, { $setOnInsert: doc }, { upsert: true });
-        return (await collection.findOne({ _id: doc._id }))!;
+        const _id = key(tdoc);
+        let doc = await collection.findOne({ _id });
+        if (!doc) {
+            if (userId === undefined) return null;
+            const initial: ScreenDoc = { _id, linkKey: newScreenLinkKey(), tokenAt: new Date(), config: defaultScreenConfig(), updatedAt: new Date(), updatedBy: userId };
+            doc = await collection.findOneAndUpdate({ _id }, { $setOnInsert: initial }, { upsert: true, returnDocument: 'after' });
+        }
+        if (doc && !doc.linkKey) {
+            await collection.updateOne({ _id, linkKey: { $exists: false } }, { $set: { linkKey: newScreenLinkKey(), tokenAt: new Date() }, $unset: { token: '' } });
+            doc = await collection.findOne({ _id });
+        }
+        return doc?.linkKey ? { ...doc, config: normalizeScreenConfig(doc.config) } : null;
     }
 
     ctx.on('contest/del', async (domainId, tid) => {
@@ -106,11 +111,12 @@ export function applyScreens(ctx: Context, dependencies: {
         id: 'screens', label: '大屏',
         async status(tdoc) {
             const doc = await collection.findOne({ _id: key(tdoc) });
-            return { count: doc ? 1 : 0, issuedAt: doc?.tokenAt ?? null };
+            return { count: doc?.linkKey ? screenTypes.length : 0, issuedAt: doc?.linkKey ? doc.tokenAt ?? null : null };
         },
         // Screens poll with their token, so open ones stop at their next refresh.
         async revoke(tdoc) {
-            return (await collection.updateOne({ _id: key(tdoc) }, { $set: { token: newToken(), tokenAt: new Date() } })).matchedCount;
+            const result = await collection.updateOne({ _id: key(tdoc) }, { $set: { linkKey: newScreenLinkKey(), tokenAt: new Date() }, $unset: { token: '' } });
+            return result.matchedCount * screenTypes.length;
         },
     });
 
@@ -174,7 +180,7 @@ export function applyScreens(ctx: Context, dependencies: {
             this.response.body = {
                 tdoc: this.tdoc, codeBase,
                 runtimeJson: toScriptJson({
-                    base: `${base}/screens`, contestUrl: base, linkBase: `${base}/screen/${doc.token}`,
+                    base: `${base}/screens`, contestUrl: base, links: screenLinks(base, doc.linkKey),
                     title: this.tdoc.title, config: doc.config, types: screenTypes, labels: screenLabels, variants: screenVariants,
                     categories: screenCategories, groupSources, intervalTypes: [...intervalTypes],
                     reactionLayouts: await dependencies.screenLayouts?.(this.tdoc) ?? [],
@@ -224,7 +230,7 @@ export function applyScreens(ctx: Context, dependencies: {
             await sessions.get(scope, sessionId);
             const doc = (await loadDoc(this.tdoc, this.user._id))!;
             await collection.updateOne({ _id: doc._id }, { $set: { 'config.items.resolver.sessionId': sessionId, updatedAt: new Date(), updatedBy: this.user._id } });
-            this.response.body = { sessionId, audienceUrl: `${contestBase(this.tdoc)}/screen/${doc.token}/resolver` };
+            this.response.body = { sessionId, audienceUrl: screenLink(contestBase(this.tdoc), doc.linkKey, 'resolver') };
         }
 
         @param('image', Types.String)
@@ -258,9 +264,9 @@ export function applyScreens(ctx: Context, dependencies: {
 
         async postResetToken() {
             const doc = (await loadDoc(this.tdoc, this.user._id))!;
-            const token = newToken();
-            await collection.updateOne({ _id: doc._id }, { $set: { token, tokenAt: new Date(), updatedAt: new Date(), updatedBy: this.user._id } });
-            this.response.body = { linkBase: `${contestBase(this.tdoc)}/screen/${token}` };
+            const linkKey = newScreenLinkKey();
+            await collection.updateOne({ _id: doc._id }, { $set: { linkKey, tokenAt: new Date(), updatedAt: new Date(), updatedBy: this.user._id } });
+            this.response.body = { links: screenLinks(contestBase(this.tdoc), linkKey) };
         }
 
         async onerror(error: Parameters<Handler['onerror']>[0] | ScreenError) {
@@ -279,6 +285,7 @@ export function applyScreens(ctx: Context, dependencies: {
         tdoc!: Tdoc;
         doc!: ScreenDoc;
         type!: ScreenType;
+        screenUrl!: string;
 
         @param('tid', Types.ObjectId)
         @param('token', Types.String)
@@ -287,15 +294,15 @@ export function applyScreens(ctx: Context, dependencies: {
             this.response.addHeader('Cache-Control', 'no-store');
             const tdoc = await ContestModel.get(this.domain._id, tid);
             const doc = tdoc?.rule === 'acm' ? await loadDoc(tdoc) : null;
-            const given = Buffer.from(String(token));
             type = currentScreenType(type);
             if (!tdoc || !doc || !screenTypes.includes(type as ScreenType)
-                || given.length !== Buffer.byteLength(doc.token) || !timingSafeEqual(given, Buffer.from(doc.token))) {
+                || !matchesScreenToken(doc.linkKey, type as ScreenType, token)) {
                 throw new NotFoundError('大屏链接无效或已作废');
             }
             this.tdoc = tdoc;
             this.doc = doc;
             this.type = type as ScreenType;
+            this.screenUrl = screenLink(contestBase(tdoc), doc.linkKey, this.type);
         }
     }
 
@@ -304,7 +311,7 @@ export function applyScreens(ctx: Context, dependencies: {
             this.response.template = 'xcpcio_screen_view.html';
             this.response.body = {
                 codeBase, title: `${this.tdoc.title} · ${screenLabels[this.type]}`,
-                runtimeJson: toScriptJson({ type: this.type, dataUrl: `${contestBase(this.tdoc)}/screen/${this.doc.token}/${this.type}/data` }),
+                runtimeJson: toScriptJson({ type: this.type, dataUrl: `${this.screenUrl}/data` }),
             };
         }
     }
@@ -431,7 +438,7 @@ export function applyScreens(ctx: Context, dependencies: {
         @param('index', Types.Int, true)
         async get(_domain: string, revision?: number, known?: string, index?: number) {
             this.response.body = await readScreen(this, this.tdoc, this.doc, this.type,
-                `${contestBase(this.tdoc)}/screen/${this.doc.token}/${this.type}`, null, revision, known, index);
+                this.screenUrl, null, revision, known, index);
         }
     }
 

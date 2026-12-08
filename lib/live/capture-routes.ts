@@ -364,7 +364,7 @@ export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
         /** Still allowed to capture (checked every minute; the bus usually ends it sooner). */
         abstract stillValid(doc: CaptureDevice | null): Promise<boolean>;
 
-        async start(tdoc: Tdoc, doc: CaptureDevice) {
+        async start(tdoc: Tdoc, doc: CaptureDevice, expectedTeam?: number) {
             const contestKey = helpers.key(tdoc);
             const settings = await loadSettings(contestKey);
             if (this.closed) return;
@@ -372,18 +372,24 @@ export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
             if (!settings.enabled) throw new CaptureError('本场比赛尚未启用画面采集，启用后会自动连接', 403);
             this.deviceId = doc._id;
             this.recordingContest = tdoc;
-            this.recordingTeam = await recording.teamFor(tdoc, doc);
+            this.recordingTeam = await recording.teamFor(tdoc, doc, true);
             if (this.closed) return;
             const connection = `${relay.instance}/${randomUUID()}`;
+            const agent = String(this.request.headers['user-agent'] || '').slice(0, 200);
+            if (expectedTeam !== undefined && this.recordingTeam !== expectedTeam || !await this.stillValid(doc)) {
+                throw new CaptureError('采集设备已改绑，请刷新后重试', 403);
+            }
+            const claimed = await devices.updateOne({ _id: doc._id, contestKey, teamUid: doc.teamUid, seat: doc.seat, secret: doc.secret }, {
+                $set: { connection, lastSeen: new Date(), recordingTeam: this.recordingTeam, streams: [], client: { agent, ip: String(this.request.ip || ''), screen: '' } },
+            });
+            if (!claimed.matchedCount) throw new CaptureError('采集设备已改绑，请刷新后重试', 403);
             this.endpoint = {
                 contestKey, connection,
                 send: (message) => this.send(message),
                 close: (code, reason) => this.close(code, reason),
             };
-            relay.attachDevice(doc._id, this.endpoint);
-            const agent = String(this.request.headers['user-agent'] || '').slice(0, 200);
-            await devices.updateOne({ _id: doc._id }, { $set: { connection, lastSeen: new Date(), recordingTeam: this.recordingTeam, streams: [], client: { agent, ip: String(this.request.ip || ''), screen: '' } } });
             if (this.closed) { await this.cleanup(); return; }
+            relay.attachDevice(doc._id, this.endpoint);
             relay.devicesChanged(contestKey);
             this.send({ type: 'config', name: doc.name, seat: doc.seat, ...captureProfile(settings), stunPort, serverTime: Date.now(), beginAt: +tdoc.beginAt, endAt: +tdoc.endAt, deviceId: doc._id, teamUid: this.recordingTeam });
             if (this.recordingTeam !== null) await recording.resume(tdoc, doc, this.recordingTeam, settings);
@@ -402,6 +408,7 @@ export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
         }
 
         async message(input: unknown) {
+            if (this.closed || !this.endpoint) return;
             const message = input as Record<string, unknown> | null;
             if (message?.type === 'clock') {
                 this.send({ type: 'clock', clientTime: message.clientTime, serverTime: Date.now() });
@@ -494,7 +501,10 @@ export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
         const seat = seatOf(seatMap, teamUid, memberUids);
         if (seat) {
             const bySeat = await devices.findOne({ contestKey, teamUid: null, seat: new RegExp(`^${seat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }) as CaptureDevice | null;
-            if (bySeat) return bySeat;
+            if (bySeat) {
+                if (await recording.teamFor(tdoc, bySeat, true) !== teamUid) throw new CaptureError('机位绑定不明确，请联系比赛管理员', 403);
+                return bySeat;
+            }
         }
         const _id = participantDeviceId(contestKey, teamUid);
         const users = await UserModel.getList(tdoc.domainId, [teamUid]);
@@ -504,7 +514,9 @@ export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
         };
         await devices.updateOne({ _id }, { $setOnInsert: doc }, { upsert: true });
         mediaCache.delete(contestKey);
-        return (await devices.findOne({ _id }))!;
+        const selected: CaptureDevice | null = await devices.findOne({ _id, contestKey });
+        if (!selected || await recording.teamFor(tdoc, selected, true) !== teamUid) throw new CaptureError('设备已绑定其他队伍，请联系比赛管理员', 403);
+        return selected;
     }
 
     async function contestantContext(handler: Handler | ConnectionHandler, tid: ObjectId) {
@@ -558,11 +570,12 @@ export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
             const { tdoc, teamUid } = await contestantContext(this, tid);
             this.tdoc = tdoc;
             this.teamUid = teamUid;
-            await this.start(tdoc, await participantDevice(tdoc, teamUid));
+            await this.start(tdoc, await participantDevice(tdoc, teamUid), teamUid);
         }
 
         async stillValid(doc: CaptureDevice | null) {
-            return !!doc && await participation(this.tdoc, this.user._id) === this.teamUid;
+            return !!doc && await participation(this.tdoc, this.user._id) === this.teamUid
+                && await recording.teamFor(this.tdoc, doc, true) === this.teamUid;
         }
     }
 

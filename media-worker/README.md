@@ -1,6 +1,6 @@
 # Hydro 反应视频媒体机
 
-在 Hydro 比赛侧边栏打开 **反应视频与渲染 → 媒体机**，为这台机器创建连接，复制完整连接码。每个节点使用自己的连接码，管理员可以单独轮换或撤销。下面的命令都在负责合成视频的电脑上执行。
+在 Hydro 比赛侧边栏打开 **反应视频与渲染 → 媒体机**，为这台机器创建连接，复制完整连接码。每个节点使用自己的连接码，管理员可以单独轮换或撤销。插件 v1.3.2 需要媒体机 v1.3.2，更新后继续使用现有连接码。下面的命令都在负责合成视频的电脑上执行。
 
 ## 配置连接
 
@@ -24,7 +24,7 @@ docker compose up -d
 
 ## 从源码构建或本机运行
 
-下载媒体机 v1.0.0 源码包，解压后进入含 Dockerfile 的目录。在本目录保存上述 `.env`，运行 `docker compose up -d --build`。[媒体机源码包](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/download/v1.0.0/reactions-generator-hydro-1.0.0.tar.gz)
+下载媒体机 v1.3.2 源码包，解压后进入含 Dockerfile 的目录。在本目录保存上述 `.env`，运行 `docker compose up -d --build`。[媒体机源码包](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/download/v1.3.2/reactions-generator-hydro-1.3.2.tar.gz)
 
 本机运行需要 Python 3.12、Poetry 及系统 FFmpeg/FFprobe。运行 `poetry install` 后在同一目录执行 `poetry run main all --hydro-upload`。Apple 芯片可使用 `poetry run main all --hydro-upload --hardware apple`。已有 Pillow、requests 和 FFmpeg 的环境可以运行 `python3 reactions_generator/hydro_worker.py all --hydro-upload`。NVIDIA 编码为 `--hardware nvidia`，Intel QSV 为 `--hardware qsv`。Linux VAAPI 可用 `--hardware vaapi` 并为容器映射 /dev/dri。NVIDIA Container Toolkit 可用 `--gpus all`；`--hardware nvidia_full` 使用 CUDA 叠加画面。
 

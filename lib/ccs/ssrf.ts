@@ -185,7 +185,7 @@ export async function postWebhook(raw: string, init: Parameters<WebhookPost>[1],
         }, (response) => {
             clearTimeout(timer);
             const status = response.statusCode ?? 0;
-            response.resume();
+            response.destroy();
             resolve({ ok: status >= 200 && status < 300, status });
         });
         const timer = setTimeout(() => request.destroy(new Error('webhook 请求超时')), init.timeoutMs);

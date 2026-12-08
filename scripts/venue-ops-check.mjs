@@ -84,7 +84,8 @@ export async function venueOps(browser, base, contest) {
         const registration = await guest.newPage();
         registration.on('pageerror', error => errors.push(error.message));
         await registration.goto(base + target);
-        await registration.getByRole('textbox', { name: '本队登录账号' }).fill('player52');
+        await registration.getByRole('link', { name: '使用参赛账号登录 Hydro' }).click();
+        await registration.getByRole('cell', { name: 'player52' }).waitFor();
         await registration.getByRole('button', { name: '登记本机 IP' }).click();
         await registration.locator('#registered').getByText('选手 52').waitFor();
         await page.getByLabel('开启 IP 收集').uncheck();

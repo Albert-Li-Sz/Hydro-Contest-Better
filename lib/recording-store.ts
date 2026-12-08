@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { open, readdir, stat, statfs } from 'node:fs/promises';
+import { open, readdir, readFile, readlink, realpath, stat, statfs } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import type { Context, Handler } from 'hydrooj';
-import { missingIntervals, readRange, RecordingError, type StreamName } from './recording';
+import { missingIntervals, readRange, RecordingError, STORAGE_RESERVE_BYTES, type StreamName } from './recording';
 
 export interface Segment {
     _id: string; contestKey: string; teamUid: number; device: string; kind: 'archive' | 'clip' | 'test'; stream: StreamName;
@@ -65,6 +65,22 @@ export async function inspectSegment(path: string, claimed: string) {
 export const segmentId = (s: Pick<Segment, 'contestKey' | 'device' | 'teamUid' | 'kind' | 'stream' | 'startAt' | 'testId' | 'sourceKind'>) =>
     createHash('sha256').update(JSON.stringify([s.contestKey, s.teamUid, s.device, s.kind, s.stream, s.startAt, s.testId || '', s.sourceKind || ''])).digest('hex');
 
+interface Reservation { key: string; ticket: string; bytes: number }
+interface Owner { scope: string; pid: number; started: string }
+interface HeldCapacity { bytes: number; owner: Owner | null }
+
+async function processStart(pid: number) {
+    const status = await readFile(`/proc/${pid}/stat`, 'utf8').catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT' || error.code === 'ESRCH') return null;
+        throw error;
+    });
+    // The process name can contain whitespace and parentheses. Field 22 is its start time.
+    return status ? status.slice(status.lastIndexOf(') ') + 2).split(' ')[19] : null;
+}
+const currentOwner: Promise<Owner | null> = process.platform === 'linux' ? Promise.all([
+    readFile('/proc/sys/kernel/random/boot_id', 'utf8'), readlink('/proc/self/ns/pid'), processStart(process.pid),
+]).then(([boot, namespace, started]) => started ? { scope: `${boot.trim()}/${namespace}`, pid: process.pid, started } : null).catch(() => null) : Promise.resolve(null);
+
 export class RecordingStore {
     readonly segments;
     readonly clips;
@@ -72,6 +88,8 @@ export class RecordingStore {
     readonly tests;
     readonly counters;
     readonly videos;
+    private readonly allocations;
+    private readonly pendingReleases = new Map<string, Reservation>();
     constructor(private ctx: Context) {
         const coll = (name: string): any => ctx.db.collection(name as never);
         this.segments = coll('xcpcio.recording.segments');
@@ -80,6 +98,7 @@ export class RecordingStore {
         this.tests = coll('xcpcio.recording.tests');
         this.counters = coll('xcpcio.recording.test-seconds');
         this.videos = coll('xcpcio.reactions.videos');
+        this.allocations = coll('xcpcio.recording.allocations');
     }
     async ensureIndexes() {
         await Promise.all([
@@ -90,6 +109,7 @@ export class RecordingStore {
             this.gaps.createIndex({ contestKey: 1, teamUid: 1, from: 1 }), this.tests.createIndex({ contestKey: 1, startedAt: -1 }),
             this.tests.createIndex({ contestKey: 1, targets: 1 }, { unique: true, partialFilterExpression: { endedAt: null, targets: { $type: 'array' } } }),
             this.counters.createIndex({ testId: 1, at: 1 }), this.tests.createIndex({ endedAt: 1, deadline: 1 }), this.tests.createIndex({ cleanupPending: 1 }),
+            this.allocations.createIndex({ held: 1 }, { partialFilterExpression: { held: { $gt: 0 } } }),
         ]);
     }
     async freeBytes(): Promise<number | null> {
@@ -98,25 +118,115 @@ export class RecordingStore {
         const space = await statfs(info.dir);
         return space.bsize * space.bavail;
     }
-    async save(segment: Omit<Segment, '_id' | 'path' | 'createdAt'>, file: string, ext: string) {
+    // Read the revision before measuring capacity. A concurrent reservation or release invalidates
+    // the measurement. A released writer has already registered its segment in Mongo.
+    private async reserve(key: string, bytes: number, available: () => Promise<number>, full: RecordingError) {
+        const ticket = randomUUID();
+        const entry = 'tickets.' + ticket;
+        const reservation = { key, ticket, bytes };
+        const owner = await currentOwner;
+        for (let attempt = 0; attempt < 32; attempt++) {
+            const snapshot = await this.allocations.findOne({ _id: key }, { projection: { held: 1, revision: 1 }, readPreference: 'primary' });
+            const revision = snapshot?.revision ?? 0;
+            const held = snapshot?.held ?? 0;
+            if (held + bytes > await available()) {
+                // An in-flight segment may already be visible in measured usage. Retry after settlement.
+                if (held) throw new RecordingError('录像存储繁忙，请稍后重试', 503);
+                throw full;
+            }
+            const update = { $inc: { held: bytes, revision: 1 }, $set: { [entry]: { bytes, owner } } };
+            try {
+                const saved = await this.allocations.updateOne({ _id: key, revision }, update, { upsert: !snapshot });
+                if (saved.matchedCount || saved.upsertedCount) return reservation;
+            } catch (err) {
+                if (!snapshot && (err as { code?: number }).code === 11000) continue;
+                // The write can have succeeded even when its acknowledgement was lost.
+                this.pendingReleases.set(ticket, reservation);
+                throw err;
+            }
+        }
+        throw new RecordingError('录像存储繁忙，请稍后重试', 503);
+    }
+    private async release({ key, ticket, bytes }: Reservation) {
+        const entry = 'tickets.' + ticket;
+        await this.allocations.updateOne({ _id: key, [entry + '.bytes']: bytes }, {
+            $inc: { held: -bytes, revision: 1 }, $unset: { [entry]: '' },
+        });
+    }
+    async recoverAllocations() {
+        for (const reservation of this.pendingReleases.values()) {
+            await this.release(reservation);
+            this.pendingReleases.delete(reservation.ticket);
+        }
+        const self = await currentOwner;
+        if (!self) return;
+        // Release only after confirming the writer has exited in our own PID namespace.
+        // A timeout alone could let a slow writer continue after giving its capacity away.
+        const writers = new Map<number, string | null>();
+        const held = this.allocations.find({ held: { $gt: 0 } }, { projection: { tickets: 1 }, readPreference: 'primary' });
+        for await (const row of held) {
+            for (const [ticket, { bytes, owner }] of Object.entries(row.tickets as Record<string, HeldCapacity>)) {
+                if (!owner || owner.scope !== self.scope) continue;
+                if (!writers.has(owner.pid)) writers.set(owner.pid, await processStart(owner.pid));
+                if (writers.get(owner.pid) !== owner.started) await this.release({ key: row._id, ticket, bytes });
+            }
+        }
+    }
+    async save(segment: Omit<Segment, '_id' | 'path' | 'createdAt'>, file: string, ext: string, teamLimit?: number) {
         const _id = segmentId(segment);
-        const previous = await this.segments.findOne({ _id });
-        if (previous?.deleting) throw new RecordingError('录像正在清理，请稍后重试', 409);
-        if (previous) return { doc: previous as Segment, created: false };
+        const savedSegment = async () => {
+            const previous = await this.segments.findOne({ _id }, { readPreference: 'primary' });
+            if (previous?.deleting) throw new RecordingError('录像正在清理，请稍后重试', 409);
+            return previous ? { doc: previous as Segment, created: false } : null;
+        };
+        const previous = await savedSegment();
+        if (previous) return previous;
         const base = `xcpcio/recordings/${segment.contestKey}/`;
         const directory = segment.kind === 'test' ? `tests/${segment.testId}/${segment.device}` : `${segment.teamUid}/${segment.kind}/${segment.stream}`;
         const path = `${base}${directory}/${segment.startAt}-${randomUUID()}.${ext}`;
         const doc: Segment = { _id, ...segment, path, createdAt: Date.now() };
-        await this.ctx.storage.put(path, file, { 'Content-Type': doc.mime });
-        try { await this.segments.insertOne(doc); }
-        catch (e) {
-            if ((e as { code?: number }).code !== 11000) throw e; // An ambiguous DB outcome is reconciled by the orphan audit.
-            await this.ctx.storage.del(path);
-            const winner = await this.segments.findOne({ _id });
-            if (!winner || winner.deleting) throw new RecordingError('录像正在清理，请稍后重试', 409);
-            return { doc: winner as Segment, created: false };
+        const reservations: Reservation[] = [];
+        try {
+            if (segment.kind !== 'test') {
+                if (teamLimit === undefined || !Number.isSafeInteger(teamLimit) || teamLimit <= 0) throw new RecordingError('缺少队伍存储配额', 500);
+                const filter = { contestKey: segment.contestKey, teamUid: segment.teamUid, kind: { $in: ['clip', 'archive'] } };
+                reservations.push(await this.reserve('team/' + segment.contestKey + '/' + segment.teamUid, segment.bytes, async () => {
+                    const [used] = await this.segments.aggregate([{ $match: filter }, { $group: { _id: null, bytes: { $sum: '$bytes' } } }], { readPreference: 'primary' }).toArray();
+                    return teamLimit - (used?.bytes ?? 0);
+                }, new RecordingError('本队录像已超过本场录制设置预计用量的 3 倍', 413)));
+            }
+            const info = await this.ctx.storage.status();
+            if ('dir' in info && typeof info.dir === 'string') {
+                const dir = await realpath(info.dir);
+                reservations.push(await this.reserve('disk/' + dir, segment.bytes, async () => {
+                    const space = await statfs(dir);
+                    return space.bsize * space.bavail - STORAGE_RESERVE_BYTES;
+                }, new RecordingError('录像服务器磁盘空间不足，设备会稍后重试', 507)));
+            }
+            const existing = await savedSegment();
+            if (existing) return existing;
+            await this.ctx.storage.put(path, file, { 'Content-Type': doc.mime });
+            try { await this.segments.insertOne(doc); }
+            catch (e) {
+                if ((e as { code?: number }).code !== 11000) throw e; // An ambiguous DB outcome is reconciled by the orphan audit.
+                await this.ctx.storage.del(path);
+                const winner = await savedSegment();
+                if (!winner) throw new RecordingError('录像正在清理，请稍后重试', 409);
+                return winner;
+            }
+            return { doc, created: true };
+        } catch (error) {
+            if (error instanceof RecordingError && [413, 503, 507].includes(error.status)) {
+                const existing = await savedSegment();
+                if (existing) return existing;
+            }
+            throw error;
+        } finally {
+            await Promise.all(reservations.map(reservation => this.release(reservation).catch((error) => {
+                this.pendingReleases.set(reservation.ticket, reservation);
+                console.warn('[xcpcio recording] 录像存储预留清理将重试', error);
+            })));
         }
-        return { doc, created: true };
     }
     async finishClip(clip: Clip, reason: string) {
         const docs: Segment[] = await this.segments.find({ contestKey: clip.contestKey, kind: 'clip', teamUid: clip.teamUid, deleting: { $ne: true },

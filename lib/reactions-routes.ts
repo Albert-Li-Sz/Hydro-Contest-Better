@@ -13,7 +13,8 @@ import { contestKey, createReactionStore, reactionBase, runDetails, videoId, vid
 import { serveRecordingMedia } from './recording-store';
 import { proxyReactionMedia } from './reaction-media';
 import { VERDICT_CHANGED, type VerdictChange } from './verdict-event';
-import { issueWorkerCode, workerApiPath, workerAuthorized, workerName, workerOrigin } from './reactions-connection';
+import { issueWorkerCode, workerApiPath, workerAuthorized, workerLeaseHash, workerLeaseMs, workerName, workerOrigin } from './reactions-connection';
+import { hashToken } from './print';
 
 const maxVideo = 200 * 1024 ** 2;
 const safeEqual = (a: string, b: string) =>
@@ -34,6 +35,10 @@ async function readHeader(file: string, size: number) {
 }
 export function applyReactions(ctx: Context, deps: ReactionDependencies & { links?: ContestLinks<Tdoc> }) {
     const store = createReactionStore(ctx, deps);
+    const releaseLeases = (key: string, owner?: string | RegExp) => store.videos.updateMany(
+        { contestKey: key, state: 'rendering', ...(owner ? { workerOwner: owner } : {}) },
+        { $set: { state: 'waiting' }, $unset: { leaseHash: '', leaseAt: '' } },
+    );
     ctx.on('app/started', async () => {
         await Promise.all([
             store.videos.createIndex({ contestKey: 1, state: 1, priority: 1, createdAt: 1 }),
@@ -95,6 +100,7 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
                 store.configs.updateOne({ _id: key, token: { $exists: true } }, { $unset: { token: '', tokenAt: '' } }),
                 store.connections.deleteMany({ contestKey: key }),
             ]);
+            await releaseLeases(key);
             return old.modifiedCount + current.deletedCount;
         },
     });
@@ -197,6 +203,7 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
                         { $set: stamp, $inc: { revision: 1 } },
                     );
                     if (!result.matchedCount) throw new ReactionError('媒体机连接已经变更，请刷新后重试', 409);
+                    await releaseLeases(this.key, id + '/' + b.revision);
                 }
                 this.response.body = { id, code, revision: create ? 1 : b.revision + 1 };
                 return;
@@ -204,8 +211,10 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
                 if (!fileId(b.id) || !Number.isSafeInteger(b.revision)) throw new ReactionError('媒体机连接无效');
                 const result = await store.connections.deleteOne({ _id: b.id, contestKey: this.key, revision: b.revision });
                 if (!result.deletedCount) throw new ReactionError('媒体机连接已经变更，请刷新后重试', 409);
+                await releaseLeases(this.key, b.id + '/' + b.revision);
             } else if (action === 'revokeLegacy') {
                 await store.configs.updateOne({ _id: this.key }, { $unset: { token: '', tokenAt: '' } });
+                await releaseLeases(this.key, /^legacy\//);
             } else if (action === 'layout') {
                 const history = await store.versions(this.key);
                 const old = store.latest(history).find(l => l.id === b.layout?.id);
@@ -252,6 +261,7 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
                         error: undefined,
                         worker: undefined,
                         workerOwner: undefined,
+                        leaseHash: undefined,
                         leaseAt: undefined,
                         readyAt: undefined,
                         durationMs: undefined,
@@ -479,6 +489,9 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
         get machineBase() {
             return this.connectionId ? workerApiPath(this.base, this.connectionId) : this.base + '-api/' + this.legacySecret;
         }
+        get leaseOwner() {
+            return this.connectionId ? this.connectionId + '/' + this.connectionRevision : 'legacy/' + hashToken(this.legacySecret);
+        }
         @param('tid', Types.ObjectId)
         async prepare(domain: string, tid: ObjectId) {
             await super.prepare(domain, tid);
@@ -596,7 +609,7 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
                                 ...(this.request.headers['x-hydro-reaction-template'] !== 'icpc-v1' ? { 'layout.template': { $exists: false } } : {}),
                                 $or: [
                                     { state: { $in: ['waiting', 'stale', 'failed'] } },
-                                    { state: 'rendering', leaseAt: { $lt: Date.now() - 60_000 } },
+                                    { state: 'rendering', leaseAt: { $lt: Date.now() - workerLeaseMs } },
                                 ],
                             },
                         },
@@ -727,28 +740,33 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
                           }
                         : null;
             const now = Date.now();
-            const owner = this.connectionId ? this.connectionId + '/' + this.connectionRevision : null;
+            let issuedLease: string | undefined;
             if (current) {
+                if (b.claim === true) issuedLease = randomBytes(24).toString('base64url');
+                const lease = {
+                    workerOwner: this.leaseOwner,
+                    leaseHash: workerLeaseHash(issuedLease ?? this.request.headers['x-hydro-reaction-lease']),
+                };
+                const cutoff = now - workerLeaseMs;
+                const available = issuedLease ? {
+                    $or: [
+                        { state: { $in: ['waiting', 'stale', 'failed'] as const } },
+                        { state: 'rendering' as const, leaseAt: { $lt: cutoff } },
+                    ],
+                } : { state: 'rendering' as const, worker: name, ...lease, leaseAt: { $gte: cutoff } };
                 const claimed = await store.videos.updateOne(
                     {
                         _id: videoKey(this.key, current.runId, current.layoutId),
                         generation: current.generation,
                         ...(b.template !== 'icpc-v1' ? { 'layout.template': { $exists: false } } : {}),
-                        $or: [
-                            { state: { $in: ['waiting', 'stale', 'failed'] } },
-                            { state: 'rendering', worker: name, workerOwner: owner ?? { $exists: false } },
-                            { state: 'rendering', leaseAt: { $lt: now - 60000 } },
-                        ],
+                        ...available,
                     },
-                    {
-                        $set: { state: 'rendering', worker: name, ...(owner ? { workerOwner: owner } : {}), leaseAt: now, updatedAt: now },
-                        ...(!owner ? { $unset: { workerOwner: '' as const } } : {}),
-                    },
+                    { $set: { state: 'rendering', worker: name, ...lease, leaseAt: now, updatedAt: now } },
                 );
                 if (!claimed.matchedCount) throw new ReactionError('任务已由其他媒体机领取、完成或更新', 409);
             }
             await store.videos.updateMany(
-                { contestKey: this.key, state: 'rendering', leaseAt: { $lt: now - 60000 } },
+                { contestKey: this.key, state: 'rendering', leaseAt: { $lt: now - workerLeaseMs } },
                 { $set: { state: 'waiting' } },
             );
             await store.workers.updateOne(
@@ -771,7 +789,7 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
                 },
                 { upsert: true },
             );
-            this.response.body = { ok: true };
+            this.response.body = { ok: true, ...(issuedLease ? { lease: issuedLease } : {}) };
         }
     }
     class Result extends Machine {
@@ -786,16 +804,21 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
                 generation = Number(this.request.query.generation ?? this.request.body?.generation);
             if (!fileId(rid) || !shortId(layoutId) || !Number.isSafeInteger(generation) || generation < 1)
                 throw new ReactionError('任务编号或代次无效');
-            const query = { _id: videoKey(this.key, rid, layoutId), generation };
-            const job = await store.videos.findOne(query);
-            if (!job || ['ineligible', 'removed'].includes(job.state)) throw new ReactionError('此任务已更新', 409);
-            if (job.state === 'ready') {
-                this.response.body = { ok: true };
-                return;
-            }
-            if (this.request.path.endsWith('/error')) {
-                await store.videos.updateOne(
-                    { ...query, state: { $nin: ['ready', 'ineligible', 'removed'] } },
+            const query = {
+                _id: videoKey(this.key, rid, layoutId), generation,
+                workerOwner: this.leaseOwner, leaseHash: workerLeaseHash(this.request.headers['x-hydro-reaction-lease']),
+            };
+            const activeJob = () => ({ ...query, state: 'rendering' as const, leaseAt: { $gte: Date.now() - workerLeaseMs } });
+            const failed = this.request.path.endsWith('/error');
+            const completed = { ...query, state: failed ? 'failed' as const : 'ready' as const };
+            const checkRetry = async () => {
+                if (!await store.videos.findOne(completed, { projection: { _id: 1 } }))
+                    throw new ReactionError('任务租约已失效，请重新领取', 409);
+            };
+            if (failed) {
+                await this.stillAuthorized();
+                const result = await store.videos.updateOne(
+                    activeJob(),
                     {
                         $set: {
                             state: 'failed',
@@ -805,6 +828,12 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
                         $inc: { attempts: 1 },
                     },
                 );
+                if (!result.matchedCount) await checkRetry();
+                this.response.body = { ok: true };
+                return;
+            }
+            if (!await store.videos.findOne(activeJob(), { projection: { _id: 1 } })) {
+                await checkRetry();
                 this.response.body = { ok: true };
                 return;
             }
@@ -848,7 +877,7 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
                 // Delete this upload only on a definite lost compare-and-set. A transport error
                 // from Mongo can arrive after commit, so keep the blob for the orphan scan in that case.
                 const updated = await store.videos.findOneAndUpdate(
-                    { ...query, state: { $nin: ['ready', 'ineligible', 'removed'] } },
+                    activeJob(),
                     {
                         $set: {
                             state: 'ready',
@@ -866,7 +895,7 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
                 );
                 if (!updated) {
                     await ctx.storage.del(target);
-                    if (!(await store.videos.findOne({ ...query, state: 'ready' }))) throw new ReactionError('任务在上传期间已经更新', 409);
+                    await checkRetry();
                 } else if (updated.path) {
                     await ctx.storage.del(updated.path);
                 }

@@ -139,17 +139,7 @@ function bootstrap(app: 'overlay' | 'admin', runtime: LiveUrls, serverNow: numbe
             ? `<script type="module" src="${resolverCodeBase(encodeURIComponent(runtime.version))}/js/hydro-live-overlay.js"></script>` : '');
 }
 
-/** Render the upstream director controls inside the same themed document as the other device pages. */
-export function liveAdminPage(runtime: LiveUrls, title: string, codeBase: string) {
-    const head = appShell('admin');
-    const entry = head.match(/<script\b[^>]*\bsrc="(\/hydro-live\/admin\/assets\/[\w.-]+\.js)"/)?.[1];
-    const css = head.match(/<link\b[^>]*\bhref="(\/hydro-live\/admin\/assets\/[\w.-]+\.css)"/)?.[1];
-    if (!entry || !css) throw new Error('无法识别 ICPC Live 导播台的静态资源');
-    return { title, codeBase, entry, css, bootstrap: bootstrap('admin', runtime, Date.now()) };
-}
-
-/** The transparent OBS document owns the entire viewport. */
-export function shell(app: 'overlay', runtime: LiveUrls, title: string, serverNow = Date.now()) {
+export function shell(app: 'overlay' | 'admin', runtime: LiveUrls, title: string, serverNow = Date.now()) {
     const html = appShell(app);
     const injected = bootstrap(app, runtime, serverNow);
     const escapedTitle = `<title>${title.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</title>`;

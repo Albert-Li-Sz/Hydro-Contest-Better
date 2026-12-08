@@ -4,7 +4,7 @@ const runtime = JSON.parse(document.getElementById('screens-runtime').textConten
 const $ = (id) => document.getElementById(id);
 const message = $('message');
 let config = structuredClone(runtime.config);
-let linkBase = runtime.linkBase;
+let links = runtime.links;
 let dirty = false;
 let savedConfig = structuredClone(config);
 let refreshSessions = () => {};
@@ -75,8 +75,8 @@ const toLocalInput = (iso) => {
     return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 
-const linkFor = (type) => new URL(`${linkBase}/${type}${runtime.query || ''}`, location.href).href;
-const imageFor = (id) => `${linkBase}/poster/images/${id}`;
+const linkFor = (type) => new URL(links[type] + (runtime.query || ''), location.href).href;
+const imageFor = (id) => `${links.poster}/images/${id}`;
 
 function readImage(file) {
     return new Promise((resolve, reject) => {
@@ -287,7 +287,7 @@ $('reset-token').addEventListener('click', () => $('reset-confirm').showModal())
 $('reset-confirm').addEventListener('close', async () => {
     if ($('reset-confirm').returnValue !== 'confirm') return;
     try {
-        linkBase = (await request({ operation: 'reset_token' })).linkBase;
+        links = (await request({ operation: 'reset_token' })).links;
         for (const node of document.querySelectorAll('#screen-panel input[data-type], #screen-panel a[data-type]')) {
             if (node.tagName === 'INPUT') node.value = linkFor(node.dataset.type);
             else node.href = linkFor(node.dataset.type);

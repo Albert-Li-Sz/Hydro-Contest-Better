@@ -197,6 +197,7 @@ describe('tickets', () => {
     it('encodes ESC/POS in GBK with sizes, inversion and a cut', () => {
         expect(encodeGbk('气球A')).toEqual([0xc6, 0xf8, 0xc7, 0xf2, 0x41]);
         expect(encodeGbk('😀')).toEqual([0x3f]);
+        expect(encodeGbk('甲\n\t\u0000\u007f乙')).toEqual(encodeGbk('甲    乙'));
         expect(wrapColumns('座位A-12座位', 6)).toEqual(['座位A-', '12座位']);
         const lines = ticketLines(input, { solvedList: true, members: false });
         const bytes = [...escposTicket(lines, { width: 80, cut: true })];

@@ -118,14 +118,14 @@ v1.2.0 取消了颁奖幻灯片和诚信复核，包括幻灯片播放与 PowerP
 
 ### 手动安装
 
-已有安装请按下节「脚本安装与升级」在新目录解压 v1.3.1，运行新包中的 `install.sh upgrade`。重启后刷新比赛页面、滚榜主持端和大屏。
+已有安装请按下节「脚本安装与升级」在新目录解压 v1.3.2，运行新包中的 `install.sh upgrade`。重启后刷新比赛页面和滚榜主持端，在「大屏画面与链接」重新复制各画面的固定地址。已启用反应视频时，同时更新媒体机至 v1.3.2，以便领取和回传新的渲染任务。[媒体机更新步骤](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#operate)
 
-从 v1.3.1 发布页下载 `hydro-scoreboard-xcpcio-plus-1.3.1.tgz` 和同名 `.sha256` 文件，放入同一个目录。首次安装按以下步骤校验、解压、注册 addon 并重启服务。[v1.3.1 发布页](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.3.1)
+从 v1.3.2 发布页下载 `hydro-scoreboard-xcpcio-plus-1.3.2.tgz` 和同名 `.sha256` 文件，放入同一个目录。首次安装按以下步骤校验、解压、注册 addon 并重启服务。[v1.3.2 发布页](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.3.2)
 
 ```bash
-sha256sum -c hydro-scoreboard-xcpcio-plus-1.3.1.tgz.sha256
+sha256sum -c hydro-scoreboard-xcpcio-plus-1.3.2.tgz.sha256
 mkdir -p "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
-tar -xzf hydro-scoreboard-xcpcio-plus-1.3.1.tgz \
+tar -xzf hydro-scoreboard-xcpcio-plus-1.3.2.tgz \
   -C "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus" --strip-components=1
 hydrooj addon add "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
 pm2 restart hydrooj
@@ -138,12 +138,12 @@ pm2 restart hydrooj
 在新的临时目录中校验并解压安装包。
 
 ```bash
-sha256sum -c hydro-scoreboard-xcpcio-plus-1.3.1.tgz.sha256
-mkdir -p xcpcio-v1.3.1
-tar -xzf hydro-scoreboard-xcpcio-plus-1.3.1.tgz -C xcpcio-v1.3.1
+sha256sum -c hydro-scoreboard-xcpcio-plus-1.3.2.tgz.sha256
+mkdir -p xcpcio-v1.3.2
+tar -xzf hydro-scoreboard-xcpcio-plus-1.3.2.tgz -C xcpcio-v1.3.2
 ```
 
-首次安装运行 `bash xcpcio-v1.3.1/package/install.sh install`。升级已有安装运行 `bash xcpcio-v1.3.1/package/install.sh upgrade`。
+首次安装运行 `bash xcpcio-v1.3.2/package/install.sh install`。升级已有安装运行 `bash xcpcio-v1.3.2/package/install.sh upgrade`。
 
 脚本先检查完整资源并准备新目录，再备份旧目录和 addon 列表、注册新路径，最后重启 Hydro。旧版通过 `yarn global add` 安装时，脚本会将包名注册迁移到目录注册；也会解除同名插件旧目录的注册。原来由包管理器安装的文件仍由该包管理器管理。
 
@@ -514,6 +514,7 @@ pnpm preview
 ![在投屏电脑打开题目通过统计，用柱状图比较各题提交数与通过队伍数](images/manual/screen-problem-stats.jpg)
 
 - 每种画面有一个固定链接，在大屏电脑的浏览器中打开即可显示，无需登录 Hydro。点击画面、右上角“全屏”按钮或按 F 进入全屏，Esc、F 或双击退出；按钮和鼠标指针在 3 秒无操作后自动隐藏，移动鼠标重新出现。浏览器只允许由点击或按键触发全屏，打开链接后需要点一下画面；无人值守的大屏可用 Chrome / Edge 的 `--kiosk` 启动参数直接全屏打开链接。链接不区分屏幕，同一链接可在多台电脑上同时打开。
+- 固定链接仅用于选中的画面。升级至 v1.3.2 后，旧的固定链接全部失效，在管理页按画面重新复制地址即可。已经配对的设备会继续连接原画面。
 - 设置自动保存，已打开的大屏在 3 秒内（滚榜观众画面 1 秒内）更新。修改某个画面的设置会影响所有打开该链接的屏幕。
 - 榜单类画面使用与公开榜相同的数据：封榜后冻结，选手名显示显示名，按“向所有观众显示学校”决定是否显示学校；比赛开始前只显示“比赛尚未开始”。即使比赛没有开启公开榜，带令牌的链接也能看到这些冻结数据。
 - 判题队列会公开显示谁在何时提交了哪道题。结果可见程度与公开榜一致：比赛中错误结果只显示为未通过，封榜后的提交显示为待定，正在评测的显示为评测中。比赛中如不希望选手看到，请只在裁判室使用。
@@ -596,7 +597,7 @@ Hydro 5.1 起支持组队比赛（比赛设置中允许组队）。组队参赛�
 
 ## 机位监控
 
-比赛管理员打开「机位签到与监控」，从分类菜单选择「收集机位 IP」，填写允许的赛场网段，例如 `10.24.1.0/24`，然后开启。工作人员可从「免登录链接」复制本场的 `/contest/<比赛ID>/ip-collect`。选手在比赛机输入本队参赛账号，登记成功后屏幕会显示队名。服务端核对本场参赛资格和来访 IP，按 IP 限流。开赛前十分钟自动截止。手工绑定受保护，重复登记只可改写本场收集模式建立的绑定。
+比赛管理员打开「机位签到与监控」，从分类菜单选择「收集机位 IP」，填写允许的赛场网段，例如 `10.24.1.0/24`，然后开启。工作人员可从「免登录链接」复制本场的 `/contest/<比赛ID>/ip-collect`。选手在比赛机使用本人的参赛账号登录 Hydro，核对页面显示的当前账号后点击「登记本机 IP」。组队赛由已报名队员使用自己的账号登记，成功后页面显示队名。服务端核对参赛资格和来访 IP，按 IP 限流，开赛前十分钟自动截止。升级时会清理旧版通过账号名自助建立的绑定和可关联的 IP 登录会话，这些机位需要重新登记。手工绑定受保护。
 
 插件配置 `timeZone` 使用 IANA 时区名，默认 `Asia/Shanghai`。赛程时刻、封榜提醒、小票和成绩按会场时区显示，带时区标注的时间可供远程工作人员核对。
 
@@ -739,7 +740,7 @@ Hydro 的系统管理员（`PRIV_EDIT_SYSTEM`）可在控制面板（`/manage`�
 
 ![常用命令分类中的交题、查询与打印示例](images/manual/submit-commands.jpg)
 
-管理员也可从本版发布页下载六个平台的独立交题程序和 SHA-256 清单。分发独立程序时，在 `install --server` 后填写比赛域的完整地址，例如 `https://oj.example.edu/d/contest`。从比赛题目页下载的 ZIP 已带该地址。[v1.3.1 发布附件](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.3.1)
+管理员也可从本版发布页下载六个平台的独立交题程序和 SHA-256 清单。分发独立程序时，在 `install --server` 后填写比赛域的完整地址，例如 `https://oj.example.edu/d/contest`。从比赛题目页下载的 ZIP 已带该地址。[v1.3.2 发布附件](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.3.2)
 
 ```sh
 submit info
@@ -760,7 +761,7 @@ submit print a.cpp
 **连接一台打印电脑**
 
 1. 在本页“添加打印服务器”，填写名称（如“打印室 A 区”），点击“添加并生成连接信息”，复制以 `hydro-print:` 开头的连接信息。连接信息包含访问密钥，只在生成时显示；忘记时点击“连接信息”重新生成，原来的连接随即失效。
-2. 在打印电脑上下载对应系统的打印客户端。可选本页「打印客户端」中的链接，或 v1.3.1 发布附件中的 `hydro-print-client-*`。随本版分发的打印客户端版本为 1.0.0。按系统运行对应的程序。
+2. 在打印电脑上下载对应系统的打印客户端。可选本页「打印客户端」中的链接，或 v1.3.2 发布附件中的 `hydro-print-client-*`。随本版分发的打印客户端版本为 1.0.0。按系统运行对应的程序。
    - Windows：双击 `hydro-print-client-windows-amd64.exe`（ARM 电脑用 `arm64`）。未签名的程序首次运行时若出现 SmartScreen 提示，点击“更多信息 → 仍要运行”；
    - macOS：在终端执行 `chmod +x hydro-print-client-darwin-arm64 && xattr -d com.apple.quarantine hydro-print-client-darwin-arm64`（Intel 电脑用 `amd64`），然后 `./hydro-print-client-darwin-arm64`；
    - Linux：`chmod +x hydro-print-client-linux-amd64 && ./hydro-print-client-linux-amd64`，需要系统已安装 CUPS（提供 `lp`、`lpstat`）。
@@ -871,7 +872,7 @@ submit print a.cpp
    HYDRO_MEDIA_CONNECTION=hydro-reactions:此处粘贴完整连接码
    ```
 
-3. 执行配置校验、拉取和启动。配置默认使用 CPU 与固定版本公共镜像 `ghcr.io/albert-li-sz/reactions-generator-hydro:1.0.0`。输出保存在本机 `./out`（常驻模式上传完成后会自动清理本地成片以防占满磁盘）。
+3. 执行配置校验、拉取和启动。配置默认使用 CPU 与固定版本公共镜像 `ghcr.io/albert-li-sz/reactions-generator-hydro:1.3.2`。输出保存在本机 `./out`（常驻模式上传完成后会自动清理本地成片以防占满磁盘）。
 
    ```sh
    docker compose config --quiet

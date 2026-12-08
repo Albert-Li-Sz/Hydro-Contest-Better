@@ -24,7 +24,7 @@ export function createCcsPreview(data: BoardData, getSettings: () => BoardSettin
     const guest = { _id: 0, hasPerm: () => false, hasPriv: () => false, own: () => false };
     const account = (uid: number, uname: string, displayName: string, role: string, school = '') => ({ _id: uid, uname, displayName, school,
         _hash: 'preview', _salt: 'preview', own: (tdoc: any) => uid === tdoc.owner, hasPriv: () => true,
-        hasPerm: (perm: bigint) => role === 'admin' || role === 'judge' && perm === 2n,
+        hasPerm: (perm: bigint) => role === 'admin' || role === 'judge' && perm === 2n || role === 'team' && perm === 4n,
         checkPassword: async (password: string) => { if (password !== 'preview') throw new Error('Invalid password'); } });
     const users: Record<number, any> = Object.fromEntries(data.teams.map(t => [Number(t.team_id), account(Number(t.team_id), `team${t.team_id}`, t.name, 'team', t.organization)]));
     users[99] = account(99, 'admin', '演示管理员', 'admin'); users[98] = account(98, 'judge', '演示裁判', 'judge');
@@ -45,11 +45,12 @@ export function createCcsPreview(data: BoardData, getSettings: () => BoardSettin
         async limitRate() {}
     }
     const host = {
-        Handler, ObjectId, PERM: { PERM_EDIT_CONTEST: 1n, PERM_VIEW_CONTEST_HIDDEN_SCOREBOARD: 2n }, PRIV: { PRIV_USER_PROFILE: 1, PRIV_MANAGE_ALL_DOMAIN: 2 }, BUILTIN_ROLES: { root: 3n },
+        Handler, ObjectId, PERM: { PERM_EDIT_CONTEST: 1n, PERM_VIEW_CONTEST_HIDDEN_SCOREBOARD: 2n, PERM_SUBMIT_PROBLEM: 4n }, PRIV: { PRIV_USER_PROFILE: 1, PRIV_MANAGE_ALL_DOMAIN: 2 }, BUILTIN_ROLES: { root: 3n },
         ContestModel: {
             get: async (_domain: string, id: unknown) => String(id) === previewCcsId ? contest : null,
             getMultiStatus: (_domain: string, filter: any) => ({ toArray: async () => filter.$or ? entries.filter(e => filter.$or.some((part: any) => part.uid === e.uid)) : entries }),
             getStatus: async (_domain: string, _id: unknown, uid: number) => entries.find(e => e.uid === uid),
+            isOngoing: () => Date.now() >= contest.beginAt.getTime() && Date.now() < contest.endAt.getTime(),
             getMultiClarification: async () => [], canShowScoreboard: () => Date.now() >= contest.beginAt.getTime(),
             edit: async (_domain: string, _id: unknown, update: any) => Object.assign(contest, update), recalcStatus: async () => {},
             unlockScoreboard: async () => { contest.unlocked = true; }, updateStatus: async () => {},

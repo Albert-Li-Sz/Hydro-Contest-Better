@@ -26,7 +26,7 @@ else:
     from hydro_connection import Connection, load_connection, safe_error
     from hydro_render import render
 
-VERSION = "1.0.0"
+VERSION = "1.3.2"
 SAFE_ID = re.compile(r"[a-zA-Z0-9_-]{1,100}")
 HERE = Path(__file__).resolve().parent
 
@@ -40,10 +40,12 @@ def partition(key, count):
     return int.from_bytes(hashlib.sha256(key.encode()).digest(), "big") % count
 
 
-def request(method, url, *, source=None, attempts=4, secret="", **kwargs):
+def request(method, url, *, source=None, attempts=4, secret="", lease="", **kwargs):
     headers = {"X-Hydro-Reaction-Template": "icpc-v1"}
     if secret:
         headers["Authorization"] = "Bearer " + secret
+    if lease:
+        headers["X-Hydro-Reaction-Lease"] = lease
     kwargs.update(headers=headers, allow_redirects=False)
     for index in range(attempts):
         try:
@@ -102,18 +104,19 @@ def process_partition(
         "version": VERSION,
         "template": "icpc-v1",
         "partition": f"{worker_id}/{total_workers}",
-        "current": None,
         "queue": 0,
     }
     shutdown = shutdown or threading.Event()
     stop = threading.Event()
     endpoint = base + "/reactions"
+    active = None
 
     def api(method, url, **kwargs):
         return request(method, url, secret=connection.token, **kwargs)
 
     def announce():
-        api("POST", endpoint + "/worker", json=state.copy(), attempts=1)
+        current, lease = active or (None, "")
+        api("POST", endpoint + "/worker", json={**state, "current": current}, lease=lease, attempts=1)
 
     def heartbeats():
         while not stop.wait(15):
@@ -157,7 +160,7 @@ def process_partition(
                         continue
                     if not once and retry_after.get(key, 0) > now_mono:
                         continue
-                    state["current"] = {
+                    current = {
                         "runId": rid,
                         "layoutId": lid,
                         "generation": generation,
@@ -165,8 +168,13 @@ def process_partition(
                     result = endpoint + f"/results/{rid}/{lid}"
                     output = folder / (key + ".mp4")
                     succeeded = False
+                    lease = ""
                     try:
-                        announce()
+                        claim = api("POST", endpoint + "/worker", json={**state, "current": current, "claim": True}, attempts=1)
+                        lease = claim.json().get("lease")
+                        if not isinstance(lease, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32}", lease):
+                            raise requests.RequestException("Upgrade the Hydro plugin to receive a task lease")
+                        active = (current, lease)
                         if not (output.exists() and marker.exists()):
                             detail = api(
                                 "GET", endpoint + "/fullRuns/" + quote(rid)
@@ -199,6 +207,7 @@ def process_partition(
                             "PUT",
                             result,
                             source=output,
+                            lease=lease,
                             params={
                                 "generation": generation,
                                 "durationMs": int(marker.read_text()),
@@ -228,18 +237,21 @@ def process_partition(
                             raise
                         if exc.errno in (errno.ENOSPC, errno.EDQUOT):
                             retry_after[key] = time.monotonic() + 60
-                        else:
+                        elif active:
                             try:
-                                api("POST", result + "/error", json={"generation": generation, "error": message})
+                                api("POST", result + "/error", lease=lease, json={"generation": generation, "error": message})
                             except requests.RequestException as report_exc:
                                 print(safe_error(report_exc, connection), file=sys.stderr, flush=True)
                             error.write_text(message)
                     except (RuntimeError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
+                        if not active:
+                            raise
                         message = safe_error(exc, connection)
                         try:
                             api(
                                 "POST",
                                 result + "/error",
+                                lease=lease,
                                 json={"generation": generation, "error": message},
                             )
                         except requests.RequestException as report_exc:
@@ -248,7 +260,7 @@ def process_partition(
                         if once:
                             raise
                     finally:
-                        state["current"] = None
+                        active = None
                         state["queue"] = max(0, state["queue"] - 1)
                     if succeeded and not once:
                         break  # Rediscover priority after each completed render.

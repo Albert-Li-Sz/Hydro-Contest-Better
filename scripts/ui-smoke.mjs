@@ -23,7 +23,6 @@ import { liveOverlays } from './live-overlays-check.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const contest = '/contest/demo';
-const screen = `${contest}/screen/preview0000000000000000000000000000000000000000`;
 const themed = [
     `${contest}/scoreboard/xcpcio-plus`, `${contest}/scoreboard/xcpcio-plus?view=audience&running=1`, `${contest}/perspective`, `${contest}/xcpcio-settings`, `${contest}/resolver`, `${contest}/screens`,
     `${contest}/live`, `${contest}/live/capture`, `${contest}/monitor`, `${contest}/presence`, `${contest}/overview`, `${contest}/balloons`, `${contest}/submit-client`,
@@ -37,7 +36,7 @@ const themed = [
 const plain = ['/xcpcio-screen', `${contest}/live-capture/me?as=1`, `${contest}/problems?as=1`, `${contest}/presence?phase=before`];
 const screens = ['scoreboard', 'leaders', 'tiles', 'first-solves', 'queue', 'clock', 'countdown', 'message', 'resolver', 'problem-stats',
     'rank-trend', 'outcomes', 'groups', 'logo-wall', 'team-intro', 'floor', 'balloons', 'announce', 'judges', 'poster',
-    'clarifications', 'problem-list', 'reactions'].map((type) => `${screen}/${type}`);
+    'clarifications', 'problem-list', 'reactions'];
 const ignoredConsole = /favicon|404 \(Not Found\)|NotAllowedError|Permission denied|Could not start video/;
 
 const failures = [];
@@ -209,7 +208,42 @@ async function sweep(browser, base) {
     };
     for (const url of themed) for (const [width, height] of [[375, 812], [1440, 900]]) for (const theme of ['light', 'dark']) await visit(url, width, height, theme);
     for (const url of plain) for (const [width, height] of [[375, 812], [1440, 900]]) await visit(url, width, height, 'light');
-    for (const url of screens) await visit(url, 1920, 1080, 'light', { tall: true });
+    const settings = await fetch(base + contest + '/screens');
+    const match = /<script type="application\/json" id="screens-runtime">([^<]+)<\/script>/.exec(await settings.text());
+    const { links } = JSON.parse(match[1]);
+    for (const type of screens) await visit(links[type], 1920, 1080, 'light', { tall: true });
+}
+
+async function directorNavigation(browser, base) {
+    const path = contest + '/live/admin';
+    for (const width of [390, 1440]) {
+        const context = await browser.newContext({ viewport: { width, height: 900 } });
+        try {
+            await context.route('**/live/api/admin/visualConfig', route => route.fulfill({
+                json: { CONTEST_COLOR: '#345678', ADMIN_HIDE_MENU: ['Controls', 'Contest Info'] },
+            }));
+            const page = await open(context, base, path + '/capture?theme=dark', 'director navigation');
+            const toolbar = page.locator('.MuiToolbar-root');
+            await page.waitForFunction(() => {
+                const bar = document.querySelector('.MuiAppBar-root');
+                return bar && getComputedStyle(bar).backgroundColor === 'rgb(52, 86, 120)';
+            }, null, { timeout: 5000 });
+            for (const [name, destination] of [['配置', 'visualConfig'], ['画面控制', 'titles']]) {
+                await toolbar.getByRole('button', { name: '侧边菜单' }).click();
+                const drawer = page.getByRole('dialog');
+                await drawer.getByRole('button', { name, exact: true }).click();
+                await page.waitForURL(base + path + '/' + destination);
+                await drawer.waitFor({ state: 'hidden' });
+            }
+            await page.goBack();
+            await toolbar.getByRole('button', { name: '切换语言' }).waitFor();
+            check('director history', page.url() === base + path + '/visualConfig', 'wrong page after Back');
+            await page.goForward();
+            check('director history', page.url() === base + path + '/titles', 'wrong page after Forward');
+            check('director theme', !await toolbar.locator('.button, .menu__link').count(), 'Hydro classes on native controls');
+            await checkLayout(page, 'director navigation ' + width);
+        } finally { await context.close(); }
+    }
 }
 
 async function broadcastStyles(browser, base) {
@@ -461,6 +495,7 @@ async function interactions(browser, base) {
         await screensPage.reload();
         await screensPage.waitForTimeout(800);
         check(where, (await screensPage.locator('#screen-card-message textarea').inputValue()) === text, 'message text did not save');
+        const { links: screenLinks } = await screensPage.locator('#screens-runtime').evaluate(node => JSON.parse(node.textContent));
         // Resolver: a custom freeze point previews; the minutes field follows the menu.
         where = 'resolver';
         const resolver = await open(context, base, `${contest}/resolver`, where);
@@ -668,7 +703,7 @@ async function interactions(browser, base) {
         await juryPage.close();
         await deskPage.getByRole('button', { name: '公告', exact: true }).click();
         await deskPage.locator('#desk-announcement-history strong').filter({ hasText: '题面描述' }).waitFor();
-        const screenData = await context.request.get(`${base}${screen}/clarifications/data`).then((response) => response.json());
+        const screenData = await context.request.get(`${base}${screenLinks.clarifications}/data`).then((response) => response.json());
         check(where, screenData.data?.some((row) => row.text === 'A 题的输入以**题面描述**为准。')
             && !screenData.data?.some((row) => row.text.includes('long long')), 'screen did not honor public and private text');
         await deskPage.getByLabel('公告内容（Markdown）', { exact: true }).fill('现场通知：请保持安静。');
@@ -686,7 +721,7 @@ async function interactions(browser, base) {
         // The announce screen turns pages from the first frame on.
         where = 'announce';
         for (let i = 0; i < 4; i++) {
-            const page = await open(context, base, `${screen}/announce`, where);
+            const page = await open(context, base, screenLinks.announce, where);
             await page.waitForTimeout(2000);
             await page.close();
         }
@@ -754,6 +789,7 @@ try {
     if (mode === 'venue') await venueWorkflow(browser, base, contest);
     if (!mode || mode === 'resolver-ccpcoj') await resolverCcpcoj(browser, base);
     if (!mode || mode === 'resolver') console.log('Resolver audience', JSON.stringify(await resolverAudience(browser, base)));
+    if (!mode || mode === 'live' || mode === 'director') await directorNavigation(browser, base);
     if (!mode || mode === 'live') { await broadcastStyles(browser, base); await liveOverlays(browser, base, contest); }
     if (!mode || mode === 'interactions' || mode === 'recording') await interactions(browser, base);
     if (!mode || mode === 'ceremony') await closingCeremony(browser, base);

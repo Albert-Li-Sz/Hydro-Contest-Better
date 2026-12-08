@@ -49,6 +49,7 @@ interface VideoDoc {
     error?: string;
     worker?: string;
     workerOwner?: string;
+    leaseHash?: string;
     leaseAt?: number;
     createdAt: number;
     readyAt?: number;

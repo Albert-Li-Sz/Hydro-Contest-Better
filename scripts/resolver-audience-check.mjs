@@ -5,10 +5,9 @@ import { performance } from 'node:perf_hooks';
 import { actionIndicesFor } from '../resolver/public/js/playback-model.js';
 
 const contest = '/contest/demo';
-const screen = contest + '/screen/preview0000000000000000000000000000000000000000/resolver';
-const audienceData = (url) => new URL(url).pathname === screen + '/data';
-
 export async function resolverAudience(browser, base, legacy = false) {
+    let screen;
+    const audienceData = (url) => new URL(url).pathname === screen + '/data';
     const director = await browser.newContext();
     const publicDisplay = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const post = async (route, data, headers) => {
@@ -28,11 +27,13 @@ export async function resolverAudience(browser, base, legacy = false) {
         const actions = actionIndicesFor(game.steps);
         assert.equal(game.steps.length, 2592);
         if (legacy) {
+            screen = contest + '/screen/preview0000000000000000000000000000000000000000/resolver';
             await post(contest + '/screens', { operation: 'save', config: JSON.stringify({ items: { resolver: { sessionId: session.id } } }) });
         } else {
             await host.getByRole('button', { name: '投到观众屏' }).click();
             await host.locator('#audience-link:not([hidden])').waitFor();
-            assert.equal(await host.locator('#audience-link').getAttribute('href'), screen);
+            screen = await host.locator('#audience-link').getAttribute('href');
+            assert.match(screen, /^\/contest\/demo\/screen\/[a-f0-9]{64}\/resolver$/);
         }
         const viewer = await publicDisplay.newPage();
         // A physical paint of contest text, including on the old client which exposes no playback

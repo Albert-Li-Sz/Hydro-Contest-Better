@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { ContestModel, type Context, Handler, NotFoundError, ObjectId, param, PERM, PRIV, type Tdoc, Types, UserModel } from 'hydrooj';
-import { bindCollectedIp, collectDeadline, collectionAddress, collectOpen, collectSettings, type CollectSettings } from './ip-collect';
+import { isIPv4 } from 'node:net';
+import { ContestModel, type Context, Handler, NotFoundError, ObjectId, param, PERM, PRIV, type Tdoc, TokenModel, Types, UserModel } from 'hydrooj';
+import { bindCollectedIp, collectDeadline, collectionAddress, collectOpen, collectSettings, type CollectedIp, type CollectSettings } from './ip-collect';
 import type { ContestLinks } from './links';
 import { ManageError } from './manage/users';
 import { IP_LOGIN, normalizeIp } from './onsite';
@@ -18,6 +19,22 @@ const urlOf = (tdoc: Tdoc) => `/d/${encodeURIComponent(tdoc.domainId)}/contest/$
 export function applyIpCollection(ctx: Context, links: ContestLinks<Tdoc>, codeBase: string) {
     const settings = ctx.db.collection('xcpcio.ipcollect');
     const bindings = ctx.db.collection(IP_LOGIN as never);
+    ctx.on('auth/login', (handler, user) => { handler.session.xcpcioCollectLoginUid = user._id; });
+    ctx.on('app/started', async () => {
+        const old = await bindings.find<CollectedIp>({ 'xcpcioCollect.contest': { $exists: true }, 'xcpcioCollect.verified': { $ne: true } } as never)
+            .project<CollectedIp>({ _id: 1, uid: 1, xcpcioCollect: 1 }).toArray();
+        for (const binding of old) {
+            const marker = binding.xcpcioCollect;
+            if (!marker || binding.uid !== marker.uid) continue;
+            const previous = { _id: binding._id, uid: binding.uid, 'xcpcioCollect.contest': marker.contest,
+                'xcpcioCollect.uid': binding.uid, 'xcpcioCollect.verified': { $ne: true } } as never;
+            if (!await bindings.findOne(previous, { projection: { _id: 1 } })) continue;
+            const addresses = isIPv4(binding._id) ? [binding._id, `::ffff:${binding._id}`] : [binding._id];
+            await TokenModel.coll.deleteMany({ tokenType: TokenModel.TYPE_SESSION, uid: binding.uid, ipLoggedIn: { $in: addresses },
+                xcpcioCollectLoginUid: { $ne: binding.uid } });
+            await bindings.deleteOne(previous);
+        }
+    });
     const get = (tdoc: Tdoc) => settings.findOne({ _id: keyOf(tdoc) });
     const summary = async (tdoc: Tdoc) => {
         const value = await get(tdoc);
@@ -43,6 +60,14 @@ export function applyIpCollection(ctx: Context, links: ContestLinks<Tdoc>, codeB
         tdoc!: Tdoc;
         ip!: string;
 
+        async hasVerifiedLogin() {
+            if (!(this.user?._id > 1)) return false;
+            if (!this.session.ipLoggedIn || this.session.xcpcioCollectLoginUid === this.user._id) return true;
+            if (normalizeIp(this.session.ipLoggedIn) !== this.ip) return false;
+            const binding = await bindings.findOne<CollectedIp>({ _id: this.ip } as never);
+            return binding?.uid === this.user._id && (!binding.xcpcioCollect || binding.xcpcioCollect.verified === true);
+        }
+
         @param('tid', Types.ObjectId)
         async prepare(domainId: string, tid: ObjectId) {
             this.response.addHeader('Cache-Control', 'private, no-store');
@@ -55,21 +80,26 @@ export function applyIpCollection(ctx: Context, links: ContestLinks<Tdoc>, codeB
         }
 
         async get() {
+            if (!await this.hasVerifiedLogin()) {
+                this.response.template = 'xcpcio_ip_collect.html';
+                this.response.body = { title: this.tdoc.title, codeBase, loginUrl: this.url('user_login', { query: { redirect: urlOf(this.tdoc) } }) };
+                return;
+            }
             const nonce = randomBytes(24).toString('hex');
             this.context.cookies.set('xcpcio_collect', nonce, { signed: false, httpOnly: true, sameSite: 'strict', secure: this.context.secure,
                 path: this.context.originalPath || this.request.path, maxAge: Math.max(1, collectDeadline(this.tdoc.beginAt) - Date.now()) });
             this.response.template = 'xcpcio_ip_collect.html';
-            this.response.body = { title: this.tdoc.title, codeBase, ip: this.ip, nonce };
+            this.response.body = { title: this.tdoc.title, codeBase, ip: this.ip, account: this.user.uname, nonce };
         }
 
-        @param('account', Types.String)
         @param('nonce', Types.String)
-        async post(domainId: string, account: string, nonce: string) {
+        async post(domainId: string, nonce: string) {
             await this.limitRate('xcpcio_ip_collect', 60, 8, normalizeIp(this.request.ip));
             if (!/^[a-f0-9]{48}$/.test(nonce) || nonce !== this.context.cookies.get('xcpcio_collect', { signed: false })) throw new ManageError('请重新打开登记页', 403);
-            if (!account.trim() || account.length > 128) throw new ManageError('请输入本队登录账号');
-            const user = await UserModel.getByUname(domainId, account);
-            if (!user || user._id <= 1 || !user.hasPriv(PRIV.PRIV_USER_PROFILE) || user.hasPriv(PRIV.PRIV_EDIT_SYSTEM, PRIV.PRIV_JUDGE)
+            if (!await this.hasVerifiedLogin()) throw new ManageError('请先使用本人的参赛账号登录 Hydro', 403);
+            const user = this.user;
+            if (this.args.account !== undefined && this.args.account !== user.uname) throw new ManageError('只能登记当前登录的账号', 403);
+            if (!user.hasPriv(PRIV.PRIV_USER_PROFILE) || user.hasPriv(PRIV.PRIV_EDIT_SYSTEM, PRIV.PRIV_JUDGE)
                 || user.hasPerm(PERM.PERM_EDIT_CONTEST) || user.own(this.tdoc)) throw new ManageError('该账号不是本场可登记的参赛账号');
             const entry = await ContestModel.getMultiStatus(domainId, { docId: this.tdoc.docId, attend: { $gte: 1 }, $or: [{ uid: user._id }, { members: user._id }] }).next();
             if (!entry) throw new ManageError('该账号不是本场可登记的参赛账号');

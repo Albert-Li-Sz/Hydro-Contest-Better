@@ -43,6 +43,7 @@ export interface AccessContext {
     identity: boolean;
     /** Whether Hydro uses virtual teams and member accounts. */
     teamContest: boolean;
+    teamSubmit?: boolean;
 }
 
 const withoutProps = (list: string[], remove: string[]) => list.filter((item) => !remove.includes(item));
@@ -69,7 +70,7 @@ export function capabilities(context: AccessContext): Capability[] {
     switch (context.role) {
         case 'admin': return ['contest_start', 'contest_thaw', 'proxy_submit', 'admin_submit', 'post_clar', 'proxy_clar', 'admin_clar', 'post_comment'];
         case 'judge': return ['post_clar', 'post_comment'];
-        case 'team': return ['team_submit', 'post_clar'];
+        case 'team': return context.teamSubmit === false ? ['post_clar'] : ['team_submit', 'post_clar'];
         default: return [];
     }
 }

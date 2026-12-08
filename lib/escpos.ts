@@ -39,7 +39,10 @@ export function encodeGbk(text: string) {
     const bytes: number[] = [];
     for (const char of text) {
         const code = char.codePointAt(0)!;
-        if (code < 0x80) { bytes.push(code); continue; }
+        if (code < 0x80) {
+            bytes.push(code >= 0x20 && code < 0x7f ? code : 0x20);
+            continue;
+        }
         const double = table?.get(char);
         if (double !== undefined) bytes.push(double >> 8, double & 0xff);
         else bytes.push(0x3f);

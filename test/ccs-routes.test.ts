@@ -1,5 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
+import http from 'node:http';
 import { Readable } from 'node:stream';
 import type { CcsSource } from '../lib/ccs/model';
 import { normalizeSettings } from '../lib/settings';
@@ -8,7 +9,8 @@ import { ccsFixture } from './ccs-fixture';
 import { previewDatabase } from '../preview/resolver-memory-db';
 import { readZip, writeZip } from '../lib/ccs/zip';
 import { abstime } from '../lib/ccs/types';
-const state = vi.hoisted(() => ({ source: null as unknown as CcsSource, contest: null as any, users: {} as Record<number, any>, uid: 0, record: 0, docs: [] as any[] }));
+const state = vi.hoisted(() => ({ source: null as unknown as CcsSource, contest: null as any, users: {} as Record<number, any>, uid: 0, record: 0, docs: [] as any[],
+    clocks: new Map<number, { startAt?: Date; endAt?: Date }>() }));
 vi.mock('hydrooj', () => {
     class ObjectId {
         value: string;
@@ -33,13 +35,18 @@ vi.mock('hydrooj', () => {
         return rid;
     };
     return {
-        Handler, ObjectId, PERM: { PERM_EDIT_CONTEST: 1n, PERM_VIEW_CONTEST_HIDDEN_SCOREBOARD: 2n }, PRIV: { PRIV_USER_PROFILE: 1 },
+        Handler, ObjectId, PERM: { PERM_EDIT_CONTEST: 1n, PERM_VIEW_CONTEST_HIDDEN_SCOREBOARD: 2n, PERM_SUBMIT_PROBLEM: 4n }, PRIV: { PRIV_USER_PROFILE: 1 },
         ContestModel: {
             get: vi.fn(async (_domain: string, id: any) => String(id) === state.source.contest.id ? state.contest : null),
             getMultiStatus: vi.fn((_domain: string, query: any) => ({ toArray: async () => query.$or.flatMap((filter: any) => state.source.full.teams
                 .filter(t => Number(t.team_id) === filter.uid || [...state.source.teamOfUser].some(([uid, team]) => uid === filter.members && team === Number(t.team_id)))
                 .map(t => ({ uid: Number(t.team_id), attend: 1 }))) })),
-            getStatus: vi.fn(async () => ({ attend: 1 })), updateStatus: vi.fn(), recalcStatus: vi.fn(),
+            getTeamVid: vi.fn(async (_domain: string, _tid: unknown, uid: number) => state.source.teamOfUser.get(uid) ?? null),
+            getStatus: vi.fn(async (_domain: string, _tid: unknown, uid: number) => state.source.full.teams.some(team => Number(team.team_id) === uid)
+                ? { uid, attend: 1, members: [...state.source.teamOfUser].filter(([, team]) => team === uid).map(([member]) => member), ...state.clocks.get(uid) } : null),
+            isOngoing: vi.fn((contest, status) => (!status.endAt || status.endAt.getTime() > Date.now()) && (!contest.duration || !status.startAt
+                || status.startAt.getTime() + contest.duration * 3600000 > Date.now()) && +contest.beginAt <= Date.now() && +contest.endAt > Date.now()),
+            updateStatus: vi.fn(), recalcStatus: vi.fn(),
             edit: vi.fn(async (_domain: string, _tid: any, patch: any) => {
                 Object.assign(state.contest, patch);
                 state.source.contest.beginAt = state.contest.beginAt.getTime(); state.source.contest.endAt = state.contest.endAt.getTime();
@@ -54,7 +61,10 @@ vi.mock('hydrooj', () => {
         SystemModel: { get: () => 128 * 1024 }, SettingModel: { langs: { 'cc.cc17o2': { code_file: 'foo.cpp' } } },
         ProblemModel: { get: vi.fn(async () => ({ config: { type: 'default' } })), inc: vi.fn() },
         DomainModel: { incUserInDomain: vi.fn() },
-        DocumentModel: { add: vi.fn(async (...args: any[]) => { state.docs.push(args); return new ObjectId(); }), push: vi.fn() },
+        DocumentModel: { TYPE_CONTEST: 30, collStatus: { updateOne: vi.fn(async (filter, update) => {
+            const clock = state.clocks.get(filter.uid) ?? {};
+            if (!clock.startAt) state.clocks.set(filter.uid, { ...clock, startAt: update.$set.startAt });
+        }) }, add: vi.fn(async (...args: any[]) => { state.docs.push(args); return new ObjectId(); }), push: vi.fn() },
         RecordModel: { add: vi.fn(addRecord), get: vi.fn(async (_d: string, id: any) => state.docs.find(d => String(d._id) === String(id)) || { code: 'int main(){}', lang: 'cc.cc17o2' }),
             coll: { insertOne: vi.fn(async (r: any) => { state.docs.push(r); state.source.records.push({ rid: String(r._id), submissionId: String(r._id), uid: r.uid, teamUid: r.uid, pid: r.pid, lang: r.lang, submittedAt: r.ccsTime.getTime(), judgings: [{ status: 0, startAt: null, judgeAt: null, time: null, cases: [] }] }); }) },
             submissionPriority: async () => 50, judge: vi.fn() },
@@ -79,7 +89,7 @@ import { applyCcs } from '../lib/ccs/routes';
 import { ContestModel, DocumentModel, RecordModel, StorageModel } from 'hydrooj';
 let dispose: (() => Promise<void>)[] = [];
 const user = (uid: number, role: string) => ({ _id: uid, uname: `${role}${uid}`, displayName: role, _hash: 'hash', _salt: 'salt',
-    own: () => false, hasPriv: () => true, hasPerm: (p: bigint) => role === 'admin' || role === 'judge' && p === 2n,
+    own: () => false, hasPriv: () => true, hasPerm: (p: bigint) => role === 'admin' || role === 'judge' && p === 2n || role === 'team' && p === 4n,
     checkPassword: vi.fn(async (pw: string) => { if (pw !== 'secret') throw new Error('Invalid password'); }),
 });
 function setup(webhookLookup?: (host: string) => Promise<string[]>) {
@@ -111,7 +121,7 @@ function setup(webhookLookup?: (host: string) => Promise<string[]>) {
 }
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    state.source = ccsFixture(); vi.setSystemTime(state.source.now); state.record = 100; state.docs = [];
+    state.source = ccsFixture(); vi.setSystemTime(state.source.now); state.record = 100; state.docs = []; state.clocks.clear();
     state.contest = { docId: state.source.contest.id, domainId: 'system', title: '比赛', rule: 'acm', owner: 99,
         beginAt: new Date(state.source.contest.beginAt), endAt: new Date(state.source.contest.endAt), lockAt: null, pids: [100, 101, 102] };
     state.users = { 1: user(1, 'team'), 2: user(2, 'team'), 98: user(98, 'judge'), 99: user(99, 'admin') };
@@ -179,6 +189,30 @@ describe('CCS HTTP routes', () => {
         expect((await app.request('/state', { uid: 99 })).body.started).toBeNull();
         expect((await app.request('', { uid: 98, method: 'patch', body: { id, start_time: abstime(Date.now() + 90_000) } })).status).toBe(403);
         expect((await app.request('', { uid: 99, method: 'patch', body: { id, start_time: abstime(Date.now() + 90_000) } })).status).toBe(200);
+    });
+    it('checks the participant permission and clock through the CCS write path', async () => {
+        const app = setup();
+        vi.setSystemTime(state.source.contest.beginAt + 900_000);
+        const submit = () => app.request('/submissions', { uid: 1, method: 'post', body: submission() });
+        state.users[1].hasPerm = () => false;
+        expect((await app.request('/access', { uid: 1 })).body.capabilities).not.toContain('team_submit');
+        expect((await submit()).status).toBe(403);
+        state.users[1] = user(1, 'team');
+        state.clocks.set(1, { endAt: new Date(Date.now() - 1) });
+        expect((await submit()).status).toBe(403);
+        state.contest.duration = 0.2;
+        state.clocks.set(1, { startAt: state.contest.beginAt });
+        expect((await submit()).status).toBe(403);
+        expect(RecordModel.add).not.toHaveBeenCalled();
+        expect(ContestModel.updateStatus).not.toHaveBeenCalled();
+        state.clocks.set(1, { startAt: new Date() });
+        expect((await submit()).status).toBe(201);
+        state.clocks.clear();
+        expect((await submit()).status).toBe(201);
+        expect(DocumentModel.collStatus.updateOne).toHaveBeenCalledWith({ domainId: 'system', docType: 30, docId: state.contest.docId,
+            uid: 1, attend: 1, startAt: null }, { $set: { startAt: new Date() } });
+        vi.setSystemTime(Date.now() + state.contest.duration * 3600000);
+        expect((await submit()).status).toBe(403);
     });
     it('reserves imported submission IDs before concurrent native writes', async () => {
         const app = setup(); vi.setSystemTime(state.source.contest.beginAt + 900_000);
@@ -394,6 +428,25 @@ describe('CCS writer and callbacks', () => {
 });
 
 describe('webhook delivery connection', () => {
+    it.each([204, 302, 503])('closes the response after reading HTTP status %i', async (status) => {
+        const { postWebhook } = await import('../lib/ccs/ssrf');
+        const response = Object.assign(new Readable({ read() {} }), { statusCode: status });
+        const spy = vi.spyOn(http, 'request').mockImplementation((...args) => {
+            const receive = args.at(-1) as (message: http.IncomingMessage) => void;
+            return Object.assign(new EventEmitter(), {
+                end: () => queueMicrotask(() => receive(response as http.IncomingMessage)),
+            }) as http.ClientRequest;
+        });
+        try {
+            const result = await postWebhook('http://callback.test/events', { headers: {}, body: '{}', timeoutMs: 1000 }, async () => ['93.184.216.34']);
+            expect(result).toEqual({ ok: status === 204, status });
+            expect(response.destroyed).toBe(true);
+            expect(spy).toHaveBeenCalledTimes(1);
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
     it('refuses a DNS answer that turns private between the check and the connection', async () => {
         const { postWebhook } = await import('../lib/ccs/ssrf');
         const answers = ['93.184.216.34', '127.0.0.1'];

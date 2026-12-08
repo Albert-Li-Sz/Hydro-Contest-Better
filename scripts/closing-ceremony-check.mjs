@@ -113,7 +113,7 @@ async function audience(context, base, save) {
 async function devices(context, browser, base, photo) {
     const admin = await context.newPage();
     await admin.goto(base + contest + '/screens');
-    const oldFixed = new URL((await runtime(admin, 'screens-runtime')).linkBase + '/scoreboard/data', base).href;
+    const oldFixed = new URL((await runtime(admin, 'screens-runtime')).links.scoreboard + '/data', base).href;
     const booth = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const second = await browser.newContext();
     try {
@@ -183,7 +183,7 @@ async function devices(context, browser, base, photo) {
         await photo.page.waitForFunction(url => window.ICPCResolver.view._images.get(new URL(url).pathname)?.failed, photo.url, timeout);
         assert.equal((await context.request.get(oldFixed)).status(), 404);
         await admin.reload();
-        const newFixed = new URL((await runtime(admin, 'screens-runtime')).linkBase + '/scoreboard/data', base).href;
+        const newFixed = new URL((await runtime(admin, 'screens-runtime')).links.scoreboard + '/data', base).href;
         assert.ok((await context.request.get(newFixed)).ok());
     } finally { await booth.close(); await second.close(); await admin.close(); }
 }

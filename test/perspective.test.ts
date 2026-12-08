@@ -14,7 +14,8 @@ vi.mock('hydrooj', () => {
     }
     class ObjectId { constructor(public value: string) {} toString() { return this.value; } }
     return {
-        Handler, ObjectId, param: () => () => {}, Types: { ObjectId: [(v: string) => new ObjectId(v)], Int: [(v: unknown) => Number(v)] },
+        Handler, ObjectId, param: () => () => {}, Types: { ObjectId: [(v: string) => new ObjectId(v)], Int: [(v: unknown) => Number(v)],
+            Boolean: [(value: unknown) => !!value && !['false', 'off', 'no', '0'].includes(String(value))] },
         PERM: { PERM_EDIT_CONTEST: 1n }, PRIV: { PRIV_USER_PROFILE: 1 },
         ForbiddenError: class extends Error {}, NotFoundError: class extends Error {},
         ContestModel: {
@@ -23,9 +24,10 @@ vi.mock('hydrooj', () => {
             isNotStarted: () => !state.started,
         },
         UserModel: { getById: vi.fn(async (_d: string, uid: number) => uid === state.team._id ? state.team : null) },
+        RecordModel: { coll: { findOne: vi.fn() } },
     };
 });
-import { Handler } from 'hydrooj';
+import { Handler, RecordModel } from 'hydrooj';
 import { applyPerspective, perspectiveAction, perspectiveCookie, perspectiveScope, Perspectives, perspectiveTtl } from '../lib/perspective';
 
 const tid = '0123456789abcdef01234567';
@@ -34,7 +36,7 @@ const q = (s = '') => new URLSearchParams(s);
 describe('选手视角', () => {
     it('covers the contest pages a team reads, and only the participant actions of that contest', () => {
         for (const path of [`/contest/${tid}`, `/d/system/contest/${tid}/problems`, `/contest/${tid}/scoreboard`, `/contest/${tid}/scoreboard/xcpcio-plus`,
-            `/contest/${tid}/clarification`, `/contest/${tid}/file/public/a.pdf`, '/record/0123456789abcdef01234567', '/record-detail-conn']) {
+            `/contest/${tid}/clarification`, `/contest/${tid}/file/public/a.pdf`]) {
             expect(perspectiveScope(path, q(), tid), path).toBe(true);
         }
         expect(perspectiveScope('/p/P1001', q(`tid=${tid}`), tid)).toBe(true);
@@ -74,7 +76,9 @@ describe('选手视角', () => {
         const admin = { _id: 1, own: () => true, hasPerm: () => true };
         const request = (token: string, path: string, { method = 'get', query = '', user = admin as any, domain = 'system' } = {}) => {
             const h: any = new (Handler as any)();
-            Object.assign(h, { user, domain: { _id: domain }, UiContext: {}, request: { method, path } });
+            const rid = /\/record\/([\da-f]{24})\/?$/i.exec(path)?.[1];
+            Object.assign(h, { user, domain: { _id: domain }, args: { ...Object.fromEntries(q(query)), ...(rid ? { rid } : {}) },
+                UiContext: {}, request: { method, path } });
             h.context = { cookies: { get: (name: string) => name === perspectiveCookie ? token : undefined, set: vi.fn() }, originalPath: path, querystring: query };
             return h;
         };
@@ -108,6 +112,26 @@ describe('选手视角', () => {
         const manage = request(token, `/contest/${tid}/xcpcio-settings`, { method: 'post' });
         await emit('handler/create', manage, 'http');
         expect(manage.user).toBe(admin);
+    });
+    it('checks the native record target before assuming a participant identity for a page or socket', async () => {
+        const { store, emit, request, admin } = harness();
+        const token = await store.start(1, 'system', tid, 7, '星河');
+        const ownRecord = '1'.repeat(24), otherRecord = '2'.repeat(24);
+        vi.mocked(RecordModel.coll.findOne).mockImplementation(async (filter: any) =>
+            filter.domainId === 'system' && String(filter.contest) === tid && String(filter._id) === ownRecord ? { _id: ownRecord } as any : null);
+        for (const rid of [ownRecord, otherRecord]) {
+            for (const [page, transport] of [[request(token, `/d/system/record/${rid}`), 'http'],
+                [request(token, '/record-detail-conn', { query: `rid=${rid}` }), 'ws']] as const) {
+                await emit('handler/create', page, transport);
+                expect(page.user).toBe(rid === ownRecord ? state.team : admin);
+            }
+        }
+        const socket = request(token, '/record-detail-conn');
+        await emit('handler/create', socket, 'ws');
+        expect(socket.user).toBe(admin);
+        const widened = request(token, '/record-conn', { query: `tid=${tid}&allDomain=true` });
+        await emit('handler/create', widened, 'ws');
+        expect(widened.user).toBe(admin);
     });
     it('starts a view only for an attending team and ends it on exit', async () => {
         const { store, routes, request } = harness();

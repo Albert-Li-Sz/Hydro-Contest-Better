@@ -3,7 +3,7 @@ import { normalizeIp } from './onsite';
 import { ManageError } from './manage/users';
 
 export interface CollectSettings { enabled: boolean; networks: string[]; changedAt: Date }
-export interface CollectedIp { _id: string; uid: number; xcpcioCollect?: { contest: string; uid: number } }
+export interface CollectedIp { _id: string; uid: number; xcpcioCollect?: { contest: string; uid: number; verified?: boolean } }
 
 export const collectDeadline = (beginAt: Date) => beginAt.getTime() - 10 * 60_000;
 
@@ -52,14 +52,14 @@ export interface CollectBindings {
 
 /** Insert a new address, or conditionally reassign one that this contest previously collected. */
 export async function bindCollectedIp(bindings: CollectBindings, contest: string, ip: string, uid: number) {
-    const fields = { uid, xcpcioCollect: { contest, uid } };
+    const fields = { uid, xcpcioCollect: { contest, uid, verified: true } };
     for (let attempt = 0; attempt < 3; attempt++) {
         const old = await bindings.findOne({ _id: ip });
         if (!old) {
             try { await bindings.insertOne({ _id: ip, ...fields }); return; }
             catch (error) { if ((error as { code?: number }).code === 11000) continue; throw error; }
         }
-        if (old.uid === uid) return;
+        if (old.uid === uid && (old.xcpcioCollect?.contest !== contest || old.xcpcioCollect.uid !== uid || old.xcpcioCollect.verified)) return;
         if (old.xcpcioCollect?.contest !== contest || old.xcpcioCollect.uid !== old.uid) throw new ManageError('本机已有其他绑定，请联系管理员', 409);
         const result = await bindings.updateOne({ _id: ip, uid: old.uid, 'xcpcioCollect.contest': contest, 'xcpcioCollect.uid': old.uid }, { $set: fields });
         if (result.matchedCount) return;
