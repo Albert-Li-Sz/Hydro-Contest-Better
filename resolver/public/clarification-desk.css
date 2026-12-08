@@ -2,7 +2,6 @@
 #clarification-desk .data-table { table-layout: auto; }
 #clarification-desk .data-table td { white-space: normal; overflow-wrap: anywhere; }
 #desk-queue .desk-preview { max-width: 25rem; }
-#desk-queue .button[aria-current] { border-color: #387aac !important; color: #235f91; }
 #clarification-desk .desk-summary > button { margin-top: .75rem; }
 #clarification-desk textarea.textbox { height: auto; resize: vertical; }
 #clarification-desk .richmedia { overflow-wrap: anywhere; overflow-x: auto; }

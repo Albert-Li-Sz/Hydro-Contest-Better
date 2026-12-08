@@ -26,7 +26,7 @@ const contest = '/contest/demo';
 const screen = `${contest}/screen/preview0000000000000000000000000000000000000000`;
 const themed = [
     `${contest}/scoreboard/xcpcio-plus`, `${contest}/scoreboard/xcpcio-plus?view=audience&running=1`, `${contest}/perspective`, `${contest}/xcpcio-settings`, `${contest}/resolver`, `${contest}/screens`,
-    `${contest}/live`, `${contest}/live/capture`, `${contest}/monitor`, `${contest}/presence`, `${contest}/overview`, `${contest}/balloons`,
+    `${contest}/live`, `${contest}/live/capture`, `${contest}/monitor`, `${contest}/presence`, `${contest}/overview`, `${contest}/balloons`, `${contest}/submit-client`,
     '/manage/xcpcio-onsite', '/manage/xcpcio-logos', '/manage/xcpcio-users', '/manage/xcpcio-users#seats', '/manage/xcpcio-judges', '/manage/xcpcio-rejudge', '/manage/xcpcio-printers',
     `${contest}/clarification-desk`, ...['recordings', 'settings', 'tests'].map((tab) => `${contest}/live/capture#${tab}`),
     `${contest}/reactions/manage`, `${contest}/reactions/manage/layouts`, `${contest}/reactions`,
@@ -103,33 +103,62 @@ async function checkWorkspaceControls(page, where) {
         const messages = [];
         if (![...root.querySelectorAll('table')].some(visible)) messages.push('no visible data or settings table');
         for (const node of root.querySelectorAll('tbody > :not(tr), tr > :not(th):not(td)')) messages.push('invalid table child ' + node.tagName);
-        for (const node of root.querySelectorAll('a[href], button, summary, label.button')) {
+        for (const node of root.querySelectorAll('a[href]')) {
             if (!visible(node) || node.closest('.richmedia')) continue;
-            const css = getComputedStyle(node);
-            if (['Top', 'Right', 'Bottom', 'Left'].some(side => parseFloat(css['border' + side + 'Width']) < 1 || ['none', 'hidden'].includes(css['border' + side + 'Style'])))
-                messages.push('unframed action ' + (node.getAttribute('aria-label') || node.textContent.trim()));
-            if (node.matches('a[href]') && !node.matches('.button, .menu__link')) messages.push('inline link ' + node.textContent.trim());
+            if (!node.matches('.button, .menu__link')) messages.push('inline link ' + node.textContent.trim());
         }
         return messages;
     });
     for (const issue of issues) fail(where, issue);
 }
 
+async function checkNativeBorders(page, where) {
+    const differences = await page.locator('#install a.button, [data-section-nav] a.menu__link').evaluateAll(controls => {
+        return controls.flatMap(control => {
+            const reference = control.cloneNode(false);
+            document.body.append(reference);
+            const actual = getComputedStyle(control);
+            const native = getComputedStyle(reference);
+            const mismatch = ['Top', 'Right', 'Bottom', 'Left'].some(side =>
+                actual['border' + side + 'Width'] !== native['border' + side + 'Width']
+                || (native['border' + side + 'Width'] !== '0px' && actual['border' + side] !== native['border' + side]));
+            reference.remove();
+            return mismatch ? [control.textContent.trim()] : [];
+        });
+    });
+    check(where, !differences.length, 'borders differ from the Hydro theme: ' + differences.join(', '));
+}
+
 // Exercise each static category in its actual page, including shared panels and browser history.
 async function workspaceNavigation(browser, base) {
     const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
     try {
-        for (const route of ['overview', 'monitor', 'presence', 'results', 'resolver', 'xcpcio-settings', 'submit-client', 'rejudge-review', 'live']) {
-            const page = await open(context, base, contest + '/' + route, route);
+        await context.addInitScript(function hydroSmoothScrollNavigation() {
+            document.addEventListener('DOMContentLoaded', () => {
+                document.body.addEventListener('click', event => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    const href = event.target.closest('a')?.getAttribute('href');
+                    if (!/^#[^ ]+$/.test(href) || !document.getElementById(href.slice(1))) return;
+                    history.pushState({}, document.title, location.pathname + href);
+                    event.preventDefault();
+                });
+            });
+        });
+        for (const route of ['submit-client', 'overview', 'monitor', 'presence', 'results', 'resolver', 'xcpcio-settings', 'rejudge-review', 'live']) {
+            const page = await open(context, base, contest + '/' + route + '?theme=dark', route);
+            const pageUrl = page.url();
+            const timeOrigin = await page.evaluate(() => performance.timeOrigin);
             const menu = page.locator('nav[data-section-nav]');
             const entries = menu.locator('a[href^="#"]');
             const hashes = await entries.evaluateAll(links => links.map(link => link.hash));
             check(route, hashes.length > 1, 'missing category navigation');
             for (const [index, hash] of hashes.entries()) {
                 const item = menu.locator(`a[href="${hash}"]`);
-                if (index === 1) await item.press('Enter');
+                if (index === 1 && route !== 'submit-client') await item.press('Enter');
                 else await item.click();
-                await menu.locator(`[href="${hash}"][aria-current="page"]`).waitFor();
+                await menu.locator(`[href="${hash}"][aria-current="page"]`).waitFor({ timeout: 3000 });
+                check(route + hash, page.url() === pageUrl + hash, 'category navigation changed the page URL or query');
+                check(route + hash, await page.evaluate(() => performance.timeOrigin) === timeOrigin, 'category navigation reloaded the page');
                 const categories = await page.locator('[data-section-view]:visible').evaluateAll(nodes => nodes.map(n => n.dataset.sectionView));
                 check(route + hash, categories.length > 0 && categories.every(key => '#' + key === hash), 'wrong category visible');
                 await checkWorkspaceControls(page, route + hash);
@@ -137,6 +166,8 @@ async function workspaceNavigation(browser, base) {
             }
             await page.goBack();
             await menu.locator(`[href="${hashes.at(-2)}"][aria-current="page"]`).waitFor();
+            await page.goForward();
+            await menu.locator(`[href="${hashes.at(-1)}"][aria-current="page"]`).waitFor();
             await page.close();
         }
         const tools = [
@@ -165,6 +196,7 @@ async function sweep(browser, base) {
             const target = new URL(url, base);
             if (theme === 'dark') target.searchParams.set('theme', 'dark');
             const page = await open(context, base, target.pathname + target.search + target.hash, where);
+            if (target.pathname.endsWith('/submit-client')) await checkNativeBorders(page, where);
             if (target.pathname.endsWith('/control')) {
                 const key = target.hash || '#rules';
                 await page.locator('#control-nav a[aria-current="page"][href="' + key + '"]').waitFor();

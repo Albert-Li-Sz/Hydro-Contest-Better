@@ -6,17 +6,6 @@
 
 .xcpcio-workspace > .columns { min-width: 0; }
 
-:is(.xcpcio-workspace, .xcpcio-actions-scope, .xcpcio-manage:not(.xcpcio-control)) {
-  --xc-action-border: #8e9aa5;
-}
-.theme--dark :is(.xcpcio-workspace, .xcpcio-actions-scope, .xcpcio-manage:not(.xcpcio-control)) {
-  --xc-action-border: #85929e;
-}
-/* Hydro and the bundled widgets both ship borderless button variants. */
-:is(.xcpcio-workspace, .xcpcio-actions-scope, .xcpcio-manage:not(.xcpcio-control)) :is(button, .button, .menu__link, summary) {
-  border: 1px solid var(--xc-action-border) !important;
-  box-sizing: border-box;
-}
 :is(.xcpcio-workspace, .xcpcio-actions-scope, .xcpcio-manage:not(.xcpcio-control)) :is(button, .button, .menu__link, summary):focus-visible {
   outline: 2px solid #357eb6;
   outline-offset: 2px;
@@ -27,7 +16,6 @@
 .xcpcio-workspace aside .menu { padding: .5rem; }
 .xcpcio-workspace aside .menu__item { padding: .15rem; }
 .xcpcio-workspace aside .menu__link { display: block; width: 100%; padding: .45rem .7rem; text-align: left; line-height: 1.4; }
-.xcpcio-workspace aside .menu__link.active { border-color: #387aac !important; }
 :is(.xcpcio-workspace, .xcpcio-actions-scope, .xcpcio-manage) :is(.xcpcio-detail-table, .xp-form-table) {
   width: 100%; table-layout: auto;
 }

@@ -175,7 +175,7 @@ function renderQueue() {
         const button = element('button', '查看', 'button');
         button.type = 'button';
         button.dataset.question = row.id;
-        if (row.id === state.selected) { button.classList.add('active'); button.setAttribute('aria-current', 'true'); }
+        if (row.id === state.selected) { button.classList.add('primary'); button.setAttribute('aria-current', 'true'); }
         const { team, claim, reply } = row;
         const time = state.data.now - row.at;
         const label = [row.label, team.name, team.seat].filter(Boolean).join(' · ');

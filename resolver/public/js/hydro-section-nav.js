@@ -7,6 +7,12 @@ for (const menu of document.querySelectorAll('[data-section-nav]')) {
     const links = [...menu.querySelectorAll('a[href^="#"]')].filter(link => keys.has(link.hash.slice(1)));
     if (!links.length) continue;
 
+    // Let the browser emit hashchange. Hydro's body-level smooth-scroll handler uses pushState instead.
+    menu.addEventListener('click', event => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (links.includes(event.target.closest('a'))) event.stopPropagation();
+    });
+
     function show(key) {
         for (const view of views) view.hidden = view.dataset.sectionView !== key;
         for (const link of links) {
