@@ -1,13 +1,13 @@
 # Hydro Contest Better
 
-[![GitHub Release](https://img.shields.io/github/v/release/Albert-Li-Sz/Hydro-Contest-Better?label=release)](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.3.2)
+[![GitHub Release](https://img.shields.io/github/v/release/Albert-Li-Sz/Hydro-Contest-Better?label=release)](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.0)
 [自研代码与第三方许可](NOTICE)
 
 Hydro OJ 的 ACM 办赛插件。工作人员可以在 Hydro 内配置赛制与奖项、运行答疑和气球配送、录制选手机位、向大屏和 OBS 播出比赛。赛后可滚榜并导出成绩。
 
-[快速安装](#快速安装) · [比赛操作手册](https://albert-li-sz.github.io/Hydro-Contest-Better/) · [STUN 部署教程](https://albert-li-sz.github.io/Hydro-Contest-Better/#stun) · [媒体机安装教程](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html) · [版本下载](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.3.2)
+[快速安装](#快速安装) · [比赛操作手册](https://albert-li-sz.github.io/Hydro-Contest-Better/) · [STUN 部署教程](https://albert-li-sz.github.io/Hydro-Contest-Better/#stun) · [媒体机安装教程](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html) · [版本下载](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.0)
 
-**v1.3.2** 恢复 ICPC Live 原版导播台，并修复机位登记、选手视角、CCS 交题、大屏和采集等九项安全问题。升级后请从大屏管理页重新复制固定画面链接，使用反应视频的赛场需同步更新媒体机。[本版更新](docs/releases/v1.3.2.md)
+**v1.4.0** 把进程间通知的声明集中到一处，多进程部署下对账单、打印、采集和录像的变化照常送达。界面和操作与 v1.3.2 相同，按常规步骤升级即可。[本版更新](docs/releases/v1.4.0.md)
 
 ## 办赛功能
 
@@ -25,12 +25,12 @@ v1.2.0 取消了颁奖幻灯片和诚信复核，原页面和导出入口一并�
 
 **从带获奖证书功能的早期版本升级**　升级后首次启动 Hydro 时，插件会永久清除历届比赛的证书配置、签发记录和上传素材。旧领取链接和验真二维码随之失效。需要留档时，请在升级前备份证书数据。[备份范围](docs/usage.md#升级前备份证书数据)
 
-需要 Hydro 5.x 和 Node.js 22 或更高版本。用运行 Hydro 的系统账号下载并校验 v1.3.2 安装包。使用自定义 profile、容器或其他进程管理器时，请按部署方式选择安装步骤。[安装与升级图解](https://albert-li-sz.github.io/Hydro-Contest-Better/#install)
+需要 Hydro 5.x 和 Node.js 22 或更高版本。用运行 Hydro 的系统账号下载并校验 v1.4.0 安装包。使用自定义 profile、容器或其他进程管理器时，请按部署方式选择安装步骤。[安装与升级图解](https://albert-li-sz.github.io/Hydro-Contest-Better/#install)
 
 ```sh
-release=https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/download/v1.3.2
-package=hydro-scoreboard-xcpcio-plus-1.3.2.tgz
-mkdir -p hydro-contest-1.3.2 && cd hydro-contest-1.3.2
+release=https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/download/v1.4.0
+package=hydro-scoreboard-xcpcio-plus-1.4.0.tgz
+mkdir -p hydro-contest-1.4.0 && cd hydro-contest-1.4.0
 curl -fLO "$release/$package" && curl -fLO "$release/$package.sha256"
 sha256sum -c "$package.sha256" && tar -xzf "$package"
 ```
@@ -53,7 +53,7 @@ sha256sum -c "$package.sha256" && tar -xzf "$package"
 | 制作颁奖台本 | [赛后滚榜](https://albert-li-sz.github.io/Hydro-Contest-Better/#resolver) |
 | 复核重测结果、导出获奖名单或对接 CCS | [赛后滚榜](https://albert-li-sz.github.io/Hydro-Contest-Better/#resolver) · [成绩与导出](https://albert-li-sz.github.io/Hydro-Contest-Better/#results) · [CCS API](https://albert-li-sz.github.io/Hydro-Contest-Better/#integration) |
 
-媒体机是可选组件。在 **采集与播出 → 媒体机连接** 创建连接，将复制的 `HYDRO_MEDIA_CONNECTION` 写入媒体机的 `.env`，再用 Docker Compose 启动。插件 v1.3.2 配用媒体机镜像 `ghcr.io/albert-li-sz/reactions-generator-hydro:1.3.2`，支持 Linux amd64 和 arm64。[Compose 配置](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.compose.yaml)
+媒体机是可选组件。在 **采集与播出 → 媒体机连接** 创建连接，将复制的 `HYDRO_MEDIA_CONNECTION` 写入媒体机的 `.env`，再用 Docker Compose 启动。插件 v1.4.0 配用媒体机镜像 `ghcr.io/albert-li-sz/reactions-generator-hydro:1.3.2`，支持 Linux amd64 和 arm64；已部署的媒体机无需更新。[Compose 配置](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.compose.yaml)
 
 ## 开发与许可
 

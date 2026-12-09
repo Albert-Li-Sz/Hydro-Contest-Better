@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Readable } from 'node:stream';
-import type { Context, Tdoc } from 'hydrooj';
+import type { Context, RecordDoc, Tdoc } from 'hydrooj';
 import { identityBoard, schoolName } from '../board';
 import { accessObject, accountProperties, type AccessContext, endpointProperties, idProperties, project } from './access';
 import {
@@ -51,33 +51,30 @@ const objectIdAt = (ms: number) => new ObjectId(Math.floor(ms / 1000).toString(1
     const sources = new Map<string, { expires: number; value: Promise<CcsSource> }>();
     const writer = applyWriter(host, ctx, store, dependencies, loadCcsSource, { lookup: dependencies.webhookLookup, post: dependencies.webhookPost }, (key) => {
         sources.delete(key);
-        (ctx as unknown as { broadcast: (event: string, ...args: unknown[]) => void }).broadcast('xcpcio/ccs-invalidated', key);
+        ctx.broadcast('xcpcio/ccs-invalidated', key);
     });
     const version = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf8')).version as string;
     const settingsCollection = ctx.db.collection('xcpcio.enhanced.settings' as never) as unknown as {
         find: (filter: object) => { toArray: () => Promise<{ _id: string; settings?: { ccsApi?: boolean } }[]> };
     };
-    const on = ctx.on.bind(ctx) as unknown as (name: string, listener: (...args: any[]) => unknown) => () => void;
-    on('app/started', () => store.ensureIndexes().catch(() => null));
-    on('xcpcio/ccs-touch', (key: string) => { sources.delete(key); writer.touch(key); });
-    on('xcpcio/ccs-invalidated', (key: string) => { sources.delete(key); });
-    on('record/change', (rdoc: { domainId?: string; contest?: unknown }) => {
-        if (rdoc?.domainId && rdoc?.contest) sources.delete(contestKey(String(rdoc.domainId), String(rdoc.contest)));
-    });
-    for (const event of ['record/judge', VERDICT_CHANGED]) {
-        on(event, (rdoc: { domainId?: string; contest?: unknown }) => {
-            if (rdoc?.domainId && rdoc?.contest) sources.delete(contestKey(String(rdoc.domainId), String(rdoc.contest)));
-        });
-    }
-    on('contest/edit', (tdoc: { domainId?: string; docId?: unknown }) => {
+    const forgetContest = (doc: { domainId?: string; contest?: unknown }) => {
+        if (doc?.domainId && doc?.contest) sources.delete(contestKey(String(doc.domainId), String(doc.contest)));
+    };
+    ctx.on('app/started', () => store.ensureIndexes().catch(() => null));
+    ctx.on('xcpcio/ccs-touch', (key: string) => { sources.delete(key); writer.touch(key); });
+    ctx.on('xcpcio/ccs-invalidated', (key: string) => { sources.delete(key); });
+    ctx.on('record/change', forgetContest);
+    ctx.on('record/judge', forgetContest);
+    ctx.on(VERDICT_CHANGED, forgetContest);
+    ctx.on('contest/edit', (tdoc: { domainId?: string; docId?: unknown }) => {
         if (tdoc?.domainId && tdoc?.docId) sources.delete(contestKey(String(tdoc.domainId), String(tdoc.docId)));
     });
-    on('contest/del', (domainId: string, tid: unknown) => {
+    ctx.on('contest/del', (domainId: string, tid: unknown) => {
         const key = contestKey(String(domainId), String(tid));
         sources.delete(key);
         void store.deleteContest(String(domainId), String(tid)).catch(() => null);
     });
-    on('domain/delete', (domainId: string) => {
+    ctx.on('domain/delete', (domainId: string) => {
         const prefix = `${domainId}/`;
         for (const key of sources.keys()) if (key.startsWith(prefix)) sources.delete(key);
         void store.deleteDomain(String(domainId)).catch(() => null);
@@ -85,7 +82,7 @@ const objectIdAt = (ms: number) => new ObjectId(Math.floor(ms / 1000).toString(1
     const touch = (key: string) => {
         sources.delete(key);
         writer.touch(key);
-        (ctx as unknown as { broadcast: (event: string, ...args: unknown[]) => void }).broadcast('xcpcio/ccs-touch', key);
+        ctx.broadcast('xcpcio/ccs-touch', key);
     };
 
     // A verified password is remembered briefly: hashing it on every poll would be slow.
@@ -552,7 +549,9 @@ const objectIdAt = (ms: number) => new ObjectId(Math.floor(ms / 1000).toString(1
                     if (id !== null) await store.releaseId(key, 'submissions', id, `${rid}`);
                     throw error;
                 }
-                (ctx as any).broadcast('record/change', rdoc);
+                // Hydro's RecordDoc says a judged record carries its judger and time; this one was inserted
+                // unjudged and is broadcast that way, exactly as Hydro broadcasts a record it has just added.
+                ctx.broadcast('record/change', rdoc as unknown as RecordDoc);
                 const priority = await (RecordModel as any).submissionPriority(uid, 50);
                 await (RecordModel as any).judge(tdoc.domainId, rdoc, priority, { detail: false }, { type: 'judge', rejudge: false });
             } else {

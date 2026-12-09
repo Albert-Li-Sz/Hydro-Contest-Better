@@ -27,7 +27,6 @@ const exclude = <T extends object, K extends keyof T>(o: T, k: K) => { const { [
 export function applyRecording(ctx: Context, hooks: Hooks) {
     const store = new RecordingStore(ctx);
     const tests = recordingTests(ctx, store, hooks.send);
-    const on = ctx.on.bind(ctx) as unknown as (event: string, callback: (...args: any[]) => unknown) => void;
     const seatCache = new Map<string, { expires: number; value: Promise<Map<number, string>> }>();
     function currentSeats(tdoc: Tdoc) {
         const key = hooks.key(tdoc);
@@ -55,7 +54,7 @@ export function applyRecording(ctx: Context, hooks: Hooks) {
     }
     async function finish(clip: Clip, reason: string) {
         await store.finishClip(clip, reason);
-        (ctx as any).broadcast('xcpcio/recording-clip', clip.contestKey, clip.rid);
+        ctx.broadcast('xcpcio/recording-clip', clip.contestKey, clip.rid);
     }
     function request(clip: Clip, device: string) {
         hooks.send(device, { type: 'clip-request', rid: clip.rid, windowStartMs: clip.windowStart, windowEndMs: clip.windowEnd, priority: clip.priority, streams: Object.keys(clip.streams) });
@@ -90,7 +89,7 @@ export function applyRecording(ctx: Context, hooks: Hooks) {
         if (result.upsertedCount && online) request(clip, device._id);
         if (first) await store.clips.updateMany({ contestKey, pid: r.pid, rid: { $gt: rid }, firstSolve: true }, { $set: { firstSolve: false, priority: 1 } });
     }
-    on('record/judge', (r) => judged(r).catch(warn));
+    ctx.on('record/judge', (r) => judged(r).catch(warn));
     async function resume(tdoc: Tdoc, doc: CaptureDevice, uid: number, settings: CaptureSettings) {
         const contestKey = hooks.key(tdoc), now = Date.now();
         if (settings.recording.clips.enabled) {
@@ -395,7 +394,7 @@ export function applyRecording(ctx: Context, hooks: Hooks) {
     ctx.Route('contest_xcpcio_recordings_data', base + '/recordings/data', Data);
     ctx.Route('contest_xcpcio_recording_media', base + '/recordings/media/:id', Media);
     ctx.Route('contest_xcpcio_recording_tests', base + '/tests', TestPage);
-    on('app/started', async () => {
+    ctx.on('app/started', async () => {
         await store.ensureIndexes().catch(warn);
         await store.recoverAllocations().catch(warn);
         ctx.interval(() => { void store.recoverAllocations().catch(warn); }, 60000);
@@ -407,7 +406,7 @@ export function applyRecording(ctx: Context, hooks: Hooks) {
         })().catch(warn); }, 10000);
         if (!process.env.NODE_APP_INSTANCE || process.env.NODE_APP_INSTANCE === '0') ctx.interval(() => { void store.auditOrphans().catch(warn); }, 86400000);
     });
-    on('contest/del', (domain: string, tid: ObjectId) => store.deleteContest(`${domain}/${tid}`));
-    on('domain/delete', (domain: string) => store.deleteContest(new RegExp('^' + domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/')));
+    ctx.on('contest/del', (domain: string, tid: ObjectId) => store.deleteContest(`${domain}/${tid}`));
+    ctx.on('domain/delete', (domain: string) => store.deleteContest(new RegExp('^' + domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/')));
     return { teamFor, resume, disconnect, message };
 }

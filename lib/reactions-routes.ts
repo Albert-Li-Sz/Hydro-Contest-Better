@@ -55,8 +55,7 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
             ctx.db.collection('xcpcio.recording.clips' as never).createIndex({ contestKey: 1, state: 1, readyAt: 1 }),
         ]).catch((error) => console.warn('[xcpcio] 反应视频索引创建失败', error));
     });
-    const on = ctx.on.bind(ctx) as unknown as (event: string, listener: (key: string) => void) => void;
-    on('xcpcio/recording-clip', (key) => store.invalidate(key));
+    ctx.on('xcpcio/recording-clip', (key) => store.invalidate(key));
     ctx.on('contest/del', (d, id) => store.remove(`${d}/${id}`));
     ctx.on('domain/delete', async (domain) => {
         const pattern = new RegExp('^' + domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/');
@@ -78,7 +77,7 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
             await store.sync(tdoc, true);
     };
     ctx.on('record/judge', (rdoc) => reconcileFirstSolves(rdoc));
-    (ctx.on as unknown as (event: string, listener: (change: VerdictChange) => unknown) => void)(VERDICT_CHANGED, (change) => reconcileFirstSolves({
+    ctx.on(VERDICT_CHANGED, (change) => reconcileFirstSolves({
         domainId: change.domainId, contest: change.contest ? new ObjectId(String(change.contest)) : null, pid: change.pid,
     }, true).catch((error) => console.warn('[xcpcio] 反应视频一血重算失败', error)));
     deps.links?.add({

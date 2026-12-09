@@ -266,20 +266,19 @@ export function applyWriter(host: HydroApi, ctx: Context, store: CcsStore, depen
     }, 1000);
     timer.unref?.();
     // A submission or verdict in a CCS contest: look again soon rather than at the next slow tick.
-    const on = ctx.on.bind(ctx) as unknown as (name: string, listener: (...args: any[]) => unknown) => () => void;
-    on('record/change', (rdoc: { domainId?: string; contest?: unknown }) => {
+    ctx.on('record/change', (rdoc) => {
         if (!leader || !rdoc?.contest) return;
         const key = contestKey(String(rdoc.domainId), String(rdoc.contest));
         if (nextTick.has(key)) nextTick.set(key, Math.min(nextTick.get(key)!, Date.now() + 300));
     });
-    for (const event of ['record/judge', VERDICT_CHANGED]) {
-        on(event, (record: any) => {
-            if (!record?.contest) return;
-            const key = contestKey(String(record.domainId), String(record.contest));
-            if (nextTick.has(key)) nextTick.set(key, 0);
-        });
-    }
-    on('contest/edit', (tdoc: any) => {
+    const judgeSoon = (record: { domainId?: string; contest?: unknown }) => {
+        if (!record?.contest) return;
+        const key = contestKey(String(record.domainId), String(record.contest));
+        if (nextTick.has(key)) nextTick.set(key, 0);
+    };
+    ctx.on('record/judge', judgeSoon);
+    ctx.on(VERDICT_CHANGED, judgeSoon);
+    ctx.on('contest/edit', (tdoc) => {
         if (tdoc?.domainId && tdoc?.docId) nextTick.set(contestKey(tdoc.domainId, String(tdoc.docId)), 0);
         contestsCheckedAt = 0;
     });

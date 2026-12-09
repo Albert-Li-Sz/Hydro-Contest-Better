@@ -46,32 +46,30 @@ export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
     const raw = (name: string): any => ctx.db.collection(name as never);
     const devices = raw('xcpcio.live.capture');
     const configs = raw('xcpcio.live.capture.config');
-    const on = ctx.on.bind(ctx) as unknown as (name: string, listener: (...args: any[]) => unknown) => () => void;
-    on('app/started', async () => {
+    ctx.on('app/started', async () => {
         await Promise.all([
             devices.createIndex({ contestKey: 1, seat: 1 }),
             devices.createIndex({ contestKey: 1, teamUid: 1 }),
         ]).catch(() => null);
     });
-    on('contest/del', (domainId: string, tid: ObjectId) => {
+    ctx.on('contest/del', (domainId: string, tid: ObjectId) => {
         const contestKey = `${domainId}/${tid}`;
         mediaCache.delete(contestKey);
         promptCache.delete(contestKey);
         void Promise.all([devices.deleteMany({ contestKey }), configs.deleteOne({ _id: contestKey })]).catch(() => null);
     });
-    on('domain/delete', (domainId: string) => {
+    ctx.on('domain/delete', (domainId: string) => {
         const prefix = `${domainId}/`;
         for (const k of mediaCache.keys()) if (k.startsWith(prefix)) mediaCache.delete(k);
         for (const k of promptCache.keys()) if (k.startsWith(prefix)) promptCache.delete(k);
         const pattern = new RegExp(`^${domainId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`);
         void Promise.all([devices.deleteMany({ contestKey: pattern }), configs.deleteMany({ _id: pattern })]).catch(() => null);
     });
-    const broadcast = (envelope: CaptureEnvelope) => (ctx as unknown as { broadcast: (event: string, ...args: unknown[]) => void })
-        .broadcast('xcpcio/live-capture', envelope);
+    const broadcast = (envelope: CaptureEnvelope) => ctx.broadcast('xcpcio/live-capture', envelope);
     const relay = new CaptureRelay(broadcast);
     if (helpers.stunPort) ctx.effect(() => startStunServer(helpers.stunPort, (message) => console.warn(`[xcpcio capture] ${message}`)));
     const stunPort = helpers.stunPort;
-    on('xcpcio/live-capture', (envelope: CaptureEnvelope) => {
+    ctx.on('xcpcio/live-capture', (envelope: CaptureEnvelope) => {
         if (envelope && typeof envelope === 'object' && typeof envelope.id === 'string') relay.receive(envelope);
     });
 
@@ -581,7 +579,7 @@ export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
 
     /** Contest pages of a contestant whose contest captures: the prompt that opens the capture window. */
     const promptCache = new Map<string, { expires: number; value: Promise<CaptureSettings> }>();
-    on('handler/after', async (handler: Handler) => {
+    ctx.on('handler/after', async (handler: Handler) => {
         const tdoc = (handler.response?.body as { tdoc?: Tdoc } | undefined)?.tdoc;
         // 选手视角 (lib/perspective.ts): a manager looking through a team's eyes is not that team.
         if ((handler as { xcpcioPerspective?: unknown }).xcpcioPerspective) return;

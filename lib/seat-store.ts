@@ -34,7 +34,7 @@ export function createSeatStore(ctx: Context) {
     const raw = (name: string): any => ctx.db.collection(name as never);
     const ipLogins = raw(IP_LOGIN);
     const backups = raw('xcpcio.manage.seat.backups');
-    const broadcast = (event: string, ...args: unknown[]) => (ctx as unknown as { broadcast: (e: string, ...a: unknown[]) => void }).broadcast(event, ...args);
+    const broadcast = ctx.broadcast;
     // Account documents are cached by Hydro in every process.
     const forgetAccounts = () => broadcast('user/delcache', true);
 

@@ -359,12 +359,12 @@ export function applyResults(ctx: Context, dependencies: {
                 const judgeAt = rdoc.judgeAt || now;
                 await RecordModel.update(tdoc.domainId, rid, { status, score, judgeAt });
                 await ContestModel.updateStatus(tdoc.domainId, tdoc.docId, owner.uid, rid, owner.pid, { status, score, lang: rdoc.lang, subtasks: rdoc.subtasks });
-                (ctx.broadcast as (event: string, ...args: unknown[]) => void)(VERDICT_CHANGED, verdictChange(rdoc, status, score));
+                ctx.broadcast(VERDICT_CHANGED, verdictChange(rdoc, status, score));
                 await items.updateOne({ _id: latest.get(change.rid) }, restore
                     ? { $set: { restored: { at: now, by: this.user._id }, reapplied: null } }
                     : { $set: { restored: null, reapplied: { at: now, by: this.user._id } } });
             }
-            (ctx.broadcast as any)('xcpcio/ccs-touch', `${tdoc.domainId}/${tdoc.docId}`);
+            ctx.broadcast('xcpcio/ccs-touch', `${tdoc.domainId}/${tdoc.docId}`);
             return { updated: chosen.length };
         }
 

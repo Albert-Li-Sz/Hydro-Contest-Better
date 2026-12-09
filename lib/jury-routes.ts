@@ -99,7 +99,7 @@ export function applyJuryRoutes(ctx: Context, dependencies: {
     });
     async function record(tdoc: Tdoc, entry: Parameters<typeof store.log>[1]) {
         await store.log(tdoc, entry);
-        (ctx.broadcast as (event: string, ...args: unknown[]) => void)('xcpcio/ccs-touch', idFor(scopeFor(tdoc)));
+        ctx.broadcast('xcpcio/ccs-touch', idFor(scopeFor(tdoc)));
     }
 
     /** 批量重测 with 暂缓公布: the problems wait for the jury's approval on this page. */
@@ -232,7 +232,7 @@ export function applyJuryRoutes(ctx: Context, dependencies: {
                 const judgeAt = rdoc.judgeAt || new Date();
                 await RecordModel.update(this.tdoc.domainId, rid, { status, score, judgeAt });
                 await ContestModel.updateStatus(this.tdoc.domainId, this.tdoc.docId, owner.uid, rid, rdoc.pid, { status, score, lang: rdoc.lang, subtasks: rdoc.subtasks });
-                (ctx.broadcast as (event: string, ...args: unknown[]) => void)(VERDICT_CHANGED, verdictChange(rdoc, status, score));
+                ctx.broadcast(VERDICT_CHANGED, verdictChange(rdoc, status, score));
                 await record(this.tdoc, { action: 'verdict', text: `${this.label(rdoc.pid)} 题提交 ${payload.rid.slice(-6)}：${before} → ${choice[1]}`, reason, by: this.user._id, rid: payload.rid });
             });
             this.response.body = { ok: true };

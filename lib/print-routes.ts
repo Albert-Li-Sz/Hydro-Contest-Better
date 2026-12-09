@@ -91,8 +91,7 @@ export function applyPrintServers(ctx: Context, dependencies: { receipts?: Recei
     const servers = raw('xcpcio.print.servers');
     const config = raw('xcpcio.print.config');
     const documents = raw('document');
-    const on = ctx.on.bind(ctx) as unknown as (name: string, listener: (...args: any[]) => unknown) => () => void;
-    on('app/started', async () => {
+    ctx.on('app/started', async () => {
         await documents.createIndex({ docType: 1, status: 1, _id: 1 }, { partialFilterExpression: { docType: TYPE_CONTEST_PRINT } }).catch(() => null);
     });
 
@@ -196,8 +195,8 @@ export function applyPrintServers(ctx: Context, dependencies: { receipts?: Recei
     // The management page listens on a socket and reloads when the queue or a print server
     // changes; Hydro's broadcast reaches the sockets in every process (PM2 cluster included).
     const sockets = new Set<PrintersSocketHandler>();
-    const changed = () => (ctx as unknown as { broadcast: (event: string, ...args: unknown[]) => void }).broadcast('xcpcio/print-changed');
-    (ctx.on as unknown as (name: string, listener: () => void) => void)('xcpcio/print-changed', () => {
+    const changed = () => ctx.broadcast('xcpcio/print-changed');
+    ctx.on('xcpcio/print-changed', () => {
         for (const socket of sockets) socket.send({ type: 'changed' });
     });
     // A contestant's print request (Hydro's own handler, model/contest.ts addPrintTask).

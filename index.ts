@@ -1,6 +1,7 @@
 // Derived from hydro-dev/Hydro/packages/scoreboard-xcpcio (AGPL-3.0-or-later).
 import fs from 'node:fs';
 import path from 'node:path';
+import './lib/events';
 import {
     ContestModel, Context, ForbiddenError, getAlphabeticId, Handler, NotFoundError, ObjectId,
     param, PERM, PRIV, Schema, STATUS, Tdoc, Types, UserModel, ValidationError,
@@ -177,18 +178,18 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
     if (!setTimeZone(config.timeZone)) ctx.logger('xcpcio').warn('timeZone %s is not a known IANA time zone; using Asia/Shanghai', config.timeZone);
     const collection = ctx.db.collection('xcpcio.enhanced.settings');
     const settingsKey = (domainId: string, contestId: string) => `${domainId}/${contestId}`;
+    // Every request reads the saved settings anyway; their save time versions the cache, so a
+    // save handled by another Hydro process invalidates this one's entry too.
+    const settingsVersion = new WeakMap<BoardSettings, number>();
     const loadSettings = async (tdoc: Tdoc) => {
         const doc = await collection.findOne({ _id: settingsKey(tdoc.domainId, `${tdoc.docId}`) });
         const settings = normalizeSettings(doc?.settings || { ...defaultSettings, publicAccess: !!config.publicByDefault });
         settingsVersion.set(settings, doc?.updatedAt ? new Date(doc.updatedAt).getTime() : 0);
         return settings;
     };
-    // Every request reads the saved settings anyway; their save time versions the cache, so a
-    // save handled by another Hydro process invalidates this one's entry too.
-    const settingsVersion = new WeakMap<BoardSettings, number>();
     // Poll cache shared by anonymous and authenticated scoreboard viewers (short TTL, invalidated on ccs-touch).
     const publicCache = new Map<string, { expires: number, body: Promise<BoardData> }>();
-    (ctx.on as (event: string, handler: (contest: string) => void) => unknown)('xcpcio/ccs-touch', (contest) => {
+    ctx.on('xcpcio/ccs-touch', (contest) => {
         for (const key of publicCache.keys()) if (key.startsWith(`${contest}@`)) publicCache.delete(key);
     });
     ctx.on('contest/del', (domainId, tid) => {
@@ -202,8 +203,11 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
         void collection.deleteMany({ _id: new RegExp(`^${domainId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`) }).catch(() => null);
     });
     ctx.on('app/started', () => {
-        void (collection as unknown as { createIndex?: (k: object, o?: object) => Promise<unknown> })
-            .createIndex?.({ 'settings.ccsApi': 1 }, { partialFilterExpression: { 'settings.ccsApi': true } }).catch(() => null);
+        // The collection double in tests has no indexes; production's mongodb collection does.
+        void collection.createIndex?.(
+            { 'settings.ccsApi': 1 },
+            { partialFilterExpression: { 'settings.ccsApi': true } },
+        ).catch(() => null);
     });
     const publicTtl = Math.min(5000, Math.floor(config.refreshInterval / 2));
     const authTtl = Math.min(2000, publicTtl);
@@ -307,7 +311,7 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
             { $set: { settings, updatedBy: uid, updatedAt: new Date(), unlockCheckAt: unfreezeAt(tdoc, settings.autoUnfreezeMinutes) } },
             { upsert: true },
         );
-        (ctx.broadcast as any)('xcpcio/ccs-touch', settingsKey(tdoc.domainId, `${tdoc.docId}`));
+        ctx.broadcast('xcpcio/ccs-touch', settingsKey(tdoc.domainId, `${tdoc.docId}`));
         return settings;
     };
 

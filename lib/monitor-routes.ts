@@ -68,11 +68,10 @@ export function applyMonitor(ctx: Context) {
         newTask?: (task: Record<string, unknown>) => Promise<unknown>;
     };
     const connections = new WeakMap<object, string>();
-    const on = ctx.on.bind(ctx) as unknown as (name: string, listener: (...args: any[]) => unknown) => () => void;
-    on('app/started', async () => {
+    ctx.on('app/started', async () => {
         await shared.createIndex?.({ updateAt: 1 }, { expireAfterSeconds: 600 }).catch(() => null);
     });
-    on('connection/active', (handler: JudgeConnection) => {
+    ctx.on('connection/active', (handler: JudgeConnection) => {
         if (handler?.category !== '#judge' && handler?.constructor?.name !== 'JudgeConnectionHandler') return;
         if (typeof handler.message !== 'function' || typeof handler.newTask !== 'function') return;
         const id = `${processKey}:${Math.random().toString(36).slice(2, 10)}`;
@@ -96,16 +95,16 @@ export function applyMonitor(ctx: Context) {
             }
         };
     });
-    on('connection/close', (handler: object) => {
+    ctx.on('connection/close', (handler: object) => {
         const id = connections.get(handler);
         if (id) tracker.disconnect(id);
     });
-    on('record/change', (rdoc: Record<string, any>) => {
+    ctx.on('record/change', (rdoc: Record<string, any>) => {
         if (!rdoc || !localJudge()) return;
         const info = taskInfo({ ...rdoc, rid: rdoc._id });
         if (info) tracker.builtinChange(info, rdoc.status, Array.isArray(rdoc.testCases) ? rdoc.testCases.length : 0, typeof rdoc.progress === 'number' ? rdoc.progress : null);
     });
-    on('record/judge', (rdoc: Record<string, any>) => {
+    ctx.on('record/judge', (rdoc: Record<string, any>) => {
         if (!rdoc || !localJudge()) return;
         const info = taskInfo({ ...rdoc, rid: rdoc._id });
         if (info) tracker.builtinFinish(info, { status: rdoc.status, time: rdoc.time, memory: rdoc.memory });

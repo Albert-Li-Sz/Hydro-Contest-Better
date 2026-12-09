@@ -133,8 +133,7 @@ export function applyBalloons(ctx: Context, dependencies: {
     const balloons = raw('xcpcio.balloons');
     const printServers = raw('xcpcio.print.servers');
     const hydroBalloons = raw('contest.balloon');
-    const on = ctx.on.bind(ctx) as unknown as (name: string, listener: (...args: any[]) => unknown) => () => void;
-    on('app/started', async () => {
+    ctx.on('app/started', async () => {
         await balloons.createIndex({ key: 1 }, { unique: true }).catch(() => null);
         await balloons.createIndex({ contest: 1, seq: 1 }).catch(() => null);
         await balloons.createIndex({ 'ticket.status': 1, contest: 1, seq: 1 }).catch(() => null);
@@ -317,9 +316,9 @@ export function applyBalloons(ctx: Context, dependencies: {
         const key = `${rdoc.domainId}/${rdoc.contest}`;
         if ((await enabledKeys().catch(() => new Set<string>())).has(key)) schedule(key);
     };
-    on('record/judge', judged);
+    ctx.on('record/judge', judged);
     // A verdict changed by hand gives or takes a balloon too.
-    on(VERDICT_CHANGED, judged);
+    ctx.on(VERDICT_CHANGED, judged);
     // Everything else (events another process missed, the freeze and its end): every few seconds while it matters.
     const sweeper = setInterval(async () => {
         try {
@@ -344,7 +343,7 @@ export function applyBalloons(ctx: Context, dependencies: {
         for (const timer of scheduled.values()) clearTimeout(timer);
         scheduled.clear();
     });
-    on('contest/del', (domainId: string, tid: ObjectId) => {
+    ctx.on('contest/del', (domainId: string, tid: ObjectId) => {
         const key = `${domainId}/${tid}`;
         const timer = scheduled.get(key);
         if (timer) { clearTimeout(timer); scheduled.delete(key); }
@@ -352,7 +351,7 @@ export function applyBalloons(ctx: Context, dependencies: {
         enabled.at = 0;
         void Promise.all([settingsColl.deleteOne({ _id: key }), balloons.deleteMany({ contest: key })]).catch(() => null);
     });
-    on('domain/delete', (domainId: string) => {
+    ctx.on('domain/delete', (domainId: string) => {
         const pattern = new RegExp(`^${domainId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`);
         enabled.at = 0;
         void Promise.all([settingsColl.deleteMany({ _id: pattern }), balloons.deleteMany({ domainId })]).catch(() => null);

@@ -72,8 +72,7 @@ export function applyManage(ctx: Context, dependencies: {
     // Hydro's own collections without typings for these fields; queries mirror Hydro's models.
     const raw = (name: string): any => ctx.db.collection(name as never);
     const rulesColl = raw('xcpcio.manage.judges');
-    const broadcast = (event: string, ...args: unknown[]) => (ctx as unknown as { broadcast: (e: string, ...a: unknown[]) => void }).broadcast(event, ...args);
-    const on = ctx.on.bind(ctx) as unknown as (name: string, listener: (...args: any[]) => unknown) => () => void;
+    const broadcast = ctx.broadcast;
     const forgetUser = (udoc: unknown) => (UserModel as unknown as { _deleteUserCache?: (doc: unknown) => void })._deleteUserCache?.(udoc);
     const seats = createSeatStore(ctx);
     applyIpLoginGuard(ctx);
@@ -573,12 +572,12 @@ export function applyManage(ctx: Context, dependencies: {
     }
     const reload = () => { loadRules().catch(() => null); };
     reload();
-    on('xcpcio/judge-rules', reload);
+    ctx.on('xcpcio/judge-rules', reload);
     const refresher = setInterval(reload, RULES_REFRESH_MS);
     refresher.unref?.();
     ctx.effect(() => () => clearInterval(refresher));
 
-    on('connection/active', (handler: JudgeConnection) => {
+    ctx.on('connection/active', (handler: JudgeConnection) => {
         if (handler?.category !== '#judge' && handler?.constructor?.name !== 'JudgeConnectionHandler') return;
         if (typeof handler.message !== 'function') return;
         daemons.set(handler, emptyDaemonConfig());
@@ -592,7 +591,7 @@ export function applyManage(ctx: Context, dependencies: {
             return result;
         };
     });
-    on('connection/close', (handler: JudgeConnection) => { daemons.delete(handler); });
+    ctx.on('connection/close', (handler: JudgeConnection) => { daemons.delete(handler); });
 
     async function judgeAccounts() {
         return UserModel.coll.find({ _id: { $gte: 2 }, priv: { $bitsAllSet: PRIV_JUDGE, $ne: -1 } })
@@ -746,7 +745,7 @@ export function applyManage(ctx: Context, dependencies: {
     // Every rejudge run is kept: the job, and each record's result before and (once judged again) after.
     const jobs = raw('xcpcio.manage.rejudge.jobs');
     const items = raw('xcpcio.manage.rejudge.items');
-    on('app/started', async () => {
+    ctx.on('app/started', async () => {
         await Promise.all([
             jobs.createIndex({ createdAt: -1 }),
             items.createIndex({ job: 1, _id: 1 }),
@@ -754,7 +753,7 @@ export function applyManage(ctx: Context, dependencies: {
         ]).catch(() => null);
     });
     // Hydro fires record/judge in the process that judged the record, after the new result is saved.
-    on('record/judge', async (rdoc: { _id?: unknown; status?: number; score?: number; rejudged?: boolean } | null) => {
+    ctx.on('record/judge', async (rdoc: { _id?: unknown; status?: number; score?: number; rejudged?: boolean } | null) => {
         if (!rdoc?._id || !rdoc.rejudged || typeof rdoc.status !== 'number' || !isFinalStatus(rdoc.status)) return;
         try {
             // The latest job holding this record gets the result; an older one still waiting reads it lazily.

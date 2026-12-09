@@ -96,7 +96,7 @@ export function applyLive(ctx: Context, dependencies: {
     // Each Hydro process (PM2 cluster) has its own hubs; changes are announced to the others.
     const instance = randomUUID();
     const announce = (contestKey: string, kind: LiveSyncKind, payload?: unknown) => {
-        (ctx as unknown as { broadcast: (event: string, ...args: unknown[]) => void }).broadcast('xcpcio/live-sync', contestKey, kind, instance, payload);
+        ctx.broadcast('xcpcio/live-sync', contestKey, kind, instance, payload);
     };
     const closeRevoked = (contestKey: string, token: string) => {
         for (const connection of overlays.get(contestKey) || []) if (connection.token !== token) connection.close();

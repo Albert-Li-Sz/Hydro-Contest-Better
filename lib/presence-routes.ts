@@ -33,14 +33,13 @@ export function applyPresence(ctx: Context, links: ContestLinks<Tdoc>) {
     const records = ctx.db.collection('xcpcio.presence');
     const raw = (name: string): any => ctx.db.collection(name as never);
     const seats = createSeatStore(ctx);
-    const on = ctx.on.bind(ctx) as unknown as (name: string, listener: (...args: any[]) => unknown) => () => void;
-    on('app/started', async () => {
+    ctx.on('app/started', async () => {
         await records.createIndex({ contest: 1 }).catch(() => null);
     });
-    on('contest/del', (domainId: string, tid: ObjectId) => {
+    ctx.on('contest/del', (domainId: string, tid: ObjectId) => {
         void records.deleteMany({ contest: `${domainId}/${tid}` }).catch(() => null);
     });
-    on('domain/delete', (domainId: string) => {
+    ctx.on('domain/delete', (domainId: string) => {
         void records.deleteMany({ contest: new RegExp(`^${domainId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`) }).catch(() => null);
     });
 
@@ -90,7 +89,7 @@ export function applyPresence(ctx: Context, links: ContestLinks<Tdoc>) {
     }
 
     // Every contest page a participant opens counts as a report, and carries the reporting script.
-    on('handler/after', async (handler: Handler) => {
+    ctx.on('handler/after', async (handler: Handler) => {
         const tdoc = (handler.response?.body as { tdoc?: Tdoc } | undefined)?.tdoc;
         // 选手视角 (lib/perspective.ts): a manager looking through a team's eyes is not that team.
         if ((handler as { xcpcioPerspective?: unknown }).xcpcioPerspective) return;
