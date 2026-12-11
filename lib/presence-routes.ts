@@ -182,6 +182,7 @@ export function applyPresence(ctx: Context, links: ContestLinks<Tdoc>) {
             if (!tdoc) throw new NotFoundError('Contest not found');
             this.checkPriv(PRIV.PRIV_USER_PROFILE);
             if (!this.user.own(tdoc)) this.checkPerm(PERM.PERM_EDIT_CONTEST);
+            if (tdoc.rule !== 'acm') throw new NotFoundError('机位监控仅支持 ACM 比赛');
             this.tdoc = tdoc;
         }
     }

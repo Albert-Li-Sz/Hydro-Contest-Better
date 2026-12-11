@@ -94,7 +94,8 @@ function edit(row) {
             if (rank.value) entry.rank = rank.value === 'yes';
             const data = await post('import_onsite', { rows: [entry], contests: contestKeys(picker), ...(row ? { editUid: row.uid, ips: addresses } : {}) });
             if (!data.valid) throw new Error(data.rows.find(r => r.error)?.error || '保存失败');
-            search.value = entry.id; page = 1; await refresh(); notify(status, '账号已保存');
+            if (!row) { search.value = entry.id; page = 1; }
+            await refresh(); notify(status, '账号已保存');
         } });
 }
 function remove(row) {
@@ -118,9 +119,9 @@ async function refresh() {
             body.append(el('tr', {}, el('td', {}, el('strong', { text: r.name }), el('div', { class: 'manage-small', text: r.id })),
                 el('td', {}, el('span', { text: r.displayName || '—' }), el('div', { class: 'manage-small', text: [r.school, ...r.members].filter(Boolean).join(' · ') })),
                 el('td', {}, el('span', { text: r.seat || '—' }), el('div', { class: 'manage-small', text: r.ips.join('、') })),
-                el('td', { text: registrations.join('、') || '—' }), el('td', {}, change, del)));
+                el('td', { text: registrations.join('、') || '—' }), el('td', { class: 'col-actions manage-nowrap' }, change, del)));
         }
-        table.replaceChildren(data.rows.length ? el('table', { class: 'data-table' }, el('thead', {}, el('tr', {}, ...['账号 / 编号', '队伍', '座位 / IP', '已报名比赛', '操作'].map(text => el('th', { text })))), body) : el('p', { text: search.value ? '没有匹配的账号' : '暂无 Onsite 账号' }));
+        table.replaceChildren(data.rows.length ? el('table', { class: 'data-table' }, el('thead', {}, el('tr', {}, ...['账号 / 编号', '队伍', '座位 / IP', '已报名比赛'].map(text => el('th', { text })), el('th', { class: 'col-actions', text: '操作' }))), body) : el('p', { text: search.value ? '没有匹配的账号' : '暂无 Onsite 账号' }));
         const prev = button('上一页', () => { page--; refresh(); }), next = button('下一页', () => { page++; refresh(); });
         prev.disabled = page <= 1; next.disabled = page >= data.pages;
         pager.replaceChildren(prev, el('span', { text: page + ' / ' + data.pages + ' 页，共 ' + data.total + ' 个账号' }), next);

@@ -194,9 +194,13 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
                 { number: 2, builtin: false, state: 'offline', online: false, active: 0, concurrency: 4, judged5: 0, systemErrors15: 1 },
             ] };
             else {
-                const seats = new Map(data.teams.map((team, i) => [team.team_id, `${String.fromCharCode(65 + Math.floor(i / 8))}-${String(i % 8 + 1).padStart(2, '0')}`]));
+                const seats = settings.showIdentity
+                    ? new Map(data.teams.map((team, i) => [team.team_id, `${String.fromCharCode(65 + Math.floor(i / 8))}-${String(i % 8 + 1).padStart(2, '0')}`]))
+                    : undefined;
+                const visibleData: BoardData = settings.showIdentity
+                    ? data : { ...data, teams: data.teams.map(({ organization: _org, ...team }) => team) };
                 const locked = url.searchParams.get('phase') === 'frozen';
-                const frozen = locked ? { ...data, contest: { ...data.contest, frozen_time: 4 * 3600 } } : data;
+                const frozen = locked ? { ...visibleData, contest: { ...visibleData.contest, frozen_time: 4 * 3600 } } : visibleData;
                 // As index.ts applyBoardRules: ?running=1 is before the freeze, where the CCPC board hides labels.
                 const source = standingsTypes.has(type) && settings.ccpcBoard.enabled && url.searchParams.get('running') === '1' && !locked
                     ? hideProblemLabels(frozen, settings.ccpcBoard) : frozen;
@@ -207,6 +211,8 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
                     firstSolve: rules.firstSolve, unofficialFirstSolve: rules.unofficialFirstSolve, tieBreak: rules.tieBreak,
                 });
                 try {
+                    if (type === 'floor' && !settings.showIdentity) throw new ScreenError('请先开启“向所有观众显示学校”后再展示赛场平面图');
+                    if (type === 'logo-wall' && !projection.contest.organizations.length) throw new ScreenError('暂无可展示的学校，请检查公开榜的学校显示设置');
                     if (type === 'balloons' && source.hiddenFrom !== undefined) throw new ScreenError('封榜前隐藏题号时不显示气球配送图');
                     payload = screenProjection(type, item, projection, source.submissions.filter((row) => row.status === 'CORRECT').slice(-5)
                         .map((row) => ({ teamId: row.team_id, problemId: String(row.problem_id), submissionId: row.submission_id })));

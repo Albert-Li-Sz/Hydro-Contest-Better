@@ -161,7 +161,7 @@ export function applyResolver(ctx: Context, dependencies: {
             const photo = await openings.get(domainId + '/' + tid, file);
             if (!photo) throw new NotFoundError('开场照片不存在');
             this.response.addHeader('Cache-Control', 'private, max-age=86400');
-            this.response.type = 'image/jpeg';
+            this.response.type = photo.mime;
             this.response.body = imageBytes(photo.data);
         }
     }

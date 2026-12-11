@@ -26,8 +26,9 @@
 #hydro-resolver-config .section__footer.resolver-actions { margin-top:0; }
 #hydro-resolver-config .resolver-actions .button { margin:0; }
 #hydro-resolver-config .resolver-session-table { overflow-x:auto; }
+#hydro-resolver-config.resolver-config .data-table { table-layout:auto; }
 #hydro-resolver-config .resolver-session-table .resolver-actions { flex-wrap:nowrap; margin:0; }
-#hydro-resolver-config .resolver-session-table .button { white-space:nowrap; }
+#hydro-resolver-config .resolver-session-table .button { flex:none; white-space:nowrap; }
 #hydro-resolver-config .resolver-session { display:flex; align-items:center; gap:12px; padding:12px 0; }
 #hydro-resolver-config .resolver-session + .resolver-session { border-top:1px solid #8883; }
 #hydro-resolver-config .resolver-session-info { flex:1; min-width:0; }
@@ -41,8 +42,8 @@
   #hydro-resolver-config .resolver-session { flex-wrap:wrap; }
   #hydro-resolver-config .resolver-session-info { flex-basis:100%; }
 }
-#hydro-resolver-config label.checkbox { display:flex; align-items:center; gap:8px; }
-#hydro-resolver-config label.checkbox input { margin:0; flex:none; }
+#hydro-resolver-config label.checkbox { display:inline-flex !important; align-items:center; gap:8px; margin-inline-end:1rem !important; }
+#hydro-resolver-config label.checkbox input { display:inline-block; margin:0 !important; flex:none; }
 #hydro-resolver-config dialog:not(.dialog) { border:0; padding:24px; max-width:calc(100vw - 32px); background:#fff; color:inherit; box-shadow:0 4px 24px #0003; }
 #hydro-resolver-config dialog:not(.dialog)::backdrop { background:#0008; }
 #hydro-resolver-config dialog:not(.dialog) h2 { font-size:18px; margin-bottom:16px; }
@@ -60,7 +61,8 @@
   min-width: min(31.25rem, calc(100vw - 2rem)); max-width: min(56.25rem, calc(100vw - 2rem));
   max-height: calc(100vh - 2rem); overflow: auto;
 }
-#hydro-resolver-config dialog.dialog .dialog__action { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+#hydro-resolver-config dialog.dialog .dialog__action { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+#hydro-resolver-config dialog.dialog .dialog__action .button { margin: 0; }
 #hydro-resolver-config dialog.dialog .dialog__action .manage-spacer { flex: 1; }
 #hydro-resolver-config :is(#screen-preview, #device-thumb-dialog) .dialog__content { max-width: none; min-width: 0; padding: 24px; }
 #hydro-resolver-config :is(#screen-preview, #device-thumb-dialog) .dialog__body { min-height: 0; margin: 0; }

@@ -45,6 +45,7 @@ vi.mock('hydrooj', () => {
             get: vi.fn(async (domainId: string, tid: any) => ({ ...state.contest, domainId, docId: tid })),
             getStatus: vi.fn(async (_domain: string, _tid: any, uid: number) => state.entries.find(entry => entry.uid === uid)),
             getMultiStatus: vi.fn(() => { const cursor: any = { project: () => cursor, toArray: async () => state.entries }; return cursor; }),
+            getMultiBalloon: vi.fn(() => { const cursor: any = { project: () => cursor, toArray: async () => [] }; return cursor; }),
             isDone: () => state.ended, isLocked: () => state.locked,
             canShowScoreboard(this: any, tdoc: any, allowPermOverride = true) { return state.started || (allowPermOverride && (this.user.own(tdoc) || this.user.hasPerm(2n))); },
         },
@@ -76,7 +77,7 @@ function setup(saved = new Map<string, any>(), config: Record<string, unknown> =
     const ctx: any = {
         db: { collection: (name: string) => (name === 'status' ? { find: () => ({ toArray: async () => state.judges }) }
             : name.startsWith('xcpcio.resolver.') || name.startsWith('xcpcio.ccs.') || name.startsWith('xcpcio.screens') || name.startsWith('xcpcio.live')
-            || name === 'xcpcio.presence' || name === 'iplogin' || name === 'user' || name === 'vuser' ? resolverDb.db.collection(name as any) : collection) },
+            || name.startsWith('xcpcio.reactions.') || name === 'xcpcio.presence' || name === 'iplogin' || name === 'user' || name === 'vuser' ? resolverDb.db.collection(name as any) : collection) },
         Route: (name: string, _path: string, handler: any) => { routes.set(name, handler); },
         Connection: (name: string, _path: string, handler: any) => { routes.set(name, handler); },
         withHandlerClass: vi.fn(),
@@ -674,13 +675,14 @@ describe('Hydro Resolver routes', () => {
         const upload = app.resolver('_opening_edit');
         upload.user.own = () => true;
         await upload.prepare('system', tid());
-        const file = fs.readFileSync(path.join(__dirname, '../resolver/public/assets/reaction-template/landscape-demo.jpg'));
+        const file = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jBZkAAAAASUVORK5CYII=', 'base64');
         await upload.post('system', file.toString('base64'));
         const id = upload.response.body.url.split('/').pop();
         await upload.post('system');
         expect(upload.response.body.url).toBeNull();
         const view = app.resolver('_opening');
         await view.get('system', tid(), id);
+        expect(view.response.type).toBe('image/png');
         expect(view.response.body).toEqual(file);
         await expect(view.get('other', tid(), id)).rejects.toThrow();
     });
@@ -1263,5 +1265,138 @@ describe('闭幕式观众与设备路由', () => {
         await bound.get(); expect(bound.response.body).toEqual({ paired: false });
         await fixed.prepare('system', tid, token, 'scoreboard'); await fixed.get('system');
         expect(fixed.response.body.type).toBe('scoreboard');
+    });
+    it('rejects non-ACM contests on presence management routes', async () => {
+        const app = setup(); await app.init();
+        const presence = app.presence(); presence.user.own = () => true;
+        state.contest.rule = 'oi';
+        await expect(presence.prepare('system', state.contest.docId)).rejects.toThrow('ACM');
+    });
+    it('retries concurrent control board patches via revision CAS without losing updates', async () => {
+        const docs = new Map<string, any>();
+        let reads = 0;
+        let release!: () => void;
+        const bothRead = new Promise<void>((resolve) => { release = resolve; });
+        const settingsCol = {
+            distinct: async () => [],
+            findOne: async ({ _id }: { _id: string }) => {
+                const snap = structuredClone(docs.get(_id) ?? null);
+                reads++;
+                if (reads === 2) release();
+                if (reads <= 2) await bothRead;
+                return snap;
+            },
+            insertOne: async (doc: any) => {
+                if (docs.has(doc._id)) throw Object.assign(new Error('duplicate'), { code: 11000 });
+                docs.set(doc._id, structuredClone(doc));
+            },
+            updateOne: async (filter: any, { $set }: any) => {
+                const current = docs.get(filter._id);
+                if (!current) return { matchedCount: 0, modifiedCount: 0 };
+                if ('revision' in filter && typeof filter.revision === 'number' && current.revision !== filter.revision) return { matchedCount: 0, modifiedCount: 0 };
+                docs.set(filter._id, { ...current, ...structuredClone($set) });
+                return { matchedCount: 1, modifiedCount: 1 };
+            },
+            find: () => { const cursor: any = { project: () => cursor, sort: () => cursor, limit: () => cursor, toArray: async () => [] }; return cursor; },
+            deleteOne: async () => {},
+        };
+        const resolverDb = previewDatabase();
+        const routes = new Map<string, any>();
+        const ctx: any = {
+            db: { collection: (name: string) => (name === 'xcpcio.enhanced.settings' ? settingsCol : resolverDb.db.collection(name as any)) },
+            Route: (name: string, _path: string, handler: any) => { routes.set(name, handler); },
+            Connection: (name: string, _path: string, handler: any) => { routes.set(name, handler); },
+            withHandlerClass: vi.fn(),
+            effect: vi.fn((factory: () => () => unknown) => { const stop = factory(); if (typeof stop === 'function') cleanup.push(stop); }),
+            broadcast: vi.fn(),
+            i18n: { load: vi.fn() },
+            injectUI: vi.fn(),
+            inject: (_deps: string[], callback: any) => callback({ scoreboard: { addView: vi.fn() }, server: { addHandlerLayer: vi.fn() } }),
+            on: vi.fn(),
+        };
+        await apply(ctx as Context, { asDefault: true, publicByDefault: true, refreshInterval: 15000, resolverSessionDays: 0, live: true, liveCapture: true, liveCaptureStunPort: 0, timeZone: 'Asia/Shanghai', profileFields: defaultProfileFields });
+        const Control = routes.get('contest_xcpcio_control');
+        const first = new Control(); first.user.own = () => true;
+        const second = new Control(); second.user.own = () => true;
+        await first.prepare('system', state.contest.docId);
+        await second.prepare('system', state.contest.docId);
+        await Promise.all([
+            first.postBoard('system', JSON.stringify({ publicAccess: false })),
+            second.postBoard('system', JSON.stringify({ showIdentity: true })),
+        ]);
+        const saved = docs.get(`system/${state.contest.docId}`);
+        expect(saved.revision).toBe(2);
+        expect(saved.settings.publicAccess).toBe(false);
+        expect(saved.settings.showIdentity).toBe(true);
+    });
+    it('excludes held balloons from receipt reprint', async () => {
+        const resolverDb = previewDatabase();
+        const routes = new Map<string, any>();
+        const ctx: any = {
+            db: { collection: (name: string) => resolverDb.db.collection(name as any) },
+            Route: (name: string, _path: string, handler: any) => { routes.set(name, handler); },
+            Connection: (name: string, _path: string, handler: any) => { routes.set(name, handler); },
+            withHandlerClass: vi.fn(),
+            effect: vi.fn((factory: () => () => unknown) => { const stop = factory(); if (typeof stop === 'function') cleanup.push(stop); }),
+            broadcast: vi.fn(),
+            i18n: { load: vi.fn() },
+            injectUI: vi.fn(),
+            inject: (_deps: string[], callback: any) => callback({ scoreboard: { addView: vi.fn() }, server: { addHandlerLayer: vi.fn() } }),
+            on: vi.fn(),
+        };
+        await apply(ctx as Context, { asDefault: true, publicByDefault: true, refreshInterval: 15000, resolverSessionDays: 0, live: true, liveCapture: true, liveCaptureStunPort: 0, timeZone: 'Asia/Shanghai', profileFields: defaultProfileFields });
+        const key = `system/${state.contest.docId}`;
+        const balloonCol = (name: string): any => resolverDb.db.collection(name as any);
+        await balloonCol('xcpcio.balloon.settings').insertOne({
+            _id: key, token: 'tok', tokenAt: new Date(), revision: 1, seq: 2, seed: 'seed', settings: { enabled: true, tickets: { enabled: true } },
+        });
+        const heldId = '68ea00000000000000000001';
+        const openId = '68ea00000000000000000002';
+        await balloonCol('xcpcio.balloons').insertOne({
+            _id: heldId, contest: key, uid: 1, pid: 100, seq: 1, state: 'active', held: true, delivered: null, ticket: { status: 'none', prints: 0, attempts: 0 },
+        });
+        await balloonCol('xcpcio.balloons').insertOne({
+            _id: openId, contest: key, uid: 2, pid: 100, seq: 2, state: 'active', held: false, delivered: null, ticket: { status: 'none', prints: 0, attempts: 0 },
+        });
+        const Balloons = routes.get('contest_xcpcio_balloons');
+        const handler = new Balloons(); handler.user.own = () => true;
+        await handler.prepare('system', state.contest.docId);
+        await handler.postReprint('system', JSON.stringify({ all: true }));
+        expect(handler.response.body).toEqual({ updated: 1 });
+        await handler.postReprint('system', JSON.stringify({ ids: [heldId] }));
+        expect(handler.response.body).toEqual({ updated: 0 });
+        const docs = await balloonCol('xcpcio.balloons').find({ contest: key }).toArray();
+        expect(docs.find((d: any) => d.uid === 1).ticket.status).toBe('none');
+        expect(docs.find((d: any) => d.uid === 2).ticket.status).toBe('pending');
+    });
+    it('hides venue seats on floor and balloons screens when showIdentity is off', async () => {
+        const resolverDb = previewDatabase();
+        await (resolverDb.db.collection('user') as any).insertOne({ _id: 1, seat: 'A-01' });
+        const app = setup(new Map(), {}, resolverDb); await app.init();
+        const tid = state.contest.docId;
+        const admin = app.screens(); admin.user.own = () => true;
+        await admin.prepare('system', tid); await admin.get();
+        const links = JSON.parse(admin.response.body.runtimeJson).links;
+        const tokenOf = (type: string) => links[type].split('/').at(-2);
+        const floor = app.screens('_data');
+        await floor.prepare('system', tid, tokenOf('floor'), 'floor'); await floor.get('system');
+        expect(floor.response.body.notice).toContain('向所有观众显示学校');
+        expect(floor.response.body.data).toBeUndefined();
+        const balloons = app.screens('_data');
+        await balloons.prepare('system', tid, tokenOf('balloons'), 'balloons'); await balloons.get('system');
+        expect(JSON.stringify(balloons.response.body)).not.toContain('A-01');
+    });
+    it('blocks enabling live public reactions from control center when CCPC hidden-labels mode is active', async () => {
+        const resolverDb = previewDatabase();
+        const key = `system/${state.contest.docId}`;
+        await (resolverDb.db.collection('xcpcio.reactions.config') as any).insertOne({ _id: key, public: { enabled: false, timing: 'live' } });
+        const saved = new Map<string, any>([[key, {
+            settings: { ...defaultSettings, ccpcBoard: { enabled: true, reveal: 3, revealBasis: 'count' } },
+            updatedAt: new Date(),
+        }]]);
+        const app = setup(saved, {}, resolverDb); await app.init();
+        const control = app.route('contest_xcpcio_control'); control.user.own = () => true;
+        await control.prepare('system', state.contest.docId);
+        await expect(control.postReactions('system', JSON.stringify({ enabled: true }))).rejects.toThrow('CCPC');
     });
 });

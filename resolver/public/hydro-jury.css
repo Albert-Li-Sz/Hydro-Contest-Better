@@ -1,3 +1,4 @@
+#jury #jury-status { margin-inline-start: .6em; }
 #jury .jury-table { table-layout: auto; }
 #jury .jury-table td { white-space: normal; overflow-wrap: anywhere; }
 #jury .jury-table td:last-child .button { white-space: nowrap; }

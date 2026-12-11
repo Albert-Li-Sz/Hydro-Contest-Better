@@ -98,7 +98,7 @@ export function checkPackage(directory) {
         'public/hydro-live/admin/index.html', 'public/hydro-live/overlay/index.html',
     ];
     const [major, minor] = pkg.version.split('.').map(Number);
-    if (major > 1 || major === 1 && minor >= 21) {
+    if (major > 1 || (major === 1 && minor >= 21) || pkg.files?.includes('lib')) {
         files.push(
             'lib/recording-routes.ts', 'lib/reactions-routes.ts',
             `${resolver}/js/hydro-capture-recorder.js`, `${resolver}/js/hydro-recording-buffer.js`, `${resolver}/js/hydro-recording-media.js`,

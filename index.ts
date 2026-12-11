@@ -57,6 +57,7 @@ export const Config = Schema.object({
 interface SettingsDoc {
     _id: string;
     settings: BoardSettings;
+    revision?: number;
     unlockCheckAt?: Date | null;
     unlockLeaseUntil?: Date;
     updatedBy: number;
@@ -178,13 +179,13 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
     if (!setTimeZone(config.timeZone)) ctx.logger('xcpcio').warn('timeZone %s is not a known IANA time zone; using Asia/Shanghai', config.timeZone);
     const collection = ctx.db.collection('xcpcio.enhanced.settings');
     const settingsKey = (domainId: string, contestId: string) => `${domainId}/${contestId}`;
-    // Every request reads the saved settings anyway; their save time versions the cache, so a
+    // Every request reads the saved settings anyway; their revision & save time version the cache, so a
     // save handled by another Hydro process invalidates this one's entry too.
-    const settingsVersion = new WeakMap<BoardSettings, number>();
+    const settingsVersion = new WeakMap<BoardSettings, string>();
     const loadSettings = async (tdoc: Tdoc) => {
         const doc = await collection.findOne({ _id: settingsKey(tdoc.domainId, `${tdoc.docId}`) });
         const settings = normalizeSettings(doc?.settings || { ...defaultSettings, publicAccess: !!config.publicByDefault });
-        settingsVersion.set(settings, doc?.updatedAt ? new Date(doc.updatedAt).getTime() : 0);
+        settingsVersion.set(settings, `${doc?.revision ?? 0}:${doc?.updatedAt ? new Date(doc.updatedAt).getTime() : 0}`);
         return settings;
     };
     // Poll cache shared by anonymous and authenticated scoreboard viewers (short TTL, invalidated on ccs-touch).
@@ -295,25 +296,48 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
         };
     };
 
-    /** Saves checked settings (the settings page and 赛事中控); every process sees them on its next read. */
-    const saveSettings = async (tdoc: Tdoc, input: BoardSettings, uid: number) => {
-        let settings = input;
-        try {
-            const teams = await loadRoster(tdoc, profileFields);
-            // Participants can leave between page load and save; drop them instead of rejecting the form.
-            settings = pruneMembers(settings, new Set(teams.map((team) => team.team_id)));
-            checkBoardNames(settings, reservedBoardNames(teams, settings));
-        } catch (error) {
-            throw new ValidationError('config', error instanceof Error ? error.message : '无效设置');
+    /** Atomically updates checked settings with optimistic revision CAS so concurrent edits never drop fields. */
+    const updateSettings = async (tdoc: Tdoc, mutate: (current: BoardSettings) => BoardSettings, uid: number) => {
+        const key = settingsKey(tdoc.domainId, `${tdoc.docId}`);
+        const teams = await loadRoster(tdoc, profileFields);
+        const teamIds = new Set(teams.map((team) => team.team_id));
+        for (let attempt = 0; attempt < 6; attempt++) {
+            const doc = await collection.findOne({ _id: key });
+            const current = normalizeSettings(doc?.settings || { ...defaultSettings, publicAccess: !!config.publicByDefault });
+            let settings: BoardSettings;
+            try {
+                // Participants can leave between page load and save; drop them instead of rejecting the form.
+                settings = pruneMembers(mutate(current), teamIds);
+                checkBoardNames(settings, reservedBoardNames(teams, settings));
+            } catch (error) {
+                throw new ValidationError('config', error instanceof Error ? error.message : '无效设置');
+            }
+            const nextRevision = typeof doc?.revision === 'number' ? doc.revision + 1 : 1;
+            const set = { settings, revision: nextRevision, updatedBy: uid, updatedAt: new Date(), unlockCheckAt: unfreezeAt(tdoc, settings.autoUnfreezeMinutes) };
+            try {
+                if (!doc) {
+                    const insertOne = (collection as { insertOne?: (value: unknown) => Promise<unknown> }).insertOne;
+                    if (typeof insertOne === 'function') await insertOne.call(collection, { _id: key, ...set });
+                    else await collection.updateOne({ _id: key }, { $set: set }, { upsert: true });
+                    ctx.broadcast('xcpcio/ccs-touch', key);
+                    return settings;
+                }
+                const filter: Record<string, unknown> = typeof doc.revision === 'number'
+                    ? { _id: key, revision: doc.revision }
+                    : { _id: key, revision: { $exists: false }, updatedAt: doc.updatedAt !== undefined ? doc.updatedAt : { $exists: false } };
+                const result = await collection.updateOne(filter, { $set: set }) as { matchedCount?: number } | undefined;
+                if (!result || (result.matchedCount ?? 0) > 0) {
+                    ctx.broadcast('xcpcio/ccs-touch', key);
+                    return settings;
+                }
+            } catch (error) {
+                if ((error as { code?: number })?.code !== 11000) throw error;
+            }
         }
-        await collection.updateOne(
-            { _id: settingsKey(tdoc.domainId, `${tdoc.docId}`) },
-            { $set: { settings, updatedBy: uid, updatedAt: new Date(), unlockCheckAt: unfreezeAt(tdoc, settings.autoUnfreezeMinutes) } },
-            { upsert: true },
-        );
-        ctx.broadcast('xcpcio/ccs-touch', settingsKey(tdoc.domainId, `${tdoc.docId}`));
-        return settings;
+        throw new ValidationError('config', '配置正在被其他操作同时修改，请重试');
     };
+    /** Saves checked settings (the settings page and 赛事中控); every process sees them on its next read. */
+    const saveSettings = (tdoc: Tdoc, input: BoardSettings, uid: number) => updateSettings(tdoc, () => input, uid);
 
     class SettingsHandler extends Handler {
         tdoc!: Tdoc;
@@ -418,7 +442,7 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
     applyClarificationDesk(ctx, { links, liveTicker: live?.announceOnTicker });
     applyControl(ctx, {
         loadAwardData: (tdoc, settings) => loadData(tdoc, true, false, false, settings),
-        loadSettings, saveSettings, reactions, balloons: balloons.control, capture: live?.capture ?? null, live: !!live, review: results.reviewSummary,
+        loadSettings, saveSettings, updateSettings, reactions, balloons: balloons.control, capture: live?.capture ?? null, live: !!live, review: results.reviewSummary,
     });
     ctx.Route('contest_xcpcio_plus_public', '/contest/:tid/xcpcio-public', PublicBoardHandler);
     // CCPC 新榜单模式: Hydro's own board views (HTML, CSV) show every label; until the freeze they are for staff only.

@@ -55,9 +55,10 @@ class Countdown extends JavaPresentation {
     if (ms == null) return;
     let time = formatTime(ms, true);
     if (!time.startsWith("-")) time = `+${time}`;
+    const maxW = trunc(this.width * 0.92);
     let yh = trunc(Math.min(f32(0.225 * this.width), this.height * 0.55)), w = digitalWidth(time, yh);
-    if (w > this.width) {
-      yh = trunc((yh * this.width) / w);
+    if (w > maxW) {
+      yh = trunc((yh * maxW) / w);
       w = digitalWidth(time, yh);
     }
     const bg = this.getTextBackgroundColor();

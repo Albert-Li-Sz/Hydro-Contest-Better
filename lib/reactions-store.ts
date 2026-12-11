@@ -495,7 +495,14 @@ export function createReactionStore(ctx: Context, deps: ReactionDependencies) {
         return { ready, waiting, failed, publicEnabled: policy(doc).enabled };
     }
     async function setPublic(tdoc: Tdoc, enabled: boolean) {
-        await configs.updateOne({ _id: contestKey(tdoc) }, { $set: { 'public.enabled': enabled } }, { upsert: true });
+        const key = contestKey(tdoc);
+        if (enabled) {
+            const [doc, settings] = await Promise.all([cfg(key), deps.loadSettings(tdoc)]);
+            if (policy(doc).timing === 'live' && settings.ccpcBoard.enabled) {
+                throw new Error('CCPC 隐藏题号模式不能开启赛中公开');
+            }
+        }
+        await configs.updateOne({ _id: key }, { $set: { 'public.enabled': enabled } }, { upsert: true });
     }
     async function remove(key: string) {
         const [files, images] = await Promise.all([videos.find({ contestKey: key }).toArray(), assets.find({ contestKey: key }).toArray()]);

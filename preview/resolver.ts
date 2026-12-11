@@ -26,7 +26,7 @@ export function createResolverPreview(env: Environment, logoNames: Record<string
     return async (request: IncomingMessage, response: ServerResponse, url: URL, data: BoardData, settings: BoardSettings) => {
         if (url.pathname.startsWith(photoBase + '/opening/')) {
             const photo = await openings.get(key, url.pathname.slice((photoBase + '/opening/').length));
-            if (photo) response.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(imageBytes(photo.data));
+            if (photo) response.writeHead(200, { 'Content-Type': photo.mime }).end(imageBytes(photo.data));
             else response.writeHead(404).end();
             return true;
         }

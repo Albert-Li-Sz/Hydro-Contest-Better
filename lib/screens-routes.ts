@@ -93,6 +93,9 @@ export function applyScreens(ctx: Context, dependencies: {
         return doc?.linkKey ? { ...doc, config: normalizeScreenConfig(doc.config) } : null;
     }
 
+    ctx.on('xcpcio/ccs-touch', (contest) => {
+        for (const id of cache.keys()) if (id.startsWith(`${contest}|`)) cache.delete(id);
+    });
     ctx.on('contest/del', async (domainId, tid) => {
         const id = `${domainId}/${tid}`;
         await Promise.all([
@@ -385,26 +388,28 @@ export function applyScreens(ctx: Context, dependencies: {
             });
             else if (!standingsTypes.has(type)) payload = screenData(contest, null, { logoNames: {}, locked: false, firstSolve: false, unofficialFirstSolve: false });
             else {
+                const registry = await logos.registry();
                 const boardId = item.boardId;
                 const locked = ContestModel.isLocked(tdoc);
                 const withSeats = type === 'floor' || type === 'balloons';
                 const options = type === 'groups' ? item.source : type === 'rank-trend' ? type : withSeats ? 'seats' : '';
                 const prefix = `${key(tdoc)}|${tdoc.beginAt.getTime()}|${tdoc.endAt.getTime()}|${tdoc.lockAt?.getTime() || ''}|${locked}`;
-                const projection = await cached(`${prefix}|${boardId}|${options}`, async () => {
-                    const [{ settings, data, boards }, seats] = await Promise.all([cached(`${prefix}|source`, () => source(tdoc)),
-                        withSeats ? cached(`${prefix}|seat-list`, () => contestSeats(tdoc)) : undefined]);
+                const { settings, data, boards } = await cached(`${prefix}|source`, () => source(tdoc));
+                if (type === 'floor' && !settings.showIdentity) throw new ScreenError('请先开启“向所有观众显示学校”后再展示赛场平面图');
+                const projection = await cached(`${prefix}|r${registry.revision}|i${settings.showIdentity ? 1 : 0}|${boardId}|${options}`, async () => {
+                    const seats = withSeats && settings.showIdentity ? await cached(`${prefix}|seat-list`, () => contestSeats(tdoc)) : undefined;
                     const board = boards.find((candidate) => candidate.id === boardId);
                     if (!board) throw new ScreenError('所选分榜已不存在，请在大屏管理页重新选择', 404);
                     const rules = awardsFor(settings, boardId);
                     return screenData(data, boardId === 'all' ? null : new Set(board.teamIds), {
-                        logoNames: (await logos.registry()).names, locked, seats, trend: type === 'rank-trend',
+                        logoNames: registry.names, locked, seats, trend: type === 'rank-trend',
                         groups: type === 'groups' && item.source === 'boards' ? boards.filter((group) => group.id !== 'all') : null,
                         firstSolve: rules.firstSolve, unofficialFirstSolve: rules.unofficialFirstSolve, tieBreak: rules.tieBreak,
                     });
                 });
                 if (type === 'logo-wall' && !projection.contest.organizations.length) throw new ScreenError('暂无可展示的学校，请检查公开榜的学校显示设置');
                 // CCPC 新榜单模式: before the freeze the board's columns are not problems.
-                if (type === 'balloons' && (await cached(`${prefix}|source`, () => source(tdoc))).data.hiddenFrom !== undefined) {
+                if (type === 'balloons' && data.hiddenFrom !== undefined) {
                     throw new ScreenError('封榜前隐藏题号时不显示气球配送图');
                 }
                 const balloons = type === 'balloons' ? await cached(`${prefix}|balloons`, async () => {

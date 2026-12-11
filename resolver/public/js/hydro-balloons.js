@@ -220,7 +220,7 @@ function renderList() {
         return [
             state === 'pending' || state === 'held' ? el('button', { class: 'button primary', type: 'button', text: '送达', onclick: () => deliver([balloon.id]) }) : null,
             state === 'delivered' ? el('button', { class: 'button', type: 'button', text: '撤销送达', onclick: () => deliver([balloon.id], true) }) : null,
-            data.tickets && balloon.state === 'active' && !balloon.delivered ? el('button', { class: 'button', type: 'button', text: '补打', title: '再打印一张小票', onclick: () => reprint({ ids: [balloon.id] }) }) : null,
+            data.tickets && balloon.state === 'active' && !balloon.held && !balloon.delivered ? el('button', { class: 'button', type: 'button', text: '补打', title: '再打印一张小票', onclick: () => reprint({ ids: [balloon.id] }) }) : null,
         ];
     };
     const ticket = (balloon) => (balloon.ticket.status === 'none' ? el('span', { class: 'manage-dim', text: '—' })
@@ -281,14 +281,14 @@ function renderList() {
             el('td', {}, el('div', { text: `${team?.name || `UID ${uid}`}${team?.unofficial ? '（打星）' : ''}` }),
                 team?.school ? el('small', { class: 'supplementary', text: team.school }) : null),
             el('td', { text: has }),
-            el('td', {}, ...owed.map((balloon) => {
+            el('td', {}, el('div', { class: 'balloon-inline' }, ...owed.map((balloon) => {
                 const state = stateOf(balloon);
                 return pill(problems.get(balloon.pid), balloon, state === 'revoked' ? null : () => {
                     if (state === 'pending' || state === 'held') deliver([balloon.id]);
                     else if (state === 'delivered') openDialog({ title: '撤销送达', confirm: '撤销', body: [el('p', { text: `把 ${team?.seat || ''} ${team?.name || ''} 的 ${problems.get(balloon.pid)?.label} 题气球改回待配送？` })],
                         submit: async () => { await post('deliver', { ids: [balloon.id], undo: true, by: view.by }); await refresh(true); } });
                 });
-            })),
+            }))),
             el('td', { class: 'col-actions' },
                 waiting.length > 1 ? el('button', { class: 'button primary', type: 'button', text: `全部送达（${waiting.length}）`, onclick: () => deliver(waiting.map((balloon) => balloon.id)) }) : null,
                 data.tickets && waiting.length ? el('span', { class: 'manage-small manage-dim' }, ...waiting.map((balloon) => (balloon.ticket.status === 'failed' ? tag(`#${balloon.seq} 小票失败`, 'manage-tag--bad', balloon.ticket.error) : null))) : null));

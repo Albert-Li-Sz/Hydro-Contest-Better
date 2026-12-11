@@ -44,7 +44,7 @@ export function onsiteHydro(ctx: Context, domainId: string) {
             }
             for (const ip of ips ?? (row.ip ? [row.ip] : [])) {
                 // An intervening owner makes this upsert fail on the IP's unique primary key.
-                try { await addresses.updateOne({ _id: ip, uid }, { $setOnInsert: { uid } }, { upsert: true }); }
+                try { await addresses.updateOne({ _id: ip, uid }, { $setOnInsert: { uid }, $unset: { xcpcioCollect: '' } }, { upsert: true }); }
                 catch (error) { if ((error as { code?: number }).code === 11000) throw new ManageError('IP 已绑定其他账号'); throw error; }
             }
             if (ips) await addresses.deleteMany({ uid, _id: { $nin: ips } });
@@ -61,7 +61,7 @@ export function onsiteHydro(ctx: Context, domainId: string) {
         const total = await accounts.countDocuments(filter), pages = Math.max(1, Math.ceil(total / 50));
         page = Math.max(1, Math.min(pages, page || 1));
         const docs = await accounts.find(filter).sort({ _id: 1 }).skip((page - 1) * 50).limit(50)
-            .project({ _id: 1, uname: 1, mail: 1, school: 1, coach: 1, seat: 1, members: 1, priv: 1 }).toArray();
+            .project({ _id: 1, uname: 1, mail: 1, school: 1, coach: 1, seat: 1, members: 1, priv: 1, xcpcioRetiring: 1 }).toArray();
         const uids = docs.map((d: { _id: number }) => d._id);
         const [display, ipRows, registrations] = await Promise.all([memberships.find({ domainId, uid: { $in: uids } }).project({ uid: 1, displayName: 1 }).toArray(),
             addresses.find({ uid: { $in: uids } }).project({ uid: 1 }).toArray(),

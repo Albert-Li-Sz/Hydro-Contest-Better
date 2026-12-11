@@ -114,7 +114,8 @@ export class SchoolLogos {
         if (/^[a-f0-9]{12}$/.test(id)) return fs.promises.readFile(path.join(directory, 'png', id + '.png'));
         const row = /^[a-f0-9]{64}$/.test(id) && await this.images.findOne({ _id: id });
         if (!row) throw new ManageError('校徽不存在', 404);
-        return Buffer.from(row.data instanceof Uint8Array ? row.data : (row.data as { buffer: Uint8Array }).buffer);
+        const raw = row.data as Uint8Array | { value?: () => Uint8Array; buffer: Uint8Array };
+        return Buffer.from(raw instanceof Uint8Array ? raw : typeof raw.value === 'function' ? raw.value() : raw.buffer);
     }
 }
 

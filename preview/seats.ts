@@ -112,7 +112,7 @@ export function createSeatsPreview(users: PreviewAccount[], teams: PreviewTeam[]
             const roster = rows(chosen.scope), uids = new Set(roster.map(row => row.uid));
             return seatCoverage(roster, [...ips].filter(([, uid]) => !uids.has(uid)).map(([ip, uid]) => ({ ip, uid })));
         }
-        const number = Math.max(1, Number(query.get('page')) || 1);
+        const number = Math.min(Math.max(1, Math.ceil(chosen.rows.length / 50)), Math.max(1, Number(query.get('page')) || 1));
         const active = chosen.scope === contests[0] && demoLinks ? await demoLinks.status({ domainId: 'system', docId: 'demo' }) : [];
         return {
             contests: contests.map(contestRow), contest: chosen.scope ? contestRow(chosen.scope) : null,

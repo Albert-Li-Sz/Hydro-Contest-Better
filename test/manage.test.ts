@@ -25,6 +25,8 @@ describe('用户与队伍配置', () => {
         expect(protectedReason({ _id: 5, uname: 'me', priv: 0 }, 5, 'edit')).toBeNull();
         expect(protectedReason({ _id: 6, uname: 'ops', priv: PRIV_EDIT_SYSTEM }, 2, 'delete')).toMatch('系统管理员');
         expect(protectedReason({ _id: 7, uname: 'player', priv: 0 }, 2, 'delete')).toBeNull();
+        expect(protectedReason({ _id: 8, uname: 'old', priv: 0, xcpcioRetiring: true }, 2, 'edit')).toMatch('正在注销');
+        expect(protectedReason({ _id: 8, uname: 'old', priv: 0, xcpcioRetiring: true }, 2, 'delete')).toBeNull();
     });
 
     it('队伍：队名不能为空，队员去重且受人数上限约束，受邀者不重复列入', () => {

@@ -118,14 +118,14 @@ v1.2.0 取消了颁奖幻灯片和诚信复核，包括幻灯片播放与 PowerP
 
 ### 手动安装
 
-已有安装请按下节「脚本安装与升级」在新目录解压 v1.4.1，运行新包中的 `install.sh upgrade`。重启后刷新比赛页面和滚榜主持端。已启用反应视频时，继续使用现有的媒体机 v1.3.2，无需更新。[媒体机部署步骤](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#operate)
+已有安装请按下节「脚本安装与升级」在新目录解压 v1.4.2，运行新包中的 `install.sh upgrade`。重启后刷新比赛页面和滚榜主持端。已启用反应视频时，继续使用现有的媒体机 v1.3.2，无需更新。[媒体机部署步骤](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#operate)
 
-从 v1.4.1 发布页下载 `hydro-scoreboard-xcpcio-plus-1.4.1.tgz` 和同名 `.sha256` 文件，放入同一个目录。首次安装按以下步骤校验、解压、注册 addon 并重启服务。[v1.4.1 发布页](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.1)
+从 v1.4.2 发布页下载 `hydro-scoreboard-xcpcio-plus-1.4.2.tgz` 和同名 `.sha256` 文件，放入同一个目录。首次安装按以下步骤校验、解压、注册 addon 并重启服务。[v1.4.2 发布页](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.2)
 
 ```bash
-sha256sum -c hydro-scoreboard-xcpcio-plus-1.4.1.tgz.sha256
+sha256sum -c hydro-scoreboard-xcpcio-plus-1.4.2.tgz.sha256
 mkdir -p "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
-tar -xzf hydro-scoreboard-xcpcio-plus-1.4.1.tgz \
+tar -xzf hydro-scoreboard-xcpcio-plus-1.4.2.tgz \
   -C "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus" --strip-components=1
 hydrooj addon add "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
 pm2 restart hydrooj
@@ -138,12 +138,12 @@ pm2 restart hydrooj
 在新的临时目录中校验并解压安装包。
 
 ```bash
-sha256sum -c hydro-scoreboard-xcpcio-plus-1.4.1.tgz.sha256
-mkdir -p xcpcio-v1.4.1
-tar -xzf hydro-scoreboard-xcpcio-plus-1.4.1.tgz -C xcpcio-v1.4.1
+sha256sum -c hydro-scoreboard-xcpcio-plus-1.4.2.tgz.sha256
+mkdir -p xcpcio-v1.4.2
+tar -xzf hydro-scoreboard-xcpcio-plus-1.4.2.tgz -C xcpcio-v1.4.2
 ```
 
-首次安装运行 `bash xcpcio-v1.4.1/package/install.sh install`。升级已有安装运行 `bash xcpcio-v1.4.1/package/install.sh upgrade`。
+首次安装运行 `bash xcpcio-v1.4.2/package/install.sh install`。升级已有安装运行 `bash xcpcio-v1.4.2/package/install.sh upgrade`。
 
 脚本先检查完整资源并准备新目录，再备份旧目录和 addon 列表、注册新路径，最后重启 Hydro。旧版通过 `yarn global add` 安装时，脚本会将包名注册迁移到目录注册；也会解除同名插件旧目录的注册。原来由包管理器安装的文件仍由该包管理器管理。
 
@@ -357,9 +357,9 @@ profileFields:
 
 ![在窄屏榜单上通过队名下方的信息查看过题数和罚时，并横向浏览题目](images/manual/scoreboard-mobile.jpg)
 
-题目表头使用比赛在 Hydro 中设置的气球颜色（比赛管理 → 气球 → 设置颜色），文字在黑白两色中取对比度更高的一种，气球页、赛况总览和大屏使用同一规则；未设置颜色的题目表头与其他表头一致。首次通过单元格使用 Hydro ACM 榜的浅绿色高亮，不叠加文字；题目统计可按需展开，默认优先显示排名。长名称在桌面最多显示两行、手机和平板显示一行，可点击查看完整资料；长榜使用一致的行高，滚动时保持稳定。
+题目表头使用比赛在 Hydro 中设置的气球颜色（比赛管理 → 气球 → 设置颜色），文字在黑白两色中取对比度更高的一种，气球页、赛况总览和大屏使用同一规则；未设置颜色的题目表头与其他表头一致。题目统计可按需展开，默认优先显示排名。长名称在桌面最多显示两行、手机和平板显示一行，可点击查看完整资料；长榜使用一致的行高，滚动时保持稳定。
 
-比赛时间、切榜、信息与分享集中在表格上方的一行，图例放在表格下方。成绩单元格使用 Hydro 的判定颜色。名次下方显示获得的奖牌名称，鼠标悬停可查看完整名称。信息与分享按钮支持键盘操作和手机触控。设置页默认打开「奖项与排名规则」。右侧分类菜单可进入各榜奖项、特别奖、分榜管理、CCPC 榜单模式和公开与访问，手机上菜单位于页面顶部。已有分榜的成员列表默认收起，展开后支持批量筛选和查看已选成员。
+比赛时间、切榜、信息与分享集中在表格上方的一行，图例放在表格下方。通过、未通过、评测中和封榜采用 XCPCIO 的榜单配色，浅色主题下依次用浅绿、浅红、淡蓝和浅黄，深色主题下使用对应的深色。表格和图例随主题同步切换。首次通过用浅绿色底色和描边标出。尚未提交的题目使用所在行的底色。金银铜名次带有对应底色和色条。信息与分享按钮支持键盘操作和手机触控。设置页默认打开「奖项与排名规则」。右侧分类菜单可进入各榜奖项、特别奖、分榜管理、CCPC 榜单模式和公开与访问，手机上菜单位于页面顶部。已有分榜的成员列表默认收起，展开后支持批量筛选和查看已选成员。
 
 封榜期间，所有者和有隐藏榜权限的用户会在榜单页看到“查看实时榜”入口，实时榜上有“返回封榜视图”。比赛结束后，所有者和有编辑比赛权限的管理员可点击榜单页的“解除封榜”（Hydro 原生解封，确认后不可撤销），公开榜、大屏、直播和 CCS API 随即显示全部结果；比赛结束前按钮不可用。
 
@@ -387,7 +387,7 @@ profileFields:
 
 安装包包含榜单缩略图、`public/hydro-resolver/logos/` 下供滚榜、大屏、直播和证书编辑器使用的校徽，以及 CCS API 使用的 PNG（`logos/png/`），解压后即可使用。安装包不重复附带 `logos/` 原图、`live/dist/` 和滚榜字体图片的源副本；这些源文件在仓库中，`pnpm build` 或 `pnpm pack` 会由它们重新生成 `public/`。
 
-校徽按学校名称（含注册表中的别名和英文名，忽略全半角、大小写和多余空格）匹配。增强榜中名称不在注册表的学校不显示 Logo，未填写学校显示 XCPCIO 自带的 ICPC 标志。滚榜缺少校徽时使用随包提供的通用学校图标。未开启“向所有观众显示学校”时增强榜的学校列和 Logo 均隐藏。
+校徽按学校名称（含注册表中的别名和英文名，忽略全半角、大小写和多余空格）匹配。学校 Logo 墙和队伍巡礼使用所选分榜中队伍填写的学校或别名，校徽上传后在大屏刷新时更新。增强榜中名称不在注册表的学校不显示 Logo，未填写学校显示 XCPCIO 自带的 ICPC 标志。滚榜缺少校徽时使用随包提供的通用学校图标。未开启“向所有观众显示学校”时增强榜的学校列和 Logo 均隐藏。
 
 ![打开学校 Logo 墙，核对参赛学校名称是否匹配到对应的校徽](images/manual/screen-school-logos.jpg)
 
@@ -451,7 +451,7 @@ pnpm preview
 3. 「奖项」显示所选榜单的共享规则，点击「编辑各榜奖项」进入对应设置。预览与开始时重新读取设置。“选手名后显示学校”默认开启，学校未填写时只显示名字。
 4. 在「显示与节奏」选择滚榜样式，默认原版 2D。一代 CCPCOJ 在白底榜单中用青色标出正在揭晓的队伍，获奖信息显示在对话框中。二代 CCPCOJ 使用深色幕布开场、双语表头和全屏获奖页。两种 CCPCOJ 样式都先更新题目格和分数，再把队伍移动到新名次。三种样式共用进度。主持页可在「画面设置」切换样式，观众屏可跟随会话或单独选择。起始画面选「冻结榜单」可略过开场。默认每屏 12 行、手动播放，自动阶段支持 0.25 至 16 倍速。
 
-   在「显示与节奏」点击「更换开场照片」，选择 PNG、JPEG 或 WebP。预览可查看所选样式的开场构图。新建会话时保存当前照片；更换或恢复默认只影响之后创建的会话。
+   在「显示与节奏」点击「更换开场照片」，选择 PNG、JPEG 或 WebP。开场图统一保存为 PNG 并保留透明区域。根据需要缩小尺寸，保存后的长边最多 1600 像素、文件最多 1 MiB。将起始画面设为「开场画面」即可预览开场图。新建会话时保存当前照片，更换或恢复默认只影响之后创建的会话。旧会话可继续播放原来的 JPEG 开场图。
 5. 在「滚榜预览」检查画面，点击「开始滚榜」重新读取最新数据，固定比赛、成员、打星状态、配置与步骤。后续提交、重判及分榜修改需新建会话才能纳入。
 6. 比赛结束前自动作为彩排并标注“仅供彩排”。彩排忽略未完成评测的提交并提示数量。结束后可选择彩排，正式滚榜要求相关提交全部评测完成。
 7. 打开「我的滚榜会话」，核对榜单和创建时间后可继续滚榜或删除会话。默认永久保留，插件配置 `resolverSessionDays` 为 `0`。需要自动清理时可显式设置 1 至 365 天，清理会检查最近使用时间，保护并发打开或推进的会话。刷新、重启和多进程恢复后从已保存步骤开始并暂停。发生版本冲突或断线时停止推进。
@@ -742,7 +742,7 @@ Hydro 的系统管理员（`PRIV_EDIT_SYSTEM`）可在控制面板（`/manage`�
 
 ![常用命令分类中的交题、查询与打印示例](images/manual/submit-commands.jpg)
 
-管理员也可从本版发布页下载六个平台的独立交题程序和 SHA-256 清单。分发独立程序时，在 `install --server` 后填写比赛域的完整地址，例如 `https://oj.example.edu/d/contest`。从比赛题目页下载的 ZIP 已带该地址。[v1.4.1 发布附件](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.1)
+管理员也可从本版发布页下载六个平台的独立交题程序和 SHA-256 清单。分发独立程序时，在 `install --server` 后填写比赛域的完整地址，例如 `https://oj.example.edu/d/contest`。从比赛题目页下载的 ZIP 已带该地址。[v1.4.2 发布附件](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.2)
 
 ```sh
 submit info
@@ -763,7 +763,7 @@ submit print a.cpp
 **连接一台打印电脑**
 
 1. 在本页“添加打印服务器”，填写名称（如“打印室 A 区”），点击“添加并生成连接信息”，复制以 `hydro-print:` 开头的连接信息。连接信息包含访问密钥，只在生成时显示；忘记时点击“连接信息”重新生成，原来的连接随即失效。
-2. 在打印电脑上下载对应系统的打印客户端。可选本页「打印客户端」中的链接，或 v1.4.1 发布附件中的 `hydro-print-client-*`。随本版分发的打印客户端版本为 1.0.0。按系统运行对应的程序。
+2. 在打印电脑上下载对应系统的打印客户端。可选本页「打印客户端」中的链接，或 v1.4.2 发布附件中的 `hydro-print-client-*`。随本版分发的打印客户端版本为 1.0.0。按系统运行对应的程序。
    - Windows：双击 `hydro-print-client-windows-amd64.exe`（ARM 电脑用 `arm64`）。未签名的程序首次运行时若出现 SmartScreen 提示，点击“更多信息 → 仍要运行”；
    - macOS：在终端执行 `chmod +x hydro-print-client-darwin-arm64 && xattr -d com.apple.quarantine hydro-print-client-darwin-arm64`（Intel 电脑用 `amd64`），然后 `./hydro-print-client-darwin-arm64`；
    - Linux：`chmod +x hydro-print-client-linux-amd64 && ./hydro-print-client-linux-amd64`，需要系统已安装 CUPS（提供 `lp`、`lpstat`）。

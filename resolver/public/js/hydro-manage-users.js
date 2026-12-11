@@ -160,6 +160,7 @@ async function load() {
     try {
         const data = await get({ tab: state.tab, q: state.q, page: state.page });
         if (id !== loadId) return;
+        state.page = data.page;
         state.total = data.total;
         state.pageSize = data.pageSize;
         state.rows = state.tab === 'teams' ? data.teams : data.users;

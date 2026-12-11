@@ -767,10 +767,11 @@ export class PresentationView {
       if (ms !== null) {
         let time = formatClock(ms);
         if (!time.startsWith("-")) time = "+" + time;
+        const maxW = trunc(w * 0.92);
         let yh = trunc(Math.min(0.225 * w, 0.55 * h)),
           width = digitalWidth(time, yh);
-        if (width > w) {
-          yh = trunc((yh * w) / width);
+        if (width > maxW) {
+          yh = trunc((yh * maxW) / width);
           width = digitalWidth(time, yh);
         }
         drawDigital(

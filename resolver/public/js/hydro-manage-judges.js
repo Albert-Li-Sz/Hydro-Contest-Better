@@ -117,7 +117,7 @@ function renderTable() {
                     el('button', { class: 'button', type: 'button', text: '设置', onclick: () => editRule(judge) }),
                     el('button', { class: 'button', type: 'button', text: judge.rule.enabled ? '暂停' : '恢复', onclick: () => saveRule(judge, { ...judge.rule, enabled: !judge.rule.enabled }) })),
             );
-        }) : [el('tr', {}, el('td', { class: 'manage-empty', colspan: 7, text: '还没有评测机账号，在上方添加一台。' }))]),
+        }) : [el('tr', {}, el('td', { class: 'manage-empty', colspan: 7, text: '还没有评测机账号，在下方添加一台。' }))]),
     );
 }
 

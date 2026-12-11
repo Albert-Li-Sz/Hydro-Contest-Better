@@ -20,8 +20,8 @@ body.fullscreen.idle #screen { cursor: none; }
   font-variant-numeric: tabular-nums;
 }
 #screen-content .screen-heading { border-bottom: 1px solid #fff; padding: 0 4rem .25em; text-align: center; }
-#screen-content h1, #screen-content h2, #screen-content p { margin: 0; }
-#screen-content h1 { font-size: 1.65em; font-weight: 700; }
+#screen-content h1, #screen-content h2, #screen-content p { margin: 0; color: inherit; }
+#screen-content h1 { font-size: 1.65em; font-weight: 700; color: #fff; }
 #screen-content .screen-body { min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: .6em; padding-top: .6em; overflow: auto; }
 #screen-content .screen-page { min-height: 1.3em; padding-top: .35em; text-align: right; color: #c4c4c4; }
 #screen-content .screen-muted, #screen-content .screen-empty { color: #c4c4c4; }
@@ -41,7 +41,7 @@ body.fullscreen.idle #screen { cursor: none; }
   background: color-mix(in srgb, var(--badge-color) 12%, transparent);
 }
 #screen-content .screen-hero, #screen-content .screen-announcement { display: grid; gap: .7em; place-items: center; text-align: center; margin: auto; padding: 1.2em; width: min(93%, 50em); box-sizing: border-box; overflow-wrap: anywhere; }
-#screen-content .screen-hero h2 { font-size: clamp(2em, 5vw, 4.4em); line-height: 1.13; }
+#screen-content .screen-hero h2 { font-size: clamp(2em, 5vw, 4.4em); line-height: 1.13; color: #fff; }
 #screen-content .screen-hero p { font-size: 1.4em; }
 #screen-content .screen-hero img { width: min(24vw, 25vh); height: min(24vw, 25vh); object-fit: contain;  }
 #screen-content .screen-large-badge { line-height: 1.1; font-size: 3em; padding: .15em .45em; border: 2px solid var(--badge-color); }

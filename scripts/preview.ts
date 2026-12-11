@@ -104,7 +104,7 @@ const server = http.createServer(async (request, response) => {
             const board = enhanceBoard(shown, settings, { identity: settings.showIdentity });
             return displaySpecialAwards(board, settings, url.searchParams.get('running') !== '1', url.searchParams.get('frozen') === '1');
         };
-        const fixtureQuery = ['wide', 'team'].includes(url.searchParams.get('fixture') || '') ? `&fixture=${url.searchParams.get('fixture')}` : '';
+        const fixtureQuery = ['wide', 'team', 'venue'].includes(fixture || '') ? `&fixture=${fixture}` : '';
         const boardQuery = fixtureQuery + ['running', 'frozen'].filter((key) => url.searchParams.get(key) === '1').map((key) => `&${key}=1`).join('');
         if (await submitPreview.handle(request, response, url)) return;
         if (await reactionsPreview.handle(request, response, url)) return;

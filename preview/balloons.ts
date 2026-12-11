@@ -136,7 +136,7 @@ export function createBalloonsPreview(env: Environment, version: string, demo: (
             if (!manager && payload.all === true) throw new BalloonError('配送员链接只能补打所选气球的小票', 403);
             let updated = 0;
             for (const balloon of balloons) {
-                if (balloon.state !== 'active' || balloon.delivered || balloon.ticket.status === 'printing') continue;
+                if (balloon.state !== 'active' || balloon.held || balloon.delivered || balloon.ticket.status === 'printing') continue;
                 if (payload.all === true ? !['none', 'failed'].includes(balloon.ticket.status) : !ids.has(balloon.id)) continue;
                 balloon.ticket = { ...balloon.ticket, status: 'pending', attempts: 0, error: undefined, server: undefined };
                 updated++;

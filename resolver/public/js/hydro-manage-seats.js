@@ -121,6 +121,7 @@ export function createSeatsPanel() {
         try {
             const data = await get({ tab: 'seats', ...selection(), page: state.page });
             if (id !== requestId) return;
+            state.page = data.page;
             state.data = data;
             if (data.contest === null && state.contest) state.contest = '';
             renderScope(data);

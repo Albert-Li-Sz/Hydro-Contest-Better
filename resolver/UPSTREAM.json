@@ -164,7 +164,7 @@
       "source": "server/lib/engine.js",
       "destination": "resolver/server/lib/engine.js",
       "sha256": "b74872b78f03b96d06a0c40e94464f26d19326c6200808d9bb007e94bb39b0e1",
-      "modifiedSha256": "cf47c7727352b7b795d512835c5a2968696e4b0005bf0ce6daa3211f3197896e"
+      "modifiedSha256": "2786548874d7b97bc5f4fdb7b4798042df2380cbb7ca3461ef8356eed63ae184"
     },
     {
       "source": "server/lib/limits.js",
@@ -206,7 +206,7 @@
       "source": "public/js/render/pres-clock.js",
       "destination": "resolver/public/js/render/pres-clock.js",
       "sha256": "ed665be3edd70e20ffb083a626471da1148822abb446b22b1b838edc511cd75f",
-      "modifiedSha256": "ed665be3edd70e20ffb083a626471da1148822abb446b22b1b838edc511cd75f"
+      "modifiedSha256": "3e26d4ce4e3159a740f14af5f2aaf3c6356897480d6a867df987c37c05900a21"
     },
     {
       "source": "public/js/render/pres-logos.js",
@@ -284,7 +284,7 @@
       "source": "public/js/render/presentation-view.js",
       "destination": "resolver/public/js/render/presentation-view.js",
       "sha256": "30436cfccc9c6421e9ce7e172df2703387430025b5da8e7cf5a6946fc4bc4080",
-      "modifiedSha256": "ff66e7485133063dd26545b30241d7aae7b2eb0440c64c20e499e64c3e67640a"
+      "modifiedSha256": "7c4c38b4cbe4853d76ff792a3b467360d501e0dc404d80ec6834c67bd63c64e3"
     },
     {
       "source": "public/js/render/presentation-widths.js",

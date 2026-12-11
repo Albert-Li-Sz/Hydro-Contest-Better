@@ -569,7 +569,7 @@ export function applyBalloons(ctx: Context, dependencies: {
     async function reprint(tdoc: Tdoc, payload: Record<string, unknown>) {
         const doc = await loadDoc(contestKey(tdoc));
         if (!settingsOf(doc, tdoc).tickets.enabled) throw new BalloonError('请先在设置中开启小票打印');
-        const filter: Record<string, unknown> = { contest: contestKey(tdoc), state: 'active', delivered: null, 'ticket.status': { $ne: 'printing' } };
+        const filter: Record<string, unknown> = { contest: contestKey(tdoc), state: 'active', held: false, delivered: null, 'ticket.status': { $ne: 'printing' } };
         if (payload.all !== true) {
             const ids = (Array.isArray(payload.ids) ? payload.ids : []).map(String).filter((id) => /^[a-f\d]{24}$/i.test(id)).slice(0, 500);
             if (!ids.length) throw new BalloonError('请选择气球');

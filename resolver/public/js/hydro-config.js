@@ -1,5 +1,5 @@
 import { ratioMeter } from './hydro-ui.js';
-import { ResolverStage, rendererKind } from './render/renderer.js';
+import { ResolverStage } from './render/renderer.js';
 import { actionIndicesFor, startIndexFor } from './playback-model.js';
 
 const runtime = JSON.parse(document.getElementById('resolver-runtime').textContent);
@@ -136,10 +136,8 @@ function showPreviewPosition() {
     document.getElementById('preview-reset').disabled = !game;
 }
 
-function resetPreview() {
+function seekPreview(index) {
     if (!game || !view) return;
-    const index = rendererKind(game.options.renderer) !== '2d' ? startIndexFor(game)
-        : game.steps.findIndex((step) => step.type === 'presentation' && step.screen === 'scoreboard');
     position = Math.max(0, actions.indexOf(index));
     view.seek(game.steps, actions[position]);
     showPreviewPosition();
@@ -204,7 +202,7 @@ async function refreshPreview() {
         if (number !== requestNumber) return;
         await view.ready();
         if (number !== requestNumber) return;
-        resetPreview();
+        seekPreview(startIndexFor(game));
         previewStatus.textContent = fallback || '预览已更新';
         previewStatus.dataset.state = 'ready';
         startButton.disabled = false;
@@ -321,7 +319,9 @@ form.addEventListener('submit', async (event) => {
 });
 document.getElementById('refresh-preview').addEventListener('click', refreshPreview);
 document.getElementById('refresh-sessions').addEventListener('click', loadSessions);
-document.getElementById('preview-reset').addEventListener('click', resetPreview);
+document.getElementById('preview-reset').addEventListener('click', () => {
+    seekPreview(game?.steps.findIndex((step) => step.type === 'presentation' && step.screen === 'scoreboard'));
+});
 document.getElementById('preview-prev').addEventListener('click', () => {
     if (!view || position <= 0) return;
     view.seek(game.steps, actions[--position]);
@@ -365,12 +365,11 @@ async function saveOpening(file) {
     openingFile.disabled = openingClear.disabled = true;
     try {
         openingStatus.textContent = '正在保存…';
-        const image = file ? await venueImage(file, 1600, 'image/jpeg', 1024 ** 2) : undefined;
+        const image = file ? await venueImage(file, 1600, 'image/png', 1024 ** 2) : undefined;
         const result = await request(runtime.base + '/opening', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image }) });
         showOpening(result.url);
         openingStatus.textContent = file ? '开场照片已更新' : '已恢复默认开场';
         await refreshPreview();
-        if (view && game && actions.length) { position = 0; view.seek(game.steps, actions[0]); showPreviewPosition(); }
     } catch (error) { openingStatus.textContent = error.message; }
     finally { openingFile.disabled = openingClear.disabled = false; openingFile.value = ''; }
 }

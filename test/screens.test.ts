@@ -75,6 +75,27 @@ describe('big-screen configuration', () => {
 });
 
 describe('additional screens', () => {
+    it('uses uploaded and bundled school logos in both the wall and team introduction', () => {
+        const id = 'a'.repeat(64);
+        const uploaded = `/xcpcio-school-logos/${id}.png`;
+        const bundled = '/hydro-resolver/logos/123456abcdef.webp';
+        const view = screenData(demoData(), null, {
+            logoNames: { 南京晓庄学院: id, 南京邮电大学: '123456abcdef' },
+            locked: false, firstSolve: false, unofficialFirstSolve: false,
+        });
+        const { items } = defaultScreenConfig();
+        const wall = screenProjection('logo-wall', items['logo-wall'], view) as typeof view;
+        const teams = screenProjection('team-intro', items['team-intro'], view);
+        expect(teams).toEqual(expect.arrayContaining([
+            expect.objectContaining({ organizationName: '南京晓庄学院', logo: uploaded }),
+            expect.objectContaining({ organizationName: '南京邮电大学', logo: bundled }),
+        ]));
+        expect(wall.contest.organizations).toEqual(expect.arrayContaining([
+            expect.objectContaining({ name: '南京晓庄学院', logo: uploaded }),
+            expect.objectContaining({ name: '南京邮电大学', logo: bundled }),
+        ]));
+    });
+
     it('limits reaction playback to the chosen board, layout and verdict', () => {
         const item = { ...defaultScreenConfig().items.reactions, layoutId: 'portrait' };
         const v = { teamUid: 1, team: 'Alpha', problem: 'A', accepted: true, firstSolve: true, layoutId: 'portrait', url: '/public/run' };
@@ -226,6 +247,33 @@ describe('big-screen clocks', () => {
         expect(formatTime((95 * 3600 + 59 * 60 + 59) * 1000, true)).toBe('95:59:59');
         expect(formatTime(-((50 * 3600) * 1000), true)).toBe('-50:00:00');
         expect(formatTime(-59000, true)).toBe('-0:00:59');
+    });
+
+    it('scales long countdown digits inside horizontal safe margins without clipping viewport edges', async () => {
+        // @ts-expect-error JS render module without declaration file
+        const { PolarCountdown } = await import('../resolver/public/js/render/pres-clock.js');
+        const clock = new PolarCountdown();
+        clock.bannerImage = () => null;
+        clock.setSize(1440, 900);
+        clock.getClock = () => -(144 * 3600 + 4 * 60 + 27) * 1000;
+        let tx = 0;
+        let scale = 1;
+        let minX = Infinity;
+        let maxX = -Infinity;
+        const g = {
+            save() { tx = 0; scale = 1; },
+            restore() { tx = 0; scale = 1; },
+            translate(x: number) { tx += x * scale; },
+            scale(sx: number) { scale *= sx; },
+            beginPath() {},
+            closePath() {},
+            fill() {},
+            moveTo(px: number) { const x = tx + px * scale; minX = Math.min(minX, x); maxX = Math.max(maxX, x); },
+            lineTo(px: number) { const x = tx + px * scale; minX = Math.min(minX, x); maxX = Math.max(maxX, x); },
+        };
+        clock.paintClock(g);
+        expect(minX).toBeGreaterThanOrEqual(40);
+        expect(maxX).toBeLessThanOrEqual(1400);
     });
 });
 

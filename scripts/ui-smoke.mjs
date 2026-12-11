@@ -128,6 +128,104 @@ async function checkNativeBorders(page, where) {
     check(where, !differences.length, 'borders differ from the Hydro theme: ' + differences.join(', '));
 }
 
+async function onsiteContestPicker(browser, base) {
+    const where = 'Onsite contest selection';
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    context.setDefaultTimeout(5000);
+    try {
+        const page = await open(context, base, '/manage/xcpcio-onsite', where);
+        await page.getByRole('button', { name: '导入名单' }).click();
+        const dialog = page.getByRole('dialog');
+        const formal = dialog.getByRole('checkbox', { name: '2026 校赛正式赛' });
+        const warmup = dialog.getByRole('checkbox', { name: '2026 校赛热身赛' });
+        const preview = dialog.getByRole('button', { name: '预览导入' });
+        const confirm = dialog.getByRole('button', { name: '确认导入' });
+        const choose = dialog.getByText('选择比赛（可多选）', { exact: true });
+        check(where, !await formal.isVisible(), 'contest list should start collapsed');
+        await choose.click();
+        await formal.check();
+        await dialog.getByLabel('JSON 名单').fill(JSON.stringify([{ id: 'ui-onsite', name: 'ui-onsite' }]));
+        await preview.click();
+        await dialog.getByText('新建', { exact: true }).waitFor();
+        check(where, await confirm.isEnabled(), 'valid preview did not enable import');
+        await warmup.press('Space');
+        check(where, !await confirm.isEnabled(), 'changing contests did not invalidate the preview');
+        const summary = dialog.getByText('已选 2 场比赛', { exact: true });
+        await summary.click();
+        check(where, !await warmup.isVisible(), 'contest list did not collapse');
+        await summary.press('Enter');
+        await warmup.waitFor();
+        await preview.click();
+        await dialog.getByText('新建', { exact: true }).waitFor();
+        await confirm.click();
+        await page.getByText('已导入 1 条名单').waitFor();
+        const row = page.getByRole('row').filter({ hasText: 'ui-onsite' });
+        await row.getByText('2026 校赛正式赛（正式）、2026 校赛热身赛（正式）').waitFor();
+
+        await row.getByRole('button', { name: '修改' }).click();
+        await choose.click();
+        await warmup.check();
+        await dialog.getByLabel('所选比赛参赛资格').selectOption('no');
+        await dialog.getByRole('button', { name: '保存' }).click();
+        await row.getByText('2026 校赛正式赛（正式）、2026 校赛热身赛（打星）').waitFor();
+        await checkLayout(page, where);
+    } catch (error) { fail(where, error.message); } finally { await context.close(); }
+}
+
+async function usersSelectAll(browser, base) {
+    const where = 'Users select all';
+    const context = await browser.newContext();
+    context.setDefaultTimeout(5000);
+    try {
+        const page = await open(context, base, '/manage/xcpcio-users', where);
+        const all = page.getByRole('checkbox', { name: '选择本页全部', exact: true });
+        const table = page.locator('table').filter({ has: all });
+        const boxes = table.locator('tbody input[type=checkbox]:enabled');
+        const selected = table.locator('tbody input[type=checkbox]:checked');
+        const remove = (count, kind = '个用户') => page.getByRole('button', { name: count ? `删除 ${count} ${kind}` : '删除', exact: true });
+        await all.waitFor();
+        const firstPage = await boxes.count();
+        await all.click();
+        const picked = await selected.count();
+        check(where, firstPage > 1 && picked === firstPage, `selected ${picked} of ${firstPage} eligible users`);
+        check(where, !await table.locator('tbody input:disabled:checked').count(), 'selected a protected account');
+        check(where, await remove(firstPage).isEnabled(), 'batch action shows the wrong count');
+        await boxes.first().uncheck();
+        check(where, await all.evaluate(box => box.indeterminate), 'one unchecked row did not make the header mixed');
+        await all.press('Space');
+        check(where, await selected.count() === firstPage, 'keyboard selection from mixed state missed rows');
+
+        await page.getByRole('button', { name: '下一页' }).click();
+        await page.getByText(/第 2 \/ 2 页/).waitFor();
+        check(where, !await selected.count(), 'select all changed a later page');
+        const secondPage = await boxes.count();
+        await all.click();
+        check(where, await remove(firstPage + secondPage).isEnabled(), 'selecting page two lost the first page selection');
+        await all.click();
+        check(where, !await selected.count() && await remove(firstPage).isEnabled(), 'clearing page two changed selections from page one');
+        await page.getByRole('button', { name: '上一页' }).click();
+        await page.getByText(/第 1 \/ 2 页/).waitFor();
+        await all.click();
+        check(where, !await selected.count() && !await remove(0).isEnabled(), 'clearing page one left users selected');
+
+        const search = page.getByRole('searchbox', { name: '搜索', exact: true });
+        await search.fill('organizer');
+        await page.getByText(/共 1 个用户/).waitFor();
+        check(where, !await all.isEnabled(), 'header is enabled when only a protected account matches');
+        await search.fill('player1');
+        await page.getByRole('checkbox', { name: '选择 player10', exact: true }).waitFor();
+        const filtered = await boxes.count();
+        await all.click();
+        check(where, filtered > 1 && filtered < firstPage && await remove(filtered).isEnabled(), 'filtered select all missed or added users');
+        await page.getByRole('tab', { name: '队伍', exact: true }).click();
+        await page.getByText(/共 \d+ 支队伍/).waitFor();
+        check(where, !await selected.count() && !await remove(0).isEnabled(), 'user selection carried over to teams');
+        const teams = await boxes.count();
+        await all.click();
+        check(where, teams > 1 && await selected.count() === teams && await remove(teams, '支队伍').isEnabled(), 'selecting all teams missed rows');
+    } catch (error) { fail(where, error.message); } finally { await context.close(); }
+}
+
 // Exercise each static category in its actual page, including shared panels and browser history.
 async function workspaceNavigation(browser, base) {
     const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
@@ -319,6 +417,129 @@ async function broadcastStyles(browser, base) {
         await output.getByText(judged.code, { exact: true }).and(output.locator('[title]')).first().waitFor();
         await change('overview/hide');
     } finally { await context.close(); }
+}
+
+async function liveClockFit(browser, base) {
+    const where = 'OBS full-screen clock';
+    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+    const clockApi = base + contest + '/live/api/admin/fullScreenClock';
+    const initial = await (await context.request.get(clockApi)).json();
+    try {
+        const settings = await open(context, base, contest + '/live#obs', where);
+        const outputUrl = new URL(await settings.locator('#overlay-link').inputValue());
+        outputUrl.searchParams.set('onlyWidgets', 'fullScreenClock');
+        const show = (clockType) => context.request.post(clockApi + '/show_with_settings', {
+            data: { clockType, timeZone: 'UTC', showSeconds: true }, failOnStatusCode: true,
+        });
+        await show('global');
+        const output = await open(context, base, outputUrl.pathname + outputUrl.search, where);
+        const fits = async (label) => {
+            await label.waitFor({ timeout: 5000 });
+            return label.evaluate(node => {
+                const text = node.getBoundingClientRect(), clip = node.parentElement.getBoundingClientRect();
+                return text.width > 0 && text.left >= clip.left - 1 && text.right <= clip.right + 1;
+            });
+        };
+        check(where, await fits(output.getByText(/^\d{2}:\d{2}:\d{2}$/, { exact: true })), 'time-of-day digits overflow their widget');
+        const start = Date.now() + 138 * 60 * 60 * 1000;
+        await output.routeWebSocket(/\/contestInfo$/, socket => {
+            socket.connectToServer().onMessage(message => {
+                const info = JSON.parse(String(message));
+                socket.send(JSON.stringify({ ...info, status: { type: 'before', scheduledStartAtUnixMs: start } }));
+            });
+        });
+        await show('countdown');
+        await output.reload();
+        const countdown = output.getByText(/^-\d{3}:\d{2}:\d{2}$/, { exact: true });
+        check(where, await fits(countdown), 'multi-day countdown digits overflow their widget');
+        await output.setViewportSize({ width: 390, height: 844 });
+        check(where, await fits(countdown), 'multi-day countdown is clipped at a narrow viewport');
+    } catch (error) { fail(where, error.message); } finally {
+        await context.request.post(initial.shown ? clockApi + '/show_with_settings' : clockApi, { data: initial.settings });
+        if (!initial.shown) await context.request.post(clockApi + '/hide');
+        await context.close();
+    }
+}
+
+async function resolverOpeningPng(browser, base) {
+    const where = 'Resolver opening image';
+    const context = await browser.newContext();
+    context.setDefaultTimeout(10000);
+    await context.addInitScript(() => {
+        const drawImage = CanvasRenderingContext2D.prototype.drawImage;
+        window.openingPaint = {};
+        CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
+            if (['preview-screen', 'screen'].includes(this.canvas.id) && image.src?.includes('/resolver/opening/')) {
+                window.openingPaint[this.canvas.id] = new URL(image.src).pathname;
+            }
+            return drawImage.call(this, image, ...args);
+        };
+    });
+    try {
+        const page = await open(context, base, contest + '/resolver#contest', where);
+        await page.getByLabel('封榜', { exact: true }).selectOption('custom');
+        await page.getByLabel('比赛最后多少分钟封榜').fill('60');
+        await page.getByRole('link', { name: '显示与节奏' }).click();
+        const opening = page.locator('#opening-file');
+        const status = page.locator('#opening-status');
+        const makeImage = (type, transparent) => page.evaluate(({ type, transparent }) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1600;
+            canvas.height = 1000;
+            const ctx = canvas.getContext('2d');
+            const pixels = ctx.createImageData(canvas.width, canvas.height);
+            let seed = 123456789;
+            for (let i = 0; i < pixels.data.length; i += 4) {
+                seed ^= seed << 13;
+                seed ^= seed >>> 17;
+                seed ^= seed << 5;
+                pixels.data[i] = seed & 255;
+                pixels.data[i + 1] = (seed >>> 8) & 255;
+                pixels.data[i + 2] = (seed >>> 16) & 255;
+                pixels.data[i + 3] = !transparent || (i / 4) % canvas.width >= 400 ? 255 : 0;
+            }
+            ctx.putImageData(pixels, 0, 0);
+            return canvas.toDataURL(type).split(',')[1];
+        }, { type, transparent });
+        const upload = async (type, transparent) => {
+            const bytes = Buffer.from(await makeImage(type, transparent), 'base64');
+            const saved = page.waitForResponse((res) => new URL(res.url()).pathname === contest + '/resolver/opening'
+                && res.request().method() === 'POST', { timeout: 15000 });
+            await opening.setInputFiles({ name: type === 'image/png' ? 'cover.png' : 'cover.jpg', mimeType: type, buffer: bytes });
+            const response = await saved;
+            if (!response.ok()) throw new Error(await response.text());
+            await status.getByText('开场照片已更新', { exact: true }).waitFor();
+            const { url } = await response.json();
+            const file = await context.request.get(new URL(url, base).href);
+            check(where, file.ok() && file.headers()['content-type'] === 'image/png' && url.endsWith('.png'),
+                `${type} upload did not produce a PNG`);
+            check(where, (await file.body()).length <= 1024 ** 2, 'opening exceeds its 1 MiB limit');
+            if (transparent) {
+                const alpha = await page.locator('#opening-thumb').evaluate(async image => {
+                    await image.decode();
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(image, 0, 0);
+                    return ctx.getImageData(0, 0, 1, 1).data[3];
+                });
+                check(where, alpha === 0, 'opening thumbnail lost its alpha channel');
+            }
+            return url;
+        };
+        await upload('image/jpeg', false);
+        await upload('image/png', false);
+        const url = await upload('image/png', true);
+        await page.getByLabel('起始画面').selectOption('splash');
+        await page.getByRole('link', { name: '预览当前设置' }).click();
+        await page.waitForFunction((path) => window.openingPaint['preview-screen'] === path, url);
+        await page.getByRole('button', { name: '开始滚榜' }).click();
+        await page.waitForURL((url) => url.pathname.startsWith(contest + '/resolver/sessions/'));
+        await page.waitForFunction((path) => window.openingPaint.screen === path, url);
+        check(where, await page.evaluate(() => window.ICPCResolver.game.contest.banner) === url, 'session lost its selected opening');
+    } catch (error) { fail(where, error.message); } finally {
+        await context.request.post(base + contest + '/resolver/opening', { data: {} });
+        await context.close();
+    }
 }
 
 // The settings and specialist workspaces share one contest and the same save endpoints.
@@ -756,6 +977,8 @@ try {
     // UI_SMOKE=interactions skips the page sweep while working on an interaction.
     const mode = process.env.UI_SMOKE;
     if (!mode) await sweep(browser, base);
+    if (!mode || mode === 'onsite') await onsiteContestPicker(browser, base);
+    if (!mode || mode === 'users') await usersSelectAll(browser, base);
     if (!mode || mode === 'workspace') await workspaceNavigation(browser, base);
     if (!mode || mode === 'board') await boardFilterCheck(browser, base);
     if (!mode || mode === 'overview') {
@@ -788,8 +1011,10 @@ try {
     if (!mode || mode === 'venue-ops') await venueOps(browser, base, contest);
     if (mode === 'venue') await venueWorkflow(browser, base, contest);
     if (!mode || mode === 'resolver-ccpcoj') await resolverCcpcoj(browser, base);
+    if (!mode || mode === 'resolver-opening') await resolverOpeningPng(browser, base);
     if (!mode || mode === 'resolver') console.log('Resolver audience', JSON.stringify(await resolverAudience(browser, base)));
     if (!mode || mode === 'live' || mode === 'director') await directorNavigation(browser, base);
+    if (!mode || mode === 'live' || mode === 'live-clock') await liveClockFit(browser, base);
     if (!mode || mode === 'live') { await broadcastStyles(browser, base); await liveOverlays(browser, base, contest); }
     if (!mode || mode === 'interactions' || mode === 'recording') await interactions(browser, base);
     if (!mode || mode === 'ceremony') await closingCeremony(browser, base);

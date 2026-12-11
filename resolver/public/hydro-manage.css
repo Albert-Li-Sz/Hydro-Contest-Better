@@ -45,13 +45,15 @@
 .xcpcio-manage .manage-statuses label { display: flex; gap: 6px; align-items: center; line-height: 1.8; }
 .xcpcio-manage .manage-group { margin-bottom: 18px; }
 .xcpcio-manage .manage-group > h3 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
-.xcpcio-manage .manage-quick { display: inline-flex; gap: 6px; margin-left: 8px; }
+.xcpcio-manage .manage-quick { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 8px; }
+.xcpcio-manage td > .manage-quick { margin-left: 0; }
+.xcpcio-manage .manage-quick .button { flex: none; margin: 0; white-space: nowrap; }
 .xcpcio-manage .manage-quick .link { font-size: 13px; cursor: pointer; color: #5f9fd6; background: none; border: 0; padding: 0; }
 @media (max-width: 640px) {
   .xcpcio-manage dialog { width: auto; }
   #hydro-resolver-config.xcpcio-manage[data-page="onsite"] dialog .xcpcio-detail-table th { white-space: normal; }
 }
-#hydro-resolver-config.xcpcio-manage label.checkbox { display: flex; align-items: center; gap: 8px; line-height: 1.8; }
+#hydro-resolver-config.xcpcio-manage label.checkbox { display: flex !important; align-items: center; gap: 8px; line-height: 1.8; margin-inline-end: 0 !important; }
 #hydro-resolver-config.xcpcio-manage label.checkbox input { display: inline-block; margin: 0; flex: none; }
 #hydro-resolver-config.xcpcio-manage textarea.textbox { min-height: 64px; height: auto; resize: vertical; }
 #hydro-resolver-config.xcpcio-manage textarea.manage-config { min-height: 170px; }

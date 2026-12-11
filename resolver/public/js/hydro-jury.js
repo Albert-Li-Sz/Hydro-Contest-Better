@@ -39,7 +39,7 @@ function actionForm(operation, fields, payload, label, onCancel) {
     const rows = [...fields, ['原因', reason]];
     for (const [name, control] of rows) if (control instanceof HTMLElement) control.setAttribute('aria-label', name);
     const form = el('form', {}, detailTable(rows, label), error,
-        el('div', { class: 'section__footer' }, submit, onCancel && button('取消', onCancel)));
+        el('div', { class: 'section__footer xcpcio-actions' }, submit, onCancel && button('取消', onCancel)));
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         error.hidden = true;

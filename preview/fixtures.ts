@@ -37,6 +37,7 @@ export function venueData(now = Date.now()) {
         submission_id: `venue-tie-${id}`, team_id: id, problem_id: 0, timestamp: 600_000, status: 'CORRECT',
     });
     data.submissions.push(
+        { submission_id: 'venue-pending-before-freeze', team_id: '1', problem_id: 5, timestamp: (elapsed - 180) * 1000, status: 'PENDING' },
         { submission_id: 'venue-pending', team_id: '61', problem_id: 1, timestamp: (elapsed - 2) * 1000, status: 'PENDING' },
         { submission_id: 'venue-accepted', team_id: '61', problem_id: 2, timestamp: (elapsed - 5) * 1000, status: 'CORRECT' },
         { submission_id: 'venue-rejected', team_id: '62', problem_id: 1, timestamp: (elapsed - 8) * 1000, status: 'INCORRECT' },

@@ -27,7 +27,7 @@
 :is(.xcpcio-detail-table, .xp-form-table) label { margin-bottom: 0; }
 :is(.xcpcio-detail-table, .xp-form-table) td > label.checkbox { margin-inline-end: .8em; }
 .xcpcio-workspace .section__table-container, .xcpcio-manage:not(.xcpcio-control) .section__table-container { max-width: 100%; overflow-x: auto; }
-.xcpcio-workspace .data-table .button, .xcpcio-manage:not(.xcpcio-control) .data-table .button { margin: .15em .25em .15em 0; }
+.xcpcio-workspace .data-table .button, .xcpcio-manage:not(.xcpcio-control) .data-table .button { margin: .15em .25em .15em 0; white-space: nowrap; }
 .xcpcio-workspace .xcpcio-actions, .xcpcio-actions-scope .xcpcio-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4em; }
 @media (max-width: 599px) {
   .row.xcpcio-workspace { display: flex; flex-direction: column; }

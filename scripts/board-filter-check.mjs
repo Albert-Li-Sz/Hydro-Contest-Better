@@ -1,5 +1,30 @@
 import assert from 'node:assert/strict';
 
+async function boardResultColors(page, base) {
+    await page.goto(base + '/contest/demo/scoreboard/xcpcio-plus?fixture=venue&running=1&frozen=1');
+    await page.locator('table.standings td.correct').first().waitFor();
+    const colors = [
+        ['correct', 'correct', 'rgb(225, 255, 181)', 'rgb(45, 107, 29)'],
+        ['incorrect', 'incorrect', 'rgb(255, 208, 208)', 'rgb(107, 29, 29)'],
+        ['pending', 'pending', 'rgb(200, 214, 250)', 'rgb(45, 61, 92)'],
+        ['frost', 'frozen', 'rgb(255, 238, 170)', 'rgb(92, 90, 45)'],
+    ];
+    const background = (locator) => locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+    const check = async (theme) => {
+        for (const [status, key, light, dark] of colors) {
+            const cell = page.locator(`table.standings td.${status}`).first();
+            assert.equal(await cell.count(), 1, `${status} must render as its own state`);
+            const expected = theme === 'dark' ? dark : light;
+            assert.equal(await background(cell), expected, `${theme} ${status} cell`);
+            assert.equal(await background(page.locator(`#xp-legend .xp-dot.xp-${key}`)), expected, `${theme} ${status} legend`);
+        }
+    };
+    await check('light');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: '切换深色模式' }).click();
+    await check('dark');
+}
+
 /** Drive the enhanced board's real XCPCIO table so projection, ranks and medals are checked together. */
 export async function boardFilterCheck(browser, base) {
     const context = await browser.newContext();
@@ -71,6 +96,7 @@ export async function boardFilterCheck(browser, base) {
             assert.equal(await minutes.inputValue(), value);
             assert.equal(await control.getByText(/将于 .* 自动解封/).count(), value === '' ? 0 : 1);
         }
+        await boardResultColors(await context.newPage(), base);
     } finally {
         await context.close();
     }

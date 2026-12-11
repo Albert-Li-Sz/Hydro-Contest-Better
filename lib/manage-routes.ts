@@ -353,7 +353,8 @@ export function applyManage(ctx: Context, dependencies: {
             if (edit.memberPassword) {
                 const members = await UserModel.coll.find({ _id: { $in: edit.members || team.members } }).toArray();
                 for (const member of members) {
-                    if (protectedReason(member, this.user._id, 'edit')) continue;
+                    // Bulk team password reset has no operator password confirmation, so skip administrators and self.
+                    if (protectedReason(member, this.user._id, 'delete')) continue;
                     await UserModel.setPassword(member._id, edit.memberPassword);
                     await TokenModel.delByUid(member._id);
                     passwords++;
@@ -466,11 +467,12 @@ export function applyManage(ctx: Context, dependencies: {
                 key: contestKeyOf(doc), title: doc.title, domainId: doc.domainId, beginAt: doc.beginAt, endAt: doc.endAt,
             });
             const tdoc = selection.scope ? await ContestModel.get(selection.scope.domainId, selection.scope.docId) : null;
+            const current = Math.max(1, Math.min(Math.max(1, Math.ceil(selection.rows.length / PAGE_SIZE)), page));
             return {
                 contests: (await seats.contests()).map(contestRow),
                 contest: selection.scope ? contestRow(selection.scope) : null,
-                total: selection.rows.length, page, pageSize: PAGE_SIZE,
-                rows: selection.rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+                total: selection.rows.length, page: current, pageSize: PAGE_SIZE,
+                rows: selection.rows.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE),
                 counts: selection.counts, zones: selection.zones,
                 links: tdoc ? await dependencies.links.status(tdoc) : null,
             };
@@ -487,14 +489,13 @@ export function applyManage(ctx: Context, dependencies: {
                 conditions.push({ $or: or });
             }
             const filter = { $and: conditions };
-            const [total, udocs] = await Promise.all([
-                UserModel.coll.countDocuments(filter),
-                UserModel.coll.find(filter).sort({ _id: 1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE)
-                    .project({ _id: 1, uname: 1, mail: 1, school: 1, studentId: 1, priv: 1, regat: 1, loginat: 1 }).toArray(),
-            ]);
+            const total = await UserModel.coll.countDocuments(filter);
+            const current = Math.max(1, Math.min(Math.max(1, Math.ceil(total / PAGE_SIZE)), page));
+            const udocs = await UserModel.coll.find(filter).sort({ _id: 1 }).skip((current - 1) * PAGE_SIZE).limit(PAGE_SIZE)
+                .project({ _id: 1, uname: 1, mail: 1, school: 1, studentId: 1, priv: 1, regat: 1, loginat: 1, xcpcioRetiring: 1 }).toArray();
             const names = await displayNames(domainId, udocs.map((udoc) => udoc._id));
             return {
-                total, page, pageSize: PAGE_SIZE,
+                total, page: current, pageSize: PAGE_SIZE,
                 users: udocs.map((udoc) => ({
                     _id: udoc._id, uname: udoc.uname, mail: udoc.mail, school: udoc.school || '', studentId: udoc.studentId || '',
                     displayName: names.get(udoc._id) || '', regat: udoc.regat, loginat: udoc.loginat,
@@ -511,10 +512,9 @@ export function applyManage(ctx: Context, dependencies: {
             const filter: Record<string, unknown> = { members: { $exists: true } };
             if (pattern) filter.$or = [{ displayName: pattern }, { uname: pattern }];
             const vusers = raw('vuser');
-            const [total, teams] = await Promise.all([
-                vusers.countDocuments(filter),
-                vusers.find(filter).sort({ _id: -1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).toArray(),
-            ]);
+            const total = await vusers.countDocuments(filter);
+            const current = Math.max(1, Math.min(Math.max(1, Math.ceil(total / PAGE_SIZE)), page));
+            const teams = await vusers.find(filter).sort({ _id: -1 }).skip((current - 1) * PAGE_SIZE).limit(PAGE_SIZE).toArray();
             const people = [...new Set<number>(teams.flatMap((team: { members?: number[]; invite?: number[] }) => [...team.members || [], ...team.invite || []]))];
             const [udocs, names, counts] = await Promise.all([
                 people.length ? UserModel.coll.find({ _id: { $in: people } }).project<{ _id: number; uname: string }>({ _id: 1, uname: 1 }).toArray() : [],
@@ -528,7 +528,7 @@ export function applyManage(ctx: Context, dependencies: {
             const person = (uid: number) => ({ _id: uid, uname: unames.get(uid) ?? null, displayName: names.get(uid) || '' });
             const contests = new Map<number, number>(counts.map((row: { _id: number; n: number }) => [row._id, row.n]));
             return {
-                total, page, pageSize: PAGE_SIZE,
+                total, page: current, pageSize: PAGE_SIZE,
                 teams: teams.map((team: { _id: number; uname: string; displayName?: string; members?: number[]; invite?: number[]; regat?: Date }) => ({
                     _id: team._id, uname: team.uname, displayName: team.displayName || '', regat: team.regat,
                     members: (team.members || []).map(person), invite: (team.invite || []).map(person), contests: contests.get(team._id) || 0,

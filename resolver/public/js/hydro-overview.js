@@ -207,17 +207,22 @@ function render() {
 }
 
 /** Puts the freeze time under its point on the bar, kept clear of the start and end times. */
+let lastLockAt = null;
 function placeLockMark(at) {
+    lastLockAt = at;
     const mark = $('lock-at');
     const marks = mark.parentElement;
     const width = marks.clientWidth;
     const half = mark.offsetWidth / 2;
-    const min = $('begin-at').offsetWidth + 8 + half;
-    const max = width - $('end-at').offsetWidth - 8 - half;
+    const min = $('begin-at').offsetWidth + 16 + half;
+    const max = width - $('end-at').offsetWidth - 16 - half;
     const fits = width > 0 && min <= max;
     marks.classList.toggle('ov-progress__marks--stacked', !fits);
     const center = fits ? Math.min(max, Math.max(min, at * width)) : Math.min(width - half, Math.max(half, at * width));
     mark.style.left = width > 0 ? `${center}px` : `${at * 100}%`;
+}
+if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => { if (lastLockAt !== null) placeLockMark(lastLockAt); }).observe($('lock-at').parentElement);
 }
 
 function tick() {

@@ -242,7 +242,7 @@ function parseTimestamp(value) {
 /** Only keep logos/photos the browser can actually load (data: or http(s):). */
 export function usableAsset(value) {
   if (typeof value === 'string' && value.startsWith('/d/')) {
-    const photo = /^\/d\/([^/?#\\]+)\/contest\/(?:[\da-f]{24}|demo)\/resolver\/(?:photos\/[\da-f]{32}|opening\/[\da-f]{64})\.jpg$/.exec(value);
+    const photo = /^\/d\/([^/?#\\]+)\/contest\/(?:[\da-f]{24}|demo)\/resolver\/(?:photos\/[\da-f]{32}\.jpg|opening\/[\da-f]{64}\.(?:jpg|png))$/.exec(value);
     if (!photo) return null;
     try {
       const domain = decodeURIComponent(photo[1]);

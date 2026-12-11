@@ -220,6 +220,18 @@ describe('安装脚本', () => {
         expect(calls().some(([command, operation]) => command === 'pm2' && operation === 'restart')).toBe(false);
     });
 
+    it('1.x 完整包缺少录像或反应模块文件时拒绝安装', () => {
+        makePackage(source, pkg.version);
+        const manifest = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
+        manifest.files.push('lib');
+        write(path.join(source, 'package.json'), JSON.stringify(manifest));
+        write(path.join(source, 'lib/placeholder.ts'), '');
+        const result = invoke('install', ['--no-restart']);
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain('lib/recording-routes.ts');
+        expect(registry()).toEqual(['other-plugin']);
+    });
+
     it('识别 Hydro 静默注册失败并恢复旧目录及包名注册', () => {
         makePackage(target, '0.7.8');
         registry(['other-plugin', packageName]);

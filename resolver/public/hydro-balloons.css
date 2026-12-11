@@ -16,3 +16,7 @@
 .xcpcio-balloons .balloon-team-matrix td:focus { outline: 2px solid currentColor; outline-offset: -2px; }
 .xcpcio-balloons .balloon-rule label { display: block; }
 .xcpcio-balloons .balloon-rule .checkbox { display: flex; }
+.xcpcio-balloons .balloon-list .data-table td { white-space: normal; }
+.xcpcio-balloons .balloon-list .data-table td.col-actions { white-space: nowrap; }
+.xcpcio-balloons .balloon-list .balloon-inline .button { margin: 0; }
+.xcpcio-balloons #balloon-root > p[role="status"]:not([hidden]) { margin: 0 0 .75rem; }

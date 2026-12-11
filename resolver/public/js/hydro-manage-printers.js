@@ -141,7 +141,7 @@ function serverCard(server) {
 }
 
 function renderServers() {
-    serverList.replaceChildren(...state.servers.length ? state.servers.map(serverCard) : [el('p', { class: 'manage-empty', text: '还没有打印服务器，在上方添加一台。' })]);
+    serverList.replaceChildren(...state.servers.length ? state.servers.map(serverCard) : [el('p', { class: 'manage-empty', text: '还没有打印服务器，在下方添加一台。' })]);
 }
 
 function renderRecent() {

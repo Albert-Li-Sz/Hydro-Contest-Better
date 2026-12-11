@@ -198,7 +198,10 @@ export function createManagePreview(env: Environment, version: string, demoLinks
             if (edit.displayName) team.displayName = edit.displayName;
             if (edit.members) team.members = edit.members;
             if (edit.invite) team.invite = edit.invite;
-            return { ok: true, synced: payload.sync !== false ? team.contests : 0, passwords: edit.memberPassword ? team.members.length : 0 };
+            const passwords = edit.memberPassword
+                ? team.members.filter((id) => { const user = users.find((candidate) => candidate._id === id); return user && !protectedReason(user, 2, 'delete'); }).length
+                : 0;
+            return { ok: true, synced: payload.sync !== false ? team.contests : 0, passwords };
         }
         case 'delete_teams': {
             const uids = uidList(payload.uids, '队伍', true);
@@ -262,12 +265,14 @@ export function createManagePreview(env: Environment, version: string, demoLinks
             if (['seats', 'seat-roster', 'seat-backups', 'seat-backup'].includes(query.get('tab') || '')) return seatsPreview.data(query);
             if (query.get('tab') === 'teams') {
                 const rows = teams.filter((team) => !pattern || pattern.test(team.displayName) || pattern.test(team.uname));
-                return { total: rows.length, page: number, pageSize: 50, teams: page(rows, number).map((team) => ({ ...team, members: team.members.map(person), invite: team.invite.map(person) })) };
+                const current = Math.min(Math.max(1, Math.ceil(rows.length / 50)), number);
+                return { total: rows.length, page: current, pageSize: 50, teams: page(rows, current).map((team) => ({ ...team, members: team.members.map(person), invite: team.invite.map(person) })) };
             }
             const rows = users.filter((user) => !pattern || [user.uname, user.mail, user.displayName, user.school, user.studentId, String(user._id)].some((value) => pattern.test(value)));
+            const current = Math.min(Math.max(1, Math.ceil(rows.length / 50)), number);
             return {
-                total: rows.length, page: number, pageSize: 50,
-                users: page(rows, number).map((user) => ({
+                total: rows.length, page: current, pageSize: 50,
+                users: page(rows, current).map((user) => ({
                     _id: user._id, uname: user.uname, mail: user.mail, school: user.school, studentId: user.studentId, displayName: user.displayName,
                     regat: user.regat, loginat: user.loginat, judge: isJudge(user), admin: user.priv !== -1 && !!(user.priv & PRIV_EDIT_SYSTEM), locked: protectedReason(user, 2, 'edit'), undeletable: protectedReason(user, 2, 'delete'),
                 })),

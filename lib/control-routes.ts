@@ -24,6 +24,7 @@ export function applyControl(ctx: Context, dependencies: {
     loadAwardData: (tdoc: Tdoc, settings: BoardSettings) => Promise<BoardData>;
     loadSettings: (tdoc: Tdoc) => Promise<BoardSettings>;
     saveSettings: (tdoc: Tdoc, settings: BoardSettings, uid: number) => Promise<BoardSettings>;
+    updateSettings?: (tdoc: Tdoc, mutate: (current: BoardSettings) => BoardSettings, uid: number) => Promise<BoardSettings>;
     balloons: { get: (tdoc: Tdoc) => Promise<BalloonSettings>; save: (tdoc: Tdoc, input: unknown) => Promise<BalloonSettings> };
     capture: { get: (tdoc: Tdoc) => Promise<CaptureSettings>; save: (tdoc: Tdoc, input: unknown, uid: number) => Promise<CaptureSettings> } | null;
     reactions?: { summary(tdoc: Tdoc): Promise<{ready: number; waiting: number; failed: number; publicEnabled: boolean}>;
@@ -120,8 +121,9 @@ export function applyControl(ctx: Context, dependencies: {
 
         @param('payload', Types.String)
         async postBoard(_domainId: string, input: string) {
-            const settings = patchBoard(await dependencies.loadSettings(this.tdoc), this.payload(input));
-            await dependencies.saveSettings(this.tdoc, settings, this.user._id);
+            const patch = this.payload(input);
+            if (dependencies.updateSettings) await dependencies.updateSettings(this.tdoc, (current) => patchBoard(current, patch), this.user._id);
+            else await dependencies.saveSettings(this.tdoc, patchBoard(await dependencies.loadSettings(this.tdoc), patch), this.user._id);
             this.response.body = { ok: true };
         }
 
@@ -158,8 +160,9 @@ export function applyControl(ctx: Context, dependencies: {
         async postPreset(_domainId: string, input: string) {
             const id = this.payload(input).id as PresetId;
             if (!presetIds.includes(id)) throw new ControlError('未知的赛制');
-            const settings = patchBoard(await dependencies.loadSettings(this.tdoc), presets[id].board as Record<string, unknown>);
-            await dependencies.saveSettings(this.tdoc, settings, this.user._id);
+            const patch = presets[id].board as Record<string, unknown>;
+            if (dependencies.updateSettings) await dependencies.updateSettings(this.tdoc, (current) => patchBoard(current, patch), this.user._id);
+            else await dependencies.saveSettings(this.tdoc, patchBoard(await dependencies.loadSettings(this.tdoc), patch), this.user._id);
             await dependencies.balloons.save(this.tdoc, presets[id].balloons);
             this.response.body = { ok: true };
         }

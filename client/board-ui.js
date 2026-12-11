@@ -91,10 +91,10 @@ if (app) {
         widestText = widest; return true;
     }
     const statusClass = (text) => {
-        if (/^(accepted|correct|ac|通过)$/i.test(text)) return 'pass';
-        if (/pending|frozen|judging|waiting|compiling|running|queue|评测|封榜/i.test(text)) return 'progress';
-        if (/compil|skipped|cancel|ignored|编译|取消|忽略/i.test(text)) return 'ignored';
-        return 'fail';
+        if (/^(accepted|correct|ac|通过)$/i.test(text)) return 'xp-st-ok';
+        if (/pending|frozen|judging|waiting|compiling|running|queue|评测|封榜/i.test(text)) return 'xp-st-wait';
+        if (/compil|skipped|cancel|ignored|编译|取消|忽略/i.test(text)) return 'xp-st-neutral';
+        return 'xp-st-bad';
     };
     // The upstream app replaces the document title; keep the host site's.
     const hostTitle = document.title;
@@ -120,7 +120,7 @@ if (app) {
                 const control = app.querySelector(`.xp-board-meta ${selector}, .xp-board-tools ${selector}`);
                 if (control && !control.closest('.xp-icon-button')) {
                     const button = document.createElement('button');
-                    button.type = 'button'; button.className = 'button compact xp-icon-button';
+                    button.type = 'button'; button.className = 'xp-icon-button';
                     button.setAttribute('aria-label', name); button.title = name;
                     button.addEventListener('click', (event) => { if (event.target === button) control.click(); });
                     control.before(button); button.append(control);
@@ -161,11 +161,9 @@ if (app) {
             const menuLists = [...app.querySelectorAll('.second-level-menu-item')]
                 .map((item) => item.parentElement).filter((value, index, all) => all.indexOf(value) === index);
             for (const list of menuLists) {
-                list.classList.add('xp-menu-items', 'section__tab-container');
+                list.classList.add('xp-menu-items');
                 list.setAttribute('role', 'group');
                 for (const item of list.querySelectorAll('.second-level-menu-item')) {
-                    item.classList.add('section__tab-header-item');
-                    item.classList.toggle('selected', item.classList.contains('second-level-menu-item-current'));
                     item.setAttribute('role', 'button'); item.tabIndex = 0;
                     item.setAttribute('aria-pressed', String(item.classList.contains('second-level-menu-item-current')));
                 }
@@ -224,7 +222,6 @@ if (app) {
                 if (!overlays) { overlays = document.createElement('div'); overlays.className = 'xp-overlays'; app.append(overlays); }
                 if (modal.parentElement !== overlays) overlays.append(modal);
                 modal.classList.add('xp-modal'); modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true');
-                modal.querySelector(':scope > .relative > .relative')?.classList.add('dialog__content');
                 const title = modal.querySelector('h3');
                 if (title?.textContent.trim()) modal.setAttribute('aria-label', title.textContent.trim());
                 const legendLabels = { Gold: citationOf('gold'), Silver: citationOf('silver'), Bronze: citationOf('bronze'), Honorable: '优胜',
@@ -235,11 +232,7 @@ if (app) {
                     if (label && cell.childElementCount === 0) cell.textContent = label;
                 }
                 for (const menu of modal.querySelectorAll('[role="group"]')) {
-                    menu.classList.add('xp-modal-menu', 'section__tab-container');
-                    for (const tab of menu.querySelectorAll('button')) {
-                        tab.classList.add('section__tab-header-item');
-                        tab.classList.toggle('selected', tab.classList.contains('ring-2'));
-                    }
+                    menu.classList.add('xp-modal-menu');
                     if (hideSubmissions) for (const button of menu.querySelectorAll('button')) if (isSubmissions(button)) button.hidden = true;
                 }
                 for (const button of modal.querySelectorAll('button')) {
@@ -259,9 +252,8 @@ if (app) {
                 }
             }
             for (const table of app.querySelectorAll('table')) {
-                table.classList.add('data-table');
                 const scroll = table.parentElement;
-                scroll.classList.add('xp-table-scroll', 'section__table-container');
+                scroll.classList.add('xp-table-scroll');
                 // Only the board itself is a named, focusable scroll region; dialog tables are plain content.
                 if (!table.closest('.xp-modal')) {
                     scroll.tabIndex = 0; scroll.setAttribute('role', 'region'); scroll.setAttribute('aria-label', '榜单表格，可横向滚动');
@@ -278,8 +270,8 @@ if (app) {
                             if (!cell) continue;
                             const wanted = statusClass(cell.textContent.trim());
                             if (!cell.classList.contains(wanted)) {
-                                cell.classList.remove('pass', 'progress', 'ignored', 'fail');
-                                cell.classList.add('record-status--text', wanted);
+                                cell.classList.remove('xp-st-ok', 'xp-st-wait', 'xp-st-neutral', 'xp-st-bad');
+                                cell.classList.add('xp-status', wanted);
                             }
                         }
                     }
@@ -292,7 +284,7 @@ if (app) {
                 if (!tools?.classList.contains('xp-table-tools')) {
                     tools = document.createElement('div'); tools.className = 'xp-table-tools';
                     const button = document.createElement('button'); button.type = 'button';
-                    button.className = 'button compact xp-statistics-toggle'; button.setAttribute('aria-controls', table.id);
+                    button.className = 'xp-statistics-toggle'; button.setAttribute('aria-controls', table.id);
                     button.setAttribute('aria-expanded', 'false');
                     const label = document.createElement('span'); label.textContent = '展开题目统计';
                     const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
