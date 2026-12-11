@@ -29,6 +29,9 @@ addEventListener('hashchange', () => {
     state.q = '';
     search.value = '';
     state.selected.clear();
+    table.replaceChildren();
+    pager.replaceChildren();
+    updateSelection();
     notify(status, '');
     load();
 });
@@ -57,33 +60,40 @@ function updateSelection() {
     const count = state.selected.size;
     deleteButton.disabled = !count;
     deleteButton.textContent = count ? `删除 ${count} ${state.tab === 'teams' ? '支队伍' : '个用户'}` : '删除';
-    for (const row of table.querySelectorAll('tbody tr[data-id]')) row.classList.toggle('is-selected', state.selected.has(Number(row.dataset.id)));
     const boxes = [...table.querySelectorAll('tbody input[type=checkbox]:not(:disabled)')];
+    for (const box of boxes) {
+        const row = box.closest('tr');
+        box.checked = state.selected.has(Number(row.dataset.id));
+        row.classList.toggle('is-selected', box.checked);
+    }
     const all = table.querySelector('thead input[type=checkbox]');
     if (all) {
+        all.disabled = !boxes.length;
         all.checked = boxes.length > 0 && boxes.every((box) => box.checked);
         all.indeterminate = !all.checked && boxes.some((box) => box.checked);
     }
 }
 
+function setSelected(row, checked) {
+    if (checked) state.selected.set(row._id, row);
+    else state.selected.delete(row._id);
+}
+
 function checkbox(row, disabledReason) {
     const box = el('input', { type: 'checkbox', 'aria-label': `选择 ${row.uname}`, disabled: !!disabledReason, title: disabledReason || undefined });
-    box.checked = state.selected.has(row._id);
     box.addEventListener('change', () => {
-        if (box.checked) state.selected.set(row._id, row);
-        else state.selected.delete(row._id);
+        setSelected(row, box.checked);
         updateSelection();
     });
     return el('td', { class: 'col-check' }, box);
 }
 
-function headCheckbox() {
+function headCheckbox(selectableRows) {
     const all = el('input', { type: 'checkbox', 'aria-label': '选择本页全部' });
     all.addEventListener('change', () => {
-        for (const box of table.querySelectorAll('tbody input[type=checkbox]:not(:disabled)')) {
-            box.checked = all.checked;
-            box.dispatchEvent(new Event('change'));
-        }
+        const checked = all.checked;
+        for (const row of selectableRows) setSelected(row, checked);
+        updateSelection();
     });
     return el('th', { class: 'col-check' }, all);
 }
@@ -94,7 +104,7 @@ const person = (member) => member.uname
 
 function renderUsers() {
     table.replaceChildren(
-        el('thead', {}, el('tr', {}, headCheckbox(), ...['UID', '账号', '显示名', '邮箱', '学校', '学号', '最近登录'].map((text) => el('th', { text })), el('th', { class: 'col-actions', text: '操作' }))),
+        el('thead', {}, el('tr', {}, headCheckbox(state.rows.filter(row => !row.undeletable)), ...['UID', '账号', '显示名', '邮箱', '学校', '学号', '最近登录'].map((text) => el('th', { text })), el('th', { class: 'col-actions', text: '操作' }))),
         el('tbody', {}, ...state.rows.length ? state.rows.map((row) => el('tr', { 'data-id': row._id },
             checkbox(row, row.undeletable),
             el('td', { class: 'manage-nowrap', text: row._id }),
@@ -111,7 +121,7 @@ function renderUsers() {
 
 function renderTeams() {
     table.replaceChildren(
-        el('thead', {}, el('tr', {}, headCheckbox(), ...['ID', '队名', '队员', '待接受邀请', '报名比赛', '创建时间'].map((text) => el('th', { text })), el('th', { class: 'col-actions', text: '操作' }))),
+        el('thead', {}, el('tr', {}, headCheckbox(state.rows), ...['ID', '队名', '队员', '待接受邀请', '报名比赛', '创建时间'].map((text) => el('th', { text })), el('th', { class: 'col-actions', text: '操作' }))),
         el('tbody', {}, ...state.rows.length ? state.rows.map((row) => el('tr', { 'data-id': row._id },
             checkbox(row, null),
             el('td', { class: 'manage-nowrap', text: row._id }),

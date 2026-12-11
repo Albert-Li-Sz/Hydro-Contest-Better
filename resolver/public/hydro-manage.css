@@ -49,6 +49,7 @@
 .xcpcio-manage .manage-quick .link { font-size: 13px; cursor: pointer; color: #5f9fd6; background: none; border: 0; padding: 0; }
 @media (max-width: 640px) {
   .xcpcio-manage dialog { width: auto; }
+  #hydro-resolver-config.xcpcio-manage[data-page="onsite"] dialog .xcpcio-detail-table th { white-space: normal; }
 }
 #hydro-resolver-config.xcpcio-manage label.checkbox { display: flex; align-items: center; gap: 8px; line-height: 1.8; }
 #hydro-resolver-config.xcpcio-manage label.checkbox input { display: inline-block; margin: 0; flex: none; }
@@ -95,6 +96,8 @@
 .xcpcio-manage .manage-contests label .manage-tag { margin-left: 6px; }
 #hydro-resolver-config.xcpcio-manage .manage-langs label { display: flex; gap: 8px; align-items: center; }
 #hydro-resolver-config.xcpcio-manage .manage-langs label input { display: inline-block; margin: 0; flex: none; }
+.xcpcio-manage .manage-contest-picker > summary { width: auto; }
+.xcpcio-manage .manage-contest-picker label { min-height: 2rem; cursor: pointer; }
 #hydro-resolver-config.xcpcio-manage dialog .manage-toolbar .textbox { margin: 0; }
 .xcpcio-manage details.manage-group > summary { cursor: pointer; font-size: 15px; font-weight: 600; margin-bottom: 8px; }
 /* Inputs in a toolbar line up with its buttons. */

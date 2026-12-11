@@ -7216,3 +7216,168 @@ index 0000000..0892952
 +        else current.close();
 +    };
 +}
+diff --git a/src/frontend/overlay/src/components/atoms/ShrinkingBox.tsx b/src/frontend/overlay/src/components/atoms/ShrinkingBox.tsx
+index 6ea1d8e..0825d99 100644
+--- a/src/frontend/overlay/src/components/atoms/ShrinkingBox.tsx
++++ b/src/frontend/overlay/src/components/atoms/ShrinkingBox.tsx
+@@ -1,6 +1,6 @@
+ import styled from "styled-components";
+ import c from "../../config";
+-import React, { useEffect, useRef, useMemo } from "react";
++import React, { useLayoutEffect, useRef, useMemo } from "react";
+
+ const TextShrinkingWrap = styled.div<{ align: string; fontFamily: string }>`
+     overflow: hidden;
+@@ -52,6 +52,7 @@ interface ShrinkingBoxProps {
+     text: string;
+     fontFamily?: string;
+     fontSize?: string;
++    fontWeight?: number | string;
+     align?: string;
+     className?: string;
+ }
+@@ -61,58 +62,35 @@ export const ShrinkingBox = React.memo(
+         text,
+         fontFamily = c.GLOBAL_DEFAULT_FONT_FAMILY,
+         fontSize = c.GLOBAL_DEFAULT_FONT_SIZE,
++        fontWeight = c.GLOBAL_DEFAULT_FONT_WEIGHT || "normal",
+         align = "left",
+         className,
+     }: ShrinkingBoxProps) => {
+         const boxRef = useRef<HTMLDivElement>(null);
+         const containerRef = useRef<HTMLDivElement>(null);
+-        const widthRef = useRef(0);
+-        const textWidthRef = useRef(0);
+-
+-        const font = useMemo(() => {
+-            const weight = c.GLOBAL_DEFAULT_FONT_WEIGHT || "normal";
+-            return `${weight} ${fontSize} ${fontFamily}`;
+-        }, [fontFamily, fontSize]);
++        const font = `${fontWeight} ${fontSize} ${fontFamily}`;
+
+         const textWidth = useMemo(() => {
+             return getTextWidth(text, font);
+         }, [text, font]);
+
+-        useEffect(() => {
+-            textWidthRef.current = textWidth;
+-        }, [textWidth]);
+-
+-        const scaleFactor = 1;
+-
+-        useEffect(() => {
++        useLayoutEffect(() => {
+             const cellRef = boxRef.current;
+             const contentRef = containerRef.current;
+             if (!cellRef || !contentRef) return;
+
+             const updateTransform = (width: number) => {
+-                if (
+-                    width === widthRef.current &&
+-                    textWidthRef.current === textWidth
+-                )
+-                    return;
+-                widthRef.current = width;
+-                const newScaleFactor = Math.min(
+-                    1,
+-                    width / textWidthRef.current,
+-                );
++                const newScaleFactor =
++                    textWidth > 0 ? Math.min(1, width / textWidth) : 1;
+                 contentRef.style.transform = `scaleX(${newScaleFactor})`;
+             };
+
+             updateTransform(cellRef.offsetWidth);
+
+             const observer = new ResizeObserver((entries) => {
+-                requestAnimationFrame(() => {
+-                    for (const entry of entries) {
+-                        if (entry.target === cellRef) {
+-                            updateTransform(entry.contentRect.width);
+-                        }
+-                    }
+-                });
++                for (const entry of entries) {
++                    updateTransform(entry.contentRect.width);
++                }
+             });
+
+             observer.observe(cellRef);
+@@ -132,7 +110,6 @@ export const ShrinkingBox = React.memo(
+                 <TextShrinkingContainer
+                     ref={containerRef}
+                     align={align}
+-                    scaleFactor={scaleFactor}
+                 >
+                     {text}
+                 </TextShrinkingContainer>
+@@ -144,6 +121,7 @@ export const ShrinkingBox = React.memo(
+             prevProps.text === nextProps.text &&
+             prevProps.fontFamily === nextProps.fontFamily &&
+             prevProps.fontSize === nextProps.fontSize &&
++            prevProps.fontWeight === nextProps.fontWeight &&
+             prevProps.align === nextProps.align &&
+             prevProps.className === nextProps.className
+         );
+@@ -152,7 +130,6 @@ export const ShrinkingBox = React.memo(
+
+ const TextShrinkingContainer = styled.div<{
+     align: string;
+-    scaleFactor: number;
+ }>`
+     position: relative;
+     transform-origin: ${({ align }) => align};
+@@ -161,7 +138,5 @@ const TextShrinkingContainer = styled.div<{
+     text-align: ${({ align }) => align};
+     white-space: nowrap;
+
+-    /* Use transform for GPU acceleration */
+-    transform: scaleX(${({ scaleFactor }) => scaleFactor});
+     will-change: transform;
+ `;
+diff --git a/src/frontend/overlay/src/components/molecules/Clock.tsx b/src/frontend/overlay/src/components/molecules/Clock.tsx
+index a0deb1e..11817f6 100644
+--- a/src/frontend/overlay/src/components/molecules/Clock.tsx
++++ b/src/frontend/overlay/src/components/molecules/Clock.tsx
+@@ -76,6 +76,8 @@ interface ContestClockProps {
+     showSeconds?: boolean;
+     timeZone?: string | null;
+     fontFamily: string;
++    fontSize?: string;
++    fontWeight?: number | string;
+ }
+
+ export const ContestClock: React.FC<ContestClockProps> = ({
+@@ -84,6 +86,8 @@ export const ContestClock: React.FC<ContestClockProps> = ({
+     showSeconds = true,
+     timeZone = null,
+     fontFamily = c.TICKER_FONT_FAMILY,
++    fontSize = c.TICKER_TEXT_FONT_SIZE,
++    fontWeight,
+ }) => {
+     const contestInfo = useAppSelector((state) => state.contestInfo.info);
+
+@@ -127,8 +131,9 @@ export const ContestClock: React.FC<ContestClockProps> = ({
+     return (
+         <ShrinkingBox
+             text={status}
+-            fontSize={c.TICKER_TEXT_FONT_SIZE}
++            fontSize={fontSize}
+             fontFamily={fontFamily}
++            fontWeight={fontWeight}
+             align="center"
+         />
+     );
+diff --git a/src/frontend/overlay/src/components/organisms/widgets/FullScreenClock.tsx b/src/frontend/overlay/src/components/organisms/widgets/FullScreenClock.tsx
+index 374db1c..65f25ec 100644
+--- a/src/frontend/overlay/src/components/organisms/widgets/FullScreenClock.tsx
++++ b/src/frontend/overlay/src/components/organisms/widgets/FullScreenClock.tsx
+@@ -33,6 +33,8 @@ export const FullScreenClock = ({ widgetData: { settings } }) => {
+                 showSeconds={settings.showSeconds ?? true}
+                 timeZone={settings.timeZone ?? null}
+                 fontFamily={c.FULL_SCREEN_CLOCK_FONT_FAMILY}
++                fontSize={c.FULL_SCREEN_CLOCK_FONT_SIZE}
++                fontWeight="bold"
+             />
+         </ClockWrapper>
+     );

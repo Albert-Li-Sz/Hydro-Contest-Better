@@ -1,4 +1,4 @@
-import { schoolLogoUrl } from './school-logo-url';
+import { schoolKey, schoolLogoUrl } from './school-logo-url';
 // Big-screen data for the ICPC Tools presentation ports bundled from Resolver-Web v1.4.0.
 // The projection below follows Resolver-Web server/platform/model.js publicContest() and
 // presentationStats() (Apache-2.0 / ICPC Software License, see licenses/), adapted to read the
@@ -258,12 +258,12 @@ export function screenData(data: BoardData, members: Set<string> | null, context
     const hidden = (index: number) => hiddenFrom !== undefined && index >= hiddenFrom;
     const teams = data.teams.filter((team) => !members || members.has(team.team_id)).map((team) => {
         const school = (team.organization || '').trim();
-        const logoId = context.logoNames[school.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ')];
+        const logo = schoolLogoUrl(context.logoNames[schoolKey(school)]);
         return {
             id: team.team_id, name: team.name, displayName: team.name, organizationName: school,
             unrank: team.group.includes('unofficial'),
-            logo: schoolLogoUrl(logoId) || `${resolverAssetBase}/assets/img/icpc-logo.png`,
-            hasLogo: !!logoId && /^[a-f\d]{12}$/.test(logoId),
+            logo: logo || `${resolverAssetBase}/assets/img/icpc-logo.png`,
+            hasLogo: Boolean(logo),
             ...school ? { organizationId: `org:${school}` } : {},
             ...team.members?.length ? { members: team.members } : {},
             seat: context.seats?.get(team.team_id) || '',

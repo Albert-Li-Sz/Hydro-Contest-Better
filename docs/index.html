@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Hydro Contest Better v1.4.0 办赛手册。图解选手命令行、赛务工作台、场馆大屏和直播，附安装包与升级步骤。">
+  <meta name="description" content="Hydro Contest Better v1.4.1 办赛手册。图解选手命令行、赛务工作台、场馆大屏和直播，附安装包与升级步骤。">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1b1b1f" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <script>try{const t=localStorage.getItem("hcb-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
-  <title>Hydro Contest Better v1.4.0 操作手册</title>
+  <title>Hydro Contest Better v1.4.1 操作手册</title>
   <link rel="stylesheet" href="./manual.css">
   <script src="./manual.js" defer></script>
 </head>
@@ -25,7 +25,7 @@
         <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/main/docs/usage.md">完整文档</a>
       </nav>
       <div class="nav-tools">
-        <a class="version-pill" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.0" title="下载 v1.4.0">v1.4.0</a>
+        <a class="version-pill" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.1" title="下载 v1.4.1">v1.4.1</a>
         <button class="icon-btn theme-toggle" type="button" aria-label="切换深色模式"><svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v2M12 20.5v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1.5 12h2M20.5 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/></svg></button>
         <a class="icon-btn" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better" aria-label="GitHub 仓库" title="GitHub 仓库"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.3.09 1.83 1.24 1.83 1.24 1.07 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3"/></svg></a>
       </div>
@@ -43,7 +43,7 @@
         <div class="sidebar-group">
           <p>开始</p>
           <a href="#start">入口与角色</a>
-          <a href="#release">v1.4.0 更新</a>
+          <a href="#release">v1.4.1 更新</a>
           <a href="#install">安装与升级</a>
           <a href="#configuration">比赛配置与工作台</a>
         </div>
@@ -81,10 +81,10 @@
     <div class="content">
     <main id="manual">
       <header class="hero">
-        <a class="hero-badge" href="#release"><span>v1.4.0</span>本版更新</a>
+        <a class="hero-badge" href="#release"><span>v1.4.1</span>本版更新</a>
         <h1><span class="name">Hydro Contest Better</span><br>比赛操作手册</h1>
         <p class="tagline">Hydro OJ 的 ACM 办赛插件。从安装插件、配置比赛，到现场投屏、气球配送、打印、直播、赛后滚榜和闭幕式颁奖。</p>
-        <p class="meta">适用于插件 v1.4.0 · Hydro 5.x · Node.js 22+ · 截图使用演示比赛数据，点击配图可查看原图</p>
+        <p class="meta">适用于插件 v1.4.1 · Hydro 5.x · Node.js 22+ · 截图使用演示比赛数据，点击配图可查看原图</p>
         <div class="actions">
           <a class="btn btn-brand" href="#configuration">开始配置比赛</a>
           <a class="btn btn-alt" href="#install">安装与升级</a>
@@ -116,17 +116,18 @@
       </section>
 
       <section id="release" aria-labelledby="release-heading">
-        <h2 id="release-heading">v1.4.0 更新</h2>
-        <p>本版没有改动界面和操作，整理的是插件内部的进程通知。Hydro 以多进程运行时，设置、打印、录像和采集的变化要在各进程间同步；这组通知原先分散在十几个文件里，各自绕过类型检查发送。现在集中在一处声明，收发两端都由编译器核对。</p>
+        <h2 id="release-heading">v1.4.1 更新</h2>
+        <p>本版修复现场名单报名、用户与队伍全选、直播时钟和学校 Logo 墙。</p>
         <table class="release-table">
           <thead><tr><th scope="col">场景</th><th scope="col">本版核对的内容</th></tr></thead>
           <tbody>
-            <tr><th scope="row">比赛设置</th><td>保存榜单或公开设置后，其他进程缓存的榜单数据同步失效，观众看到的是新设置。</td></tr>
-            <tr><th scope="row">打印与录像</th><td>打印队列与打印服务器的变化、反应视频成片回传，通知的字段在收发两端一致。</td></tr>
-            <tr><th scope="row">裁判与采集</th><td>人工改判、暂缓公布和采集画面的事件沿用同一份声明，改判仍与评测完成分开处理。</td></tr>
+            <tr><th scope="row">现场名单</th><td>点击「选择比赛（可多选）」展开列表，可逐项勾选。同一份名单报名多场比赛时，修改勾选后需重新预览。</td></tr>
+            <tr><th scope="row">用户与队伍</th><td>表头复选框可勾选或清除本页全部可选项，会跳过受保护账号。</td></tr>
+            <tr><th scope="row">直播时钟</th><td>OBS 全屏时钟会适配画面宽度，跨天倒计时也能显示完整数字。</td></tr>
+            <tr><th scope="row">学校 Logo 墙</th><td>所选分榜的参赛学校可显示在校徽管理中上传的图片。</td></tr>
           </tbody>
         </table>
-        <div class="actions"><a class="btn btn-alt" href="#configuration">比赛配置与工作台</a><a class="btn btn-alt" href="#print">比赛打印</a><a class="btn btn-alt" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.0">完整发布说明</a></div>
+        <div class="actions"><a class="btn btn-alt" href="#configuration">比赛配置与工作台</a><a class="btn btn-alt" href="#print">比赛打印</a><a class="btn btn-alt" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.1">完整发布说明</a></div>
       </section>
 
       <section id="install" aria-labelledby="install-heading">
@@ -134,25 +135,25 @@
         <p>使用运行 Hydro 的系统账号执行命令。需要 Hydro 5.x、Node.js 22 或以上。用 PM2 管理 Hydro 时，默认进程名为 <code>hydrooj</code>。</p>
         <p>将安装包与 SHA-256 校验文件下载到同一个目录。</p>
         <div class="actions">
-          <a class="btn btn-alt" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/download/v1.4.0/hydro-scoreboard-xcpcio-plus-1.4.0.tgz">下载 v1.4.0 安装包</a>
-          <a class="btn btn-alt" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/download/v1.4.0/hydro-scoreboard-xcpcio-plus-1.4.0.tgz.sha256">下载校验文件</a>
-          <a class="btn btn-alt" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.0">发布说明</a>
+          <a class="btn btn-alt" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/download/v1.4.1/hydro-scoreboard-xcpcio-plus-1.4.1.tgz">下载 v1.4.1 安装包</a>
+          <a class="btn btn-alt" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/download/v1.4.1/hydro-scoreboard-xcpcio-plus-1.4.1.tgz.sha256">下载校验文件</a>
+          <a class="btn btn-alt" href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.1">发布说明</a>
         </div>
-        <p>已有安装在新目录解压 v1.4.0 安装包，按下方步骤运行 <code>upgrade</code>。Hydro 重启后刷新管理页面和主持端。已启用反应视频时，继续使用现有的媒体机 v1.3.2，无需更新。<a href="./media-worker.html#operate">媒体机部署步骤</a></p>
+        <p>已有安装在新目录解压 v1.4.1 安装包，按下方步骤运行 <code>upgrade</code>。Hydro 重启后刷新管理页面和主持端。已启用反应视频时，继续使用现有的媒体机 v1.3.2，无需更新。<a href="./media-worker.html#operate">媒体机部署步骤</a></p>
 
         <p><strong>从带获奖证书功能的早期版本升级</strong>　升级后首次启动 Hydro 时，插件会永久清除历届比赛的证书配置、签发记录和上传素材。需要留档时，请在升级前备份这三类数据。旧领取链接和验真二维码随功能移除而失效。</p>
 
         <h3>校验并解压</h3>
-        <pre><code>sha256sum -c hydro-scoreboard-xcpcio-plus-1.4.0.tgz.sha256 &amp;&amp;
-  mkdir -p xcpcio-v1.4.0 &amp;&amp;
-  tar -xzf hydro-scoreboard-xcpcio-plus-1.4.0.tgz -C xcpcio-v1.4.0</code></pre>
+        <pre><code>sha256sum -c hydro-scoreboard-xcpcio-plus-1.4.1.tgz.sha256 &amp;&amp;
+  mkdir -p xcpcio-v1.4.1 &amp;&amp;
+  tar -xzf hydro-scoreboard-xcpcio-plus-1.4.1.tgz -C xcpcio-v1.4.1</code></pre>
 
         <figure class="guide-shot">
           <a href="./images/manual/install-archive.svg"><img src="./images/manual/install-archive.svg" width="840" height="262" loading="lazy" alt="终端示例中的 SHA-256 校验显示 OK，解压后可找到 package/install.sh"></a>
           <figcaption>校验结果显示 OK 后再解压。进入新目录，确认 package 下有 install.sh。</figcaption>
         </figure>
         <h3>首次安装</h3>
-        <pre><code>bash xcpcio-v1.4.0/package/install.sh install</code></pre>
+        <pre><code>bash xcpcio-v1.4.1/package/install.sh install</code></pre>
         <p>脚本将插件复制到 <code>$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus</code>，执行 <code>hydrooj addon add</code>，然后重启 Hydro。</p>
         <figure class="guide-shot">
           <a href="./images/manual/install-choice.svg"><img src="./images/manual/install-choice.svg" width="840" height="298" loading="lazy" alt="首次安装选 install，已有安装从新包执行 upgrade，两种方式都要验证比赛入口"></a>
@@ -162,7 +163,7 @@
           <summary>手动安装到新目录</summary>
           <pre><code>addon_dir="$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
 mkdir -p "$addon_dir"
-tar -xzf hydro-scoreboard-xcpcio-plus-1.4.0.tgz -C "$addon_dir" --strip-components=1
+tar -xzf hydro-scoreboard-xcpcio-plus-1.4.1.tgz -C "$addon_dir" --strip-components=1
 hydrooj addon add "$addon_dir"
 pm2 restart hydrooj</code></pre>
           <figure class="guide-shot">
@@ -172,7 +173,7 @@ pm2 restart hydrooj</code></pre>
         </details>
 
         <h3>已有安装时升级</h3>
-        <pre><code>bash xcpcio-v1.4.0/package/install.sh upgrade
+        <pre><code>bash xcpcio-v1.4.1/package/install.sh upgrade
 pm2 status hydrooj</code></pre>
         <p>在浏览器打开 Hydro 首页和一场 ACM 比赛，确认榜单、滚榜和大屏入口可用。自定义目录用 <code>--dir</code> 指向原安装位置，非默认 PM2 进程用 <code>--service</code>。容器部署用 <code>--no-restart</code>，然后通过容器管理方式重启 Hydro。</p>
         <figure class="guide-shot">
@@ -220,7 +221,7 @@ pm2 status hydrooj</code></pre>
       <section id="prepare" aria-labelledby="prepare-heading">
         <h2 id="prepare-heading">赛前配置</h2>
         <h3 id="onsite">导入现场名单</h3>
-        <p>在当前域的控制面板打开「Onsite 名单管理」，点「导入名单」选择 Onsite Toolkit JSON 文件或粘贴数组。可同时选择本域的多场比赛。点「预览导入」，核对每行的新建、更新或冲突结果，再点「确认导入」。按名单编号识别已有账号。</p>
+        <p>在当前域的控制面板打开「Onsite 名单管理」，点「导入名单」选择 Onsite Toolkit JSON 文件或粘贴数组。点击「选择比赛（可多选）」展开并勾选本域比赛。点「预览导入」，核对每行的新建、更新或冲突结果，再点「确认导入」。更改勾选后请重新预览。按名单编号识别已有账号。</p>
         <p>用登录名、学校、座位或 IP 搜索账号，点「修改」可调整队员、教练、座位、IP 登录地址和所选比赛的正式或打星资格。删除账号需管理员密码。</p>
         <h3 id="school-logos">管理学校校徽</h3>
         <p>在控制面板打开「校徽管理」，按学校或别名搜索。添加或修改时填写校名，可每行录入一个别名，选择 PNG、JPEG 或 WebP 图片。增强榜、大屏和滚榜使用同一套校徽。删除校徽会同时解除该校的别名匹配。</p>
@@ -313,7 +314,7 @@ pm2 status hydrooj</code></pre>
         </figure>
         <figure class="guide-shot">
           <a href="./images/manual/screen-school-logos.jpg"><img src="./images/manual/screen-school-logos.jpg" width="1440" height="810" loading="lazy" alt="学校 Logo 墙平铺参赛学校的校徽，缺少校徽时使用赛事标志"></a>
-          <figcaption>学校 Logo 墙可平铺、逐个淡入或横向滚动。</figcaption>
+          <figcaption>学校 Logo 墙展示所选分榜的参赛学校，支持校徽管理中上传的图片。可平铺、逐个淡入或横向滚动。</figcaption>
         </figure>
         <div class="callout"><strong>投屏前核对观众范围</strong><p>榜单类大屏遵守公开榜的开赛和封榜规则。赛况总览与评测监控面向管理员，可能显示封榜后的实时结果。座位图和滚榜观众画面也应在指定场馆使用。发现链接外传，可在大屏管理页作废全部旧链接并更换投屏地址。</p></div>
       </section>
@@ -506,7 +507,7 @@ submit print a.cpp</code></pre>
 
         <p>默认使用原版 2D。CCPCOJ 一代在白底榜单上弹出获奖信息，二代用深色幕布开场，获奖时全屏展示队伍和奖项。主持端和观众屏可单独选择样式，共用一份进度。</p>
         <p>打开首次发布包保存的滚榜会话时，插件使用会话中的比赛快照和配置重新生成步骤，从所选起始画面的第一步播放。缺少快照或配置时，页面提示「该会话由新版样式创建，请重新创建滚榜会话」。原会话链接和已配对设备继续有效。原先显示「题目与气球颜色」的屏幕会切换到「题目通过统计」。</p>
-        <p>滚榜和大屏的西文字体为 Contest Heros，开场使用赛事方提供的标志。ICPC Tools 移植部分限非商业用途，ICPC Foundation 可书面撤销授权。<a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.4.0/NOTICE">来源与许可</a></p>
+        <p>滚榜和大屏的西文字体为 Contest Heros，开场使用赛事方提供的标志。ICPC Tools 移植部分限非商业用途，ICPC Foundation 可书面撤销授权。<a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.4.1/NOTICE">来源与许可</a></p>
         <p>在滚榜播放页打开「颁奖台本」，按本场会话的揭晓顺序查看候场、上台和特别奖名单。可直接打印，彩排会话的台本标有「仅供彩排」。</p>
         <ol>
           <li>在比赛侧边栏打开「滚榜预演与播放」。赛前可彩排。正式滚榜应在比赛结束、相关提交评测或重测完成之后进行。</li>
@@ -714,8 +715,8 @@ submit print a.cpp</code></pre>
       <footer class="manual-footer">
         <nav aria-label="更多资料">
           <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/main/docs/usage.md">完整使用文档</a>
-          <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.4.0/docs/verification.md">验证记录</a>
-          <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.4.0/NOTICE">来源与许可</a>
+          <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.4.1/docs/verification.md">验证记录</a>
+          <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/blob/v1.4.1/NOTICE">来源与许可</a>
           <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/issues">报告问题</a>
         </nav>
         <p>自研代码以 MIT 许可发布，第三方组件、字体与标识保留各自许可。</p>

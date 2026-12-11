@@ -118,14 +118,14 @@ v1.2.0 取消了颁奖幻灯片和诚信复核，包括幻灯片播放与 PowerP
 
 ### 手动安装
 
-已有安装请按下节「脚本安装与升级」在新目录解压 v1.4.0，运行新包中的 `install.sh upgrade`。重启后刷新比赛页面和滚榜主持端。已启用反应视频时，继续使用现有的媒体机 v1.3.2，无需更新。[媒体机部署步骤](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#operate)
+已有安装请按下节「脚本安装与升级」在新目录解压 v1.4.1，运行新包中的 `install.sh upgrade`。重启后刷新比赛页面和滚榜主持端。已启用反应视频时，继续使用现有的媒体机 v1.3.2，无需更新。[媒体机部署步骤](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#operate)
 
-从 v1.4.0 发布页下载 `hydro-scoreboard-xcpcio-plus-1.4.0.tgz` 和同名 `.sha256` 文件，放入同一个目录。首次安装按以下步骤校验、解压、注册 addon 并重启服务。[v1.4.0 发布页](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.0)
+从 v1.4.1 发布页下载 `hydro-scoreboard-xcpcio-plus-1.4.1.tgz` 和同名 `.sha256` 文件，放入同一个目录。首次安装按以下步骤校验、解压、注册 addon 并重启服务。[v1.4.1 发布页](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.1)
 
 ```bash
-sha256sum -c hydro-scoreboard-xcpcio-plus-1.4.0.tgz.sha256
+sha256sum -c hydro-scoreboard-xcpcio-plus-1.4.1.tgz.sha256
 mkdir -p "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
-tar -xzf hydro-scoreboard-xcpcio-plus-1.4.0.tgz \
+tar -xzf hydro-scoreboard-xcpcio-plus-1.4.1.tgz \
   -C "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus" --strip-components=1
 hydrooj addon add "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
 pm2 restart hydrooj
@@ -138,12 +138,12 @@ pm2 restart hydrooj
 在新的临时目录中校验并解压安装包。
 
 ```bash
-sha256sum -c hydro-scoreboard-xcpcio-plus-1.4.0.tgz.sha256
-mkdir -p xcpcio-v1.4.0
-tar -xzf hydro-scoreboard-xcpcio-plus-1.4.0.tgz -C xcpcio-v1.4.0
+sha256sum -c hydro-scoreboard-xcpcio-plus-1.4.1.tgz.sha256
+mkdir -p xcpcio-v1.4.1
+tar -xzf hydro-scoreboard-xcpcio-plus-1.4.1.tgz -C xcpcio-v1.4.1
 ```
 
-首次安装运行 `bash xcpcio-v1.4.0/package/install.sh install`。升级已有安装运行 `bash xcpcio-v1.4.0/package/install.sh upgrade`。
+首次安装运行 `bash xcpcio-v1.4.1/package/install.sh install`。升级已有安装运行 `bash xcpcio-v1.4.1/package/install.sh upgrade`。
 
 脚本先检查完整资源并准备新目录，再备份旧目录和 addon 列表、注册新路径，最后重启 Hydro。旧版通过 `yarn global add` 安装时，脚本会将包名注册迁移到目录注册；也会解除同名插件旧目录的注册。原来由包管理器安装的文件仍由该包管理器管理。
 
@@ -367,7 +367,7 @@ profileFields:
 
 ## Onsite 名单管理
 
-系统管理员在目标域打开「控制面板 → Onsite 名单管理」，也可直接进入该域的 `/d/<域 ID>/manage/xcpcio-onsite`。点击「导入名单」，上传 UTF-8 JSON 文件或粘贴数组，每批最多 500 条。选择需要报名的本域比赛，点击「预览导入」。有错误的行会标出原因，修正后再预览、确认。留空比赛只创建或更新账号。
+系统管理员在目标域打开「控制面板 → Onsite 名单管理」，也可直接进入该域的 `/d/<域 ID>/manage/xcpcio-onsite`。点击「导入名单」，上传 UTF-8 JSON 文件或粘贴数组，每批最多 500 条。点击「选择比赛（可多选）」展开并勾选需要报名的本域比赛，点击「预览导入」。更改勾选或修正错误后请重新预览，再确认导入。留空比赛只创建或更新账号。
 
 ```json
 [
@@ -501,7 +501,7 @@ pnpm preview
 | 排名走势图 | 分榜；按 Hydro 计分规则抽样显示当前前五名有通过记录的正式队伍名次 |
 | 评测结果分布 | 分榜、按比赛时间或按题目显示结果数量 |
 | 分组排行轮播 | 分榜、按已配置的分榜或按学校分组、逐组轮播或看各组领先、切换间隔 |
-| 学校 Logo 墙 | 分榜、墙面、淡入或横向滚动；读取本地校徽库 |
+| 学校 Logo 墙 | 展示所选分榜的参赛学校，可选墙面、淡入或横向滚动，支持内置和上传的校徽 |
 | 队伍巡礼 | 分榜、切换间隔；展示队名、队员及公开榜允许显示的学校 |
 | 赛场平面图 | 分榜、过题数与最新结果或逐题通过状态；按导入座位号的前缀自动分区 |
 | 气球配送图 | 分榜；按座位显示待配送且榜单可见的气球（开启“气球配送”时来自那里，否则来自 Hydro 气球记录），气球以题目颜色的实心圆显示；座位格按屏幕大小自动铺满，字号随格子缩放 |
@@ -684,6 +684,8 @@ Hydro 的系统管理员（`PRIV_EDIT_SYSTEM`）可在控制面板（`/manage`�
 
 位于“导入用户”下方（`/manage/xcpcio-users`），分“用户”“队伍”和“座位与 IP”三页，输入即搜索，支持分页。
 
+用户和队伍列表的表头复选框可勾选或清除本页全部可选项。受保护账号不可勾选，翻页会保留已有勾选，切换用户或队伍分类会清除选择。
+
 ![在「用户」页按示例账号搜索，再点该行的「编辑」修改资料](images/manual/users-search.jpg)
 
 - 用户：可修改显示名（按当前域保存，与“导入用户”一致）、邮箱、密码、学校和学号；账号名与 UID 不可修改。修改密码后该用户已登录的会话会退出。修改其他系统管理员的密码或邮箱时，需要输入当前登录管理员的密码。系统内置账号和超级管理员不能在此修改。
@@ -740,7 +742,7 @@ Hydro 的系统管理员（`PRIV_EDIT_SYSTEM`）可在控制面板（`/manage`�
 
 ![常用命令分类中的交题、查询与打印示例](images/manual/submit-commands.jpg)
 
-管理员也可从本版发布页下载六个平台的独立交题程序和 SHA-256 清单。分发独立程序时，在 `install --server` 后填写比赛域的完整地址，例如 `https://oj.example.edu/d/contest`。从比赛题目页下载的 ZIP 已带该地址。[v1.4.0 发布附件](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.0)
+管理员也可从本版发布页下载六个平台的独立交题程序和 SHA-256 清单。分发独立程序时，在 `install --server` 后填写比赛域的完整地址，例如 `https://oj.example.edu/d/contest`。从比赛题目页下载的 ZIP 已带该地址。[v1.4.1 发布附件](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.4.1)
 
 ```sh
 submit info
@@ -761,7 +763,7 @@ submit print a.cpp
 **连接一台打印电脑**
 
 1. 在本页“添加打印服务器”，填写名称（如“打印室 A 区”），点击“添加并生成连接信息”，复制以 `hydro-print:` 开头的连接信息。连接信息包含访问密钥，只在生成时显示；忘记时点击“连接信息”重新生成，原来的连接随即失效。
-2. 在打印电脑上下载对应系统的打印客户端。可选本页「打印客户端」中的链接，或 v1.4.0 发布附件中的 `hydro-print-client-*`。随本版分发的打印客户端版本为 1.0.0。按系统运行对应的程序。
+2. 在打印电脑上下载对应系统的打印客户端。可选本页「打印客户端」中的链接，或 v1.4.1 发布附件中的 `hydro-print-client-*`。随本版分发的打印客户端版本为 1.0.0。按系统运行对应的程序。
    - Windows：双击 `hydro-print-client-windows-amd64.exe`（ARM 电脑用 `arm64`）。未签名的程序首次运行时若出现 SmartScreen 提示，点击“更多信息 → 仍要运行”；
    - macOS：在终端执行 `chmod +x hydro-print-client-darwin-arm64 && xattr -d com.apple.quarantine hydro-print-client-darwin-arm64`（Intel 电脑用 `amd64`），然后 `./hydro-print-client-darwin-arm64`；
    - Linux：`chmod +x hydro-print-client-linux-amd64 && ./hydro-print-client-linux-amd64`，需要系统已安装 CUPS（提供 `lp`、`lpstat`）。

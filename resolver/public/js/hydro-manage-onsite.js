@@ -7,11 +7,19 @@ const status = el('p', { role: 'status', hidden: true }), table = el('div', { cl
 let contests = [], page = 1, sequence = 0;
 const lines = value => value.split('\n').map(v => v.trim()).filter(Boolean);
 function contestPicker() {
-    const select = el('select', { class: 'select', multiple: true, size: Math.min(4, Math.max(2, contests.length)), 'aria-label': '同时报名比赛' },
-        ...contests.map(c => el('option', { value: c.id, text: c.title })));
-    return select;
+    if (!contests.length) return el('span', { class: 'resolver-muted', text: '当前域暂无可报名的比赛' });
+    const prompt = '选择比赛（可多选）';
+    const summary = el('summary', { text: prompt });
+    const list = el('div', { class: 'manage-langs manage-contests', role: 'group', 'aria-label': '可报名比赛' },
+        ...contests.map(({ id, title }) => el('label', {}, el('input', { type: 'checkbox', value: id }), el('span', { text: title }))));
+    const picker = el('details', { class: 'manage-contest-picker' }, summary, list);
+    picker.addEventListener('change', () => {
+        const count = contestKeys(picker).length;
+        summary.textContent = count ? `已选 ${count} 场比赛` : prompt;
+    });
+    return picker;
 }
-const contestKeys = picker => [...picker.selectedOptions].map(option => option.value);
+const contestKeys = picker => [...picker.querySelectorAll('input:checked')].map(box => box.value);
 function report(result) {
     return el('div', { class: 'manage-scroll' }, el('table', { class: 'data-table' },
         el('thead', {}, el('tr', {}, ...['行', '名单编号', '登录名', '结果'].map(text => el('th', { text })))),
@@ -39,7 +47,7 @@ function bulk() {
     });
     const { dialog } = openDialog({ title: '导入 Onsite Toolkit 名单', confirm: '确认导入',
         body: [detailTable([fieldCells('选择 JSON 文件', file), fieldCells('或粘贴 JSON 名单', text),
-            fieldCells('同时报名比赛（可多选）', picker)], '导入设置'), check, result],
+            ['同时报名比赛', picker]], '导入设置'), check, result],
         submit: async () => {
             const payload = request();
             if (JSON.stringify(payload) !== approved) throw new Error('请先预览当前名单');
@@ -75,7 +83,7 @@ function edit(row) {
     openDialog({ title: row ? '修改 Onsite 账号' : '添加 Onsite 账号', confirm: '保存',
         body: [detailTable([...fields, fieldCells('队员（每行一人）', members),
             fieldCells(row ? 'IP 登录地址（每行一个）' : 'IP 登录地址', ips), fieldCells('密码', password),
-            fieldCells('同时报名比赛（可多选）', picker), fieldCells('所选比赛参赛资格', rank)], '现场参赛资料')],
+            ['同时报名比赛', picker], fieldCells('所选比赛参赛资格', rank)], '现场参赛资料')],
         submit: async () => {
             const entry = Object.fromEntries(Object.entries(controls).map(([key, control]) => [key, control.value]));
             entry.members = lines(members.value);
@@ -102,6 +110,7 @@ async function refresh() {
         const data = await get({ q: search.value, page });
         if (ticket !== sequence) return;
         contests = data.contests; page = data.page; notify(status, '');
+        importButton.disabled = addButton.disabled = false;
         const body = el('tbody');
         for (const r of data.rows) {
             const change = button('修改', () => edit(r)), del = button('删除', () => remove(r)); change.disabled = del.disabled = r.locked;
@@ -119,8 +128,10 @@ async function refresh() {
 }
 let timer;
 search.oninput = () => { page = 1; clearTimeout(timer); timer = setTimeout(refresh, 180); };
+const importButton = button('导入名单', bulk, true), addButton = button('添加账号', () => edit());
+importButton.disabled = addButton.disabled = true;
 $('manage-overview').replaceChildren(detailTable([fieldCells('搜索现场账号', search)], '搜索'), status);
 $('manage-root').replaceChildren(section('现场账号', table, pager,
-    el('div', { class: 'resolver-actions' }, button('导入名单', bulk, true), button('添加账号', () => edit()),
+    el('div', { class: 'resolver-actions' }, importButton, addButton,
         el('a', { class: 'button', href: runtime.base.replace(/xcpcio-onsite$/, 'xcpcio-users') + '#seats', text: '座位与 IP' }))));
 refresh();
