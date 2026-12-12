@@ -1,15 +1,17 @@
 import base64
 import importlib.util
-import subprocess
 import json
 import os
-from contextlib import chdir
+import subprocess
 import tempfile
 import threading
 import unittest
+from contextlib import chdir
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+
+import requests
 
 if (Path(__file__).resolve().parent / "hydro_worker.py").exists():
     import hydro_connection as connection
@@ -110,9 +112,10 @@ class WorkerTests(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec("reactions_generator"), "requires the packaged upstream renderer")
     def test_fixed_templates_encode_both_sources_and_the_upstream_card(self):
+        import io
+
         from PIL import Image
         from reactions_generator import hydro_template as template
-        import io
 
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -200,6 +203,52 @@ class WorkerTests(unittest.TestCase):
                 self.assertEqual((Path(root) / "b").read_bytes(), b"ok")
         finally:
             server.shutdown()
+
+    def test_R20_offline_failure_report_does_not_blacklist_a_pending_task(self):
+        job = {"runId": "abc", "layoutId": "portrait", "generation": 1, "priority": 1}
+        catalog = {"tasks": [job], "layouts": [{"id": "portrait"}]}
+        errors = []
+
+        def request(method, url, **kwargs):
+            reply = {}
+            if url.endswith("/layouts.json"):
+                reply = catalog
+            elif url.endswith("/worker") and kwargs["json"].get("claim"):
+                reply = {"lease": "a" * 32}
+            elif url.endswith("/error"):
+                errors.append(kwargs["json"])
+                if len(errors) == 1:
+                    raise requests.ConnectionError("test offline")
+            return Mock(json=lambda: reply)
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(worker, "request", request),
+            patch.object(
+                worker, "render", side_effect=RuntimeError("test render failure")
+            ) as render,
+        ):
+            # First delivery fails, the next lease retries, subsequent polls skip the acknowledged error.
+            for _ in range(3):
+                try:
+                    worker.process_partition(
+                        worker.Connection("https://example.invalid"),
+                        Path(folder),
+                        0,
+                        1,
+                        once=True,
+                        with_sound=False,
+                    )
+                except RuntimeError as exc:
+                    self.assertEqual(str(exc), "test render failure")
+            self.assertEqual(len(errors), 2)
+            self.assertEqual(errors[0], errors[1])
+            render.assert_called_once()
+            job["generation"] += 1
+            with self.assertRaisesRegex(RuntimeError, "test render failure"):
+                worker.process_partition(worker.Connection("https://example.invalid"), Path(folder), 0, 1, once=True, with_sound=False)
+            self.assertEqual(render.call_count, 2)
+            self.assertEqual(errors[-1]["generation"], 2)
 
     def test_render_upload_and_retry(self):
         with tempfile.TemporaryDirectory() as root:

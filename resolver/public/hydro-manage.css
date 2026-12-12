@@ -116,9 +116,6 @@
 .xcpcio-manage .manage-seats tr.is-missing td { opacity: .65; }
 .xcpcio-manage .manage-links { margin-bottom: 1em; }
 .xcpcio-manage .manage-scope { font-weight: 600; margin: 0 0 8px; }
-/* 重测复核: filter chips, and rows whose change moves a team or an award. */
-.xcpcio-review .manage-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
-.xcpcio-review .manage-row--warn > td { background: rgba(230, 162, 60, .12); }
 /* 分类菜单、设置区块与操作按钮沿用 Hydro 的竞赛和管理页。 */
 .xcpcio-control .control-status, .xcpcio-control .control-row, .xcpcio-control .control-links {
     display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem;

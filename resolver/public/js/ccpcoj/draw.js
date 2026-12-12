@@ -56,6 +56,20 @@ export function text(ctx, value, x, y, width, size, {
     ctx.restore();
 }
 
+// Split a long banner title near its measured midpoint and keep each line inside its panel.
+export function titleLines(ctx, title, cx, cy, width, size, color) {
+    const chars = Array.from(title || '');
+    ctx.font = '800 ' + size + 'px ' + sans;
+    const total = ctx.measureText(title).width;
+    const options = { align: 'center', weight: 800, squeeze: .55, color };
+    if (total <= width * 1.22) return text(ctx, title, cx, cy, width, size, options);
+    const lineSize = size * .78;
+    let i = 1;
+    while (i < chars.length && ctx.measureText(chars.slice(0, i).join('')).width < total / 2) i++;
+    text(ctx, chars.slice(0, i).join('').trim(), cx, cy - lineSize * .58, width, lineSize, options);
+    text(ctx, chars.slice(i).join('').trim(), cx, cy + lineSize * .58, width, lineSize, options);
+}
+
 export function path(ctx, x, y, w, h, r) {
     r = Math.max(0, Math.min(r, w / 2, h / 2));
     ctx.beginPath();
@@ -104,60 +118,19 @@ export function hash(value) {
     return h >>> 0;
 }
 
-/** A symmetric 5×5 mark coloured from the school name, standing in for a missing logo. */
-export function identicon(ctx, seed, x, y, size) {
-    const h = hash(seed);
-    ctx.fillStyle = 'hsl(' + (h % 360) + ', 52%, 46%)';
-    const cell = size / 6, pad = (size - cell * 5) / 2;
-    for (let row = 0; row < 5; row++) {
-        for (let col = 0; col < 3; col++) {
-            if (!((h >>> (row * 3 + col)) & 1)) continue;
-            for (const c of col === 2 ? [2] : [col, 4 - col]) ctx.fillRect(x + pad + c * cell, y + pad + row * cell, cell + .5, cell + .5);
-        }
-    }
-}
-
-/** A rosette with two ribbon tails, the award mark behind ranks in a medal zone. */
-export function rosette(ctx, cx, cy, size, fill, edge, alpha) {
+/** A round seal with the school's first characters, standing in for a missing logo. */
+export function seal(ctx, name, cx, cy, size) {
+    const hue = hash(name) % 360, color = 'hsl(' + hue + ', 62%, 42%)';
     ctx.save();
-    ctx.globalAlpha *= alpha;
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = edge;
-    ctx.lineWidth = Math.max(1, size * .03);
-    const r = size * .34, top = cy - size * .08;
-    for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(cx + side * r * .25, top + r * .55);
-        ctx.lineTo(cx + side * r * .95, top + r * 1.75);
-        ctx.lineTo(cx + side * r * .55, top + r * 1.55);
-        ctx.lineTo(cx + side * r * .35, top + r * 1.95);
-        ctx.lineTo(cx, top + r * .8);
-        ctx.closePath();
-        ctx.fill(); ctx.stroke();
-    }
-    ctx.beginPath();
-    for (let i = 0; i <= 32; i++) {
-        const a = i / 32 * Math.PI * 2, rr = r * (i % 2 ? .86 : 1);
-        ctx.lineTo(cx + Math.cos(a) * rr, top + Math.sin(a) * rr);
-    }
-    ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    ctx.restore();
-}
-
-export function balloon(ctx, cx, cy, size, color) {
-    ctx.save();
-    ctx.fillStyle = color;
     ctx.strokeStyle = color;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy - size * .12, size * .3, size * .36, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = Math.max(1, size * .06);
-    ctx.beginPath();
-    ctx.moveTo(cx, cy + size * .24);
-    ctx.quadraticCurveTo(cx + size * .1, cy + size * .36, cx - size * .02, cy + size * .48);
-    ctx.stroke();
+    ctx.lineWidth = size * .06;
+    ctx.beginPath(); ctx.arc(cx, cy, size * .44, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = size * .02;
+    ctx.setLineDash([size * .04, size * .03]);
+    ctx.beginPath(); ctx.arc(cx, cy, size * .35, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
+    const short = Array.from(String(name || '队').replace(/大学|学院|学校|University|College/g, '')).slice(0, 2).join('') || '队';
+    text(ctx, short, cx, cy + size * .02, size * .62, size * .26, { align: 'center', color, weight: 800, squeeze: .8 });
 }
 
 export function star(ctx, cx, cy, size, color) {

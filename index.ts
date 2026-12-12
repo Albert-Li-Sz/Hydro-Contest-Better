@@ -34,7 +34,7 @@ import { applyClarificationDesk } from './lib/clarification-desk-routes';
 import { unfreezeAt } from './lib/auto-unfreeze';
 import { applyControl } from './lib/control-routes';
 import { displaySpecialAwards } from './lib/special-awards';
-import { applyBoardRules, labelsHidden } from './lib/ccpc-board';
+import { applyBoardRules, beforeContestBoard, labelsHidden } from './lib/ccpc-board';
 import { setTimeZone } from './lib/time-zone';
 
 export const name = 'scoreboard-xcpcio-plus';
@@ -182,10 +182,11 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
     // Every request reads the saved settings anyway; their revision & save time version the cache, so a
     // save handled by another Hydro process invalidates this one's entry too.
     const settingsVersion = new WeakMap<BoardSettings, string>();
+    const versionOf = (doc?: SettingsDoc | null) => `${doc?.revision ?? 0}:${doc?.updatedAt ? new Date(doc.updatedAt).getTime() : 0}`;
     const loadSettings = async (tdoc: Tdoc) => {
         const doc = await collection.findOne({ _id: settingsKey(tdoc.domainId, `${tdoc.docId}`) });
         const settings = normalizeSettings(doc?.settings || { ...defaultSettings, publicAccess: !!config.publicByDefault });
-        settingsVersion.set(settings, `${doc?.revision ?? 0}:${doc?.updatedAt ? new Date(doc.updatedAt).getTime() : 0}`);
+        settingsVersion.set(settings, versionOf(doc));
         return settings;
     };
     // Poll cache shared by anonymous and authenticated scoreboard viewers (short TTL, invalidated on ccs-touch).
@@ -215,12 +216,12 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
     const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'public/hydro-xcpcio/manifest.json'), 'utf8'));
     const profileFields = config.profileFields || defaultProfileFields;
     const contestBase = (tdoc: Tdoc) => `/d/${encodeURIComponent(tdoc.domainId)}/contest/${tdoc.docId}`;
+    const audiencePath = (tdoc: Tdoc) => `${contestBase(tdoc)}/xcpcio-audience`;
     const publicPath = (tdoc: Tdoc) => `${contestBase(tdoc)}/xcpcio-public`;
     /**
      * The contest's board data with its board rules: 过题后忽略再次提交 for everyone, and before the freeze the CCPC
      * board's hidden labels for every public projection (`realtime` false). Every channel reads it through here.
      */
-    // 裁判操作 (lib/jury.ts): 计时补偿 for every view, 暂缓公布 for the public ones.
     const jury = juryStore(ctx.db);
     const rawData = async (tdoc: Tdoc, realtime: boolean, identity = false, results: boolean | 'live' = false, saved?: BoardSettings) =>
         loadContestData(tdoc, realtime, identity, results, identity && (saved || await loadSettings(tdoc)).showIdentity ? ctx.db : undefined);
@@ -229,16 +230,25 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
         const [data, state] = await Promise.all([rawData(tdoc, realtime, identity, results, settings), jury.load(tdoc)]);
         return applyBoardRules(applyJury(data, state, tdoc.pids, !realtime), settings, tdoc, Date.now(), realtime);
     };
-    const respond = async (handler: Handler, tdoc: Tdoc, realtime: boolean, json: boolean, publicView = false, saved?: BoardSettings) => {
+    const respond = async (handler: Handler, tdoc: Tdoc, realtime: boolean, json: boolean, view: 'member' | 'audience' | 'public' = 'member', saved?: BoardSettings) => {
         // Hydro's scoreboard route also calls its path parameter "view"; read the query itself.
         const perspective = new URLSearchParams(handler.request.querystring).get('view');
-        const audience = !publicView && perspective === 'audience';
+        const audience = view === 'audience' || (view === 'member' && perspective === 'audience');
+        const publicView = view === 'public' || audience;
+        const beforeStart = publicView && Date.now() <= tdoc.beginAt.getTime();
         if (audience) {
             handler.checkPriv(PRIV.PRIV_USER_PROFILE);
-            if (!handler.user.own(tdoc)) handler.checkPerm(PERM.PERM_EDIT_CONTEST);
-            if (!ContestModel.canShowScoreboard.call(handler, tdoc, false)) throw new ForbiddenError('比赛开始后才能查看榜单');
-            publicView = true;
+            if (!handler.user.own(tdoc)) {
+                handler.checkPerm(PERM.PERM_EDIT_CONTEST);
+                if (tdoc.assign?.length && !handler.user.hasPerm(PERM.PERM_VIEW_HIDDEN_CONTEST)) {
+                    const groups = await UserModel.listGroup(tdoc.domainId, handler.user._id);
+                    if (!groups.some((group) => tdoc.assign!.includes(group.name))) throw new ForbiddenError('不在比赛分组中');
+                }
+            }
             realtime = false;
+        }
+        if (publicView && !beforeStart && !ContestModel.canShowScoreboard.call(handler, tdoc, false)) {
+            throw new ForbiddenError('比赛榜单暂未开放');
         }
         const settings = saved || await loadSettings(tdoc);
         if (realtime && !handler.user.own(tdoc)) handler.checkPerm(PERM.PERM_VIEW_CONTEST_HIDDEN_SCOREBOARD);
@@ -248,12 +258,14 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
         const ended = ContestModel.isDone(tdoc);
         const frozen = ContestModel.isLocked(tdoc) && !realtime;
         const board = async () => {
-            const data = await loadData(tdoc, realtime, identity, false, settings);
-            return displaySpecialAwards(enhanceBoard(data, settings, { identity }), settings, ended, frozen);
+            const data = beforeStart
+                ? beforeContestBoard(await rawData(tdoc, false, identity, false, settings), settings)
+                : await loadData(tdoc, realtime, identity, false, settings);
+            return displaySpecialAwards(enhanceBoard(data, settings, { identity }), settings, ended && !beforeStart, frozen);
         };
         if (json || handler.request.json) {
             const ttl = publicView ? publicTtl : authTtl;
-            const key = `${settingsKey(tdoc.domainId, `${tdoc.docId}`)}@${settingsVersion.get(settings) ?? 0}:${audience ? 'audience' : publicView ? 'public' : 'member'}:${ended}:${frozen}:${realtime ? 1 : 0}:${identity ? 1 : 0}`;
+            const key = `${settingsKey(tdoc.domainId, `${tdoc.docId}`)}@${settingsVersion.get(settings) ?? 0}:${audience ? 'audience' : publicView ? 'public' : 'member'}:${beforeStart}:${ended}:${frozen}:${realtime ? 1 : 0}:${identity ? 1 : 0}`;
             const now = Date.now();
             for (const [cached, entry] of publicCache) if (entry.expires <= now) publicCache.delete(cached);
             let entry = publicCache.get(key);
@@ -265,16 +277,17 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
             handler.response.body = await entry.body;
             return;
         }
-        const canManage = handler.user.own(tdoc) || handler.user.hasPerm(PERM.PERM_EDIT_CONTEST);
-        const canRealtime = handler.user.own(tdoc) || handler.user.hasPerm(PERM.PERM_VIEW_CONTEST_HIDDEN_SCOREBOARD);
+        const owner = handler.user.own(tdoc);
+        const canManage = owner || handler.user.hasPerm(PERM.PERM_EDIT_CONTEST);
+        const canRealtime = owner || handler.user.hasPerm(PERM.PERM_VIEW_CONTEST_HIDDEN_SCOREBOARD);
         const base = contestBase(tdoc);
-        const dataPath = publicView && !audience ? publicPath(tdoc) : `${base}/scoreboard/xcpcio-plus`;
+        const dataPath = audience ? audiencePath(tdoc) : publicView ? publicPath(tdoc) : `${base}/scoreboard/xcpcio-plus`;
         handler.response.template = 'xcpcio_plus_board.html';
         handler.response.body = {
             tdoc: publicView ? { title: tdoc.title, domainId: tdoc.domainId, docId: tdoc.docId } : tdoc,
-            audienceUrl: canManage && !audience ? `${base}/scoreboard/xcpcio-plus?view=audience` : null,
+            audienceUrl: canManage && !audience ? audiencePath(tdoc) : null,
             perspectiveUrl: canManage && !audience && !publicView ? `${base}/perspective` : null,
-            managerUrl: audience ? `${base}/scoreboard/xcpcio-plus?view=manager` : null,
+            managerUrl: !audience ? null : beforeStart && !owner ? `${base}/xcpcio-settings` : `${base}/scoreboard/xcpcio-plus?view=manager`,
             settingsUrl: canManage && !audience ? `${base}/xcpcio-settings` : null,
             publicUrl: settings.publicAccess && !publicView ? publicPath(tdoc) : null,
             // Only while frozen does the realtime board differ from what everyone sees.
@@ -286,9 +299,9 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
                 ? { url: `${base}/scoreboard`, ready: ContestModel.isDone(tdoc) } : null,
             // While the contest runs, the per-submission feed is for staff only. The page hides it;
             // the board data itself still needs every (result-masked) submission to rank.
-            hideSubmissions: !ContestModel.isDone(tdoc) && (audience || (!canManage && !canRealtime)),
+            hideSubmissions: beforeStart || (!ended && (audience || (!canManage && !canRealtime))),
             runtimeJson: toScriptJson({
-                dataSource: `${dataPath}?json=true${audience ? '&view=audience' : perspective === 'manager' ? '&view=manager' : ''}${realtime ? '&realtime=true' : ''}#allInOne=true`,
+                dataSource: `${dataPath}?json=true${!publicView && perspective === 'manager' ? '&view=manager' : ''}${realtime ? '&realtime=true' : ''}#allInOne=true`,
                 refreshInterval: config.refreshInterval,
             }),
             assetBase: manifest.base, js: manifest.js, css: manifest.css, realtime,
@@ -297,12 +310,15 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
     };
 
     /** Atomically updates checked settings with optimistic revision CAS so concurrent edits never drop fields. */
-    const updateSettings = async (tdoc: Tdoc, mutate: (current: BoardSettings) => BoardSettings, uid: number) => {
+    const updateSettings = async (tdoc: Tdoc, mutate: (current: BoardSettings) => BoardSettings, uid: number, expectedVersion?: string) => {
         const key = settingsKey(tdoc.domainId, `${tdoc.docId}`);
         const teams = await loadRoster(tdoc, profileFields);
         const teamIds = new Set(teams.map((team) => team.team_id));
         for (let attempt = 0; attempt < 6; attempt++) {
             const doc = await collection.findOne({ _id: key });
+            if (expectedVersion !== undefined && expectedVersion !== versionOf(doc)) {
+                throw new ValidationError('config', '设置已由其他页面修改，请重新加载后核对再保存。此前编辑已保留在当前浏览器。');
+            }
             const current = normalizeSettings(doc?.settings || { ...defaultSettings, publicAccess: !!config.publicByDefault });
             let settings: BoardSettings;
             try {
@@ -360,6 +376,7 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
             this.response.body = {
                 tdoc: this.tdoc,
                 controlUrl: `${contestBase(this.tdoc)}/control`,
+                audienceUrl: audiencePath(this.tdoc),
                 boardUrl: `${contestBase(this.tdoc)}/scoreboard/xcpcio-plus`,
                 resolverUrl: `${contestBase(this.tdoc)}/resolver`,
                 screensUrl: `${contestBase(this.tdoc)}/screens`,
@@ -368,22 +385,36 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
                 replacementEnabled: config.asDefault,
                 codeBase: resolverCodeBase(manifest.base),
                 assetBase: manifest.base,
-                settingsJson: toScriptJson({ settings, teams, automaticBoards: automaticBoards(teams), filterFields: rosterFields(teams, profileFields) }),
+                settingsJson: toScriptJson({ settings, baseVersion: settingsVersion.get(settings), teams, automaticBoards: automaticBoards(teams), filterFields: rosterFields(teams, profileFields) }),
             };
         }
 
         @param('config', Schema.string().required())
-        async post(domainId: string, raw: string) {
+        async post(_domainId: string, raw: string) {
             let settings: BoardSettings;
+            let baseVersion: string;
             try {
                 if (raw.length > 1000000) throw new Error('设置内容过大');
                 const input = JSON.parse(raw);
+                baseVersion = input?.baseVersion ?? '0:0';
+                if (typeof baseVersion !== 'string') throw new Error('设置版本无效');
                 settings = normalizeSettings(input);
             } catch (error) {
                 throw new ValidationError('config', error instanceof Error ? error.message : '无效设置');
             }
-            await saveSettings(this.tdoc, settings, this.user._id);
+            await updateSettings(this.tdoc, () => settings, this.user._id, baseVersion);
             this.response.redirect = `${contestBase(this.tdoc)}/xcpcio-settings?saved=1`;
+        }
+    }
+
+    // Hydro's native scoreboard rejects non-owners before the start, even with edit permission.
+    class AudienceBoardHandler extends Handler {
+        @param('tid', Types.ObjectId)
+        @param('json', (value: unknown) => Types.Boolean[0](value), true)
+        async get(_domainId: string, tid: ObjectId, json = false) {
+            const tdoc = await ContestModel.get(this.domain._id, tid);
+            if (!tdoc || tdoc.rule !== 'acm') throw new NotFoundError('Contest not found');
+            await respond(this, tdoc, false, json, 'audience');
         }
     }
 
@@ -399,22 +430,20 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
             if (!tdoc || tdoc.rule !== 'acm') throw new NotFoundError('Contest not found');
             this.savedSettings = await loadSettings(tdoc);
             if (!this.savedSettings.publicAccess) throw new NotFoundError('Public scoreboard is disabled');
-            // Public access skips login and contest membership, not the rule that hides the board before the start.
-            if (!ContestModel.canShowScoreboard.call(this, tdoc, true)) throw new ForbiddenError('比赛开始后才能查看榜单');
             this.tdoc = tdoc;
         }
 
         @param('json', (value: unknown) => Types.Boolean[0](value), true)
         @param('realtime', (value: unknown) => Types.Boolean[0](value), true)
-        async get(domainId: string, json = false, realtime = false) {
+        async get(_domainId: string, json = false, realtime = false) {
             if (realtime) throw new ForbiddenError('公开链接不提供未公开的实时结果');
-            await respond(this, this.tdoc, false, json, true, this.savedSettings);
+            await respond(this, this.tdoc, false, json, 'public', this.savedSettings);
         }
     }
 
     ctx.Route('contest_xcpcio_plus_settings', '/contest/:tid/xcpcio-settings', SettingsHandler);
     const links = new ContestLinks<Tdoc>();
-    const resolver = applyResolver(ctx, { links, loadSettings, loadData, sessionDays: config.resolverSessionDays ?? 0 });
+    applyResolver(ctx, { links, loadSettings, loadData, sessionDays: config.resolverSessionDays ?? 0 });
     const monitor = applyMonitor(ctx);
     // 气球配送: its balloons feed the 气球配送图 screen, its tickets the print servers' receipt printers.
     // Links that work without a Hydro login register here, so they can be revoked after the contest.
@@ -425,14 +454,14 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
     applyScreens(ctx, { loadSettings, loadData, machines: monitor.machines, balloons: balloons.screen, balloonColors: balloons.screenColors, links,
         screenVideos: reactions?.screenVideos, playScreenVideo: reactions?.playScreenVideo, screenLayouts: reactions?.screenLayouts });
     applyOverview(ctx, { loadSettings, loadData });
-    const results = applyResults(ctx, { loadSettings, loadData, statusOf: boardStatus, resolver });
+    const results = applyResults(ctx, { loadSettings, loadData });
     ctx.on('app/started', () => removeRetiredCertificates(ctx.db));
     // 选手视角: Hydro's contest pages as one team sees them (team names as on the board, identities shown).
     applyPerspective(ctx, { teams: async (tdoc) => (await loadData(tdoc, true, true)).teams
         .map((team) => ({ uid: Number(team.team_id), name: team.name, school: team.organization || '' })).filter((team) => Number.isSafeInteger(team.uid)) });
-    const juryRoutes = applyJuryRoutes(ctx, { store: jury, loadData: (tdoc) => loadData(tdoc, true, true, true), snapshot: results.snapshot });
+    applyJuryRoutes(ctx, { store: jury, loadData: (tdoc) => loadData(tdoc, true, true, true), snapshot: results.snapshot });
     applyCcs(ctx, { loadSettings, loadData: rawData, loadJury: jury.load });
-    applyManage(ctx, { machines: monitor.machines, links, beforeRejudge: results.beforeRejudge, holdForRejudge: juryRoutes.holdForRejudge });
+    applyManage(ctx, { machines: monitor.machines, links });
     applyPresence(ctx, links);
     applySubmit(ctx, jury.load);
     applyPrintServers(ctx, { receipts: balloons.receipts });
@@ -442,8 +471,9 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
     applyClarificationDesk(ctx, { links, liveTicker: live?.announceOnTicker });
     applyControl(ctx, {
         loadAwardData: (tdoc, settings) => loadData(tdoc, true, false, false, settings),
-        loadSettings, saveSettings, updateSettings, reactions, balloons: balloons.control, capture: live?.capture ?? null, live: !!live, review: results.reviewSummary,
+        loadSettings, saveSettings, updateSettings, reactions, balloons: balloons.control, capture: live?.capture ?? null, live: !!live,
     });
+    ctx.Route('contest_xcpcio_plus_audience', '/contest/:tid/xcpcio-audience', AudienceBoardHandler, PERM.PERM_VIEW_CONTEST_SCOREBOARD);
     ctx.Route('contest_xcpcio_plus_public', '/contest/:tid/xcpcio-public', PublicBoardHandler);
     // CCPC 新榜单模式: Hydro's own board views (HTML, CSV) show every label; until the freeze they are for staff only.
     ctx.on('handler/before-prepare', async (handler: Handler) => {
@@ -478,8 +508,8 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
             const settings = await loadSettings(tdoc);
             // While the CCPC board hides labels, Hydro's own board (which shows them) is never served.
             const sealed = labelsHidden(settings.ccpcBoard, tdoc, Date.now());
-            if (route.enhanced ? !settings.publicAccess : !sealed && (!config.asDefault || !settings.replaceNative)) return next();
-            const target = settings.publicAccess ? publicPath(tdoc) : `${contestBase(tdoc)}/scoreboard/xcpcio-plus`;
+            if (!route.audience && (route.enhanced ? !settings.publicAccess : !sealed && (!config.asDefault || !settings.replaceNative))) return next();
+            const target = route.audience ? audiencePath(tdoc) : settings.publicAccess ? publicPath(tdoc) : `${contestBase(tdoc)}/scoreboard/xcpcio-plus`;
             const url = `${target}${route.query ? `?${route.query}` : ''}`;
             const response = context.HydroContext?.response;
             if (!response) { context.redirect(url); return; }

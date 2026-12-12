@@ -4,13 +4,12 @@ import { enhanceBoard, type BoardData } from '../lib/board';
 import { createContest, createTeams, createSubmissions, MedalType, Rank } from './engine';
 import { ccsFixture } from './ccs-fixture';
 import { buildObjects } from '../lib/ccs/model';
-import { applyBoardRules, dropAfterAccept, hideProblemLabels, labelsHidden, revealThreshold } from '../lib/ccpc-board';
+import { applyBoardRules, beforeContestBoard, dropAfterAccept, hideProblemLabels, labelsHidden, revealThreshold } from '../lib/ccpc-board';
 import { buildContestInfo, buildRuns } from '../lib/live/model';
 import { computeScoreboard, runsByTeam, statistics } from '../lib/live/scoreboard';
 import { FirstSolveBulletin, medalCutoff, problemFocus } from '../lib/live/broadcast';
 import { contestPhase, patchBoard, presetOf, presets } from '../lib/control';
 import { boardSealed, defaultCaptureSettings, streamAllowed } from '../lib/live/capture';
-import { filterChanges, lastChange, reviewChanges, staleSessions, type ReviewItem } from '../lib/rejudge-review';
 import { defaultSettings, normalizeSettings } from '../lib/settings';
 import { defaultResolverConfig, prepareResolver, resolverBoards } from '../lib/resolver-data';
 import { resultBoard, standingsCsv } from '../lib/results';
@@ -118,6 +117,17 @@ describe('CCPC 新榜单模式', () => {
             run('a3', '2', 0, 50, 'WRONG_ANSWER'),
         ],
     };
+
+    it('keeps a rescheduled contest anonymous and hides prior results, colours and CCPC labels before the start', () => {
+        const source = { ...data, teams: [{ ...data.teams[0], organization: '甲校', members: ['甲同学'], coaches: ['乙教练'] }] };
+        const settings = normalizeSettings({ ...defaultSettings, showIdentity: false, ccpcBoard: { enabled: true, revealBasis: 'count', reveal: 2 } });
+        const view = beforeContestBoard(source, settings);
+        expect(view).toMatchObject({ submissions: [], hiddenFrom: 0, teams: [data.teams[0]], contest: { problem_id: ['', '', '', ''] } });
+        expect(JSON.stringify(view)).not.toMatch(/甲校|甲同学|乙教练|#a00|#0a0|#00a|#aa0/);
+        expect(beforeContestBoard(source, { ...settings, showIdentity: true }).teams).toEqual(source.teams);
+        expect(source.submissions.length).toBeGreaterThan(0);
+        expect(source.contest.problem_id).toEqual(['A', 'B', 'C', 'D']);
+    });
 
     it('shows a label once enough teams solved it, and orders each row on its own', () => {
         expect(revealThreshold({ revealBasis: 'count', reveal: 2 }, 300)).toBe(2);
@@ -238,39 +248,6 @@ describe('public screens after the end', () => {
         expect(streamAllowed('screen', 'staff', settings, contest, 20_000)).toBe(true);
         expect(streamAllowed('screen', 'overlay', settings, { ...contest, unlocked: true }, 20_000)).toBe(true);
         expect(streamAllowed('screen', 'overlay', settings, { endAt: new Date(10_000) }, 20_000)).toBe(true);
-    });
-});
-
-describe('重测复核', () => {
-    const item = (rid: string, job: string, jobAt: number, before: number, after: number | null, extra: Partial<ReviewItem> = {}): ReviewItem => ({
-        rid, job, jobAt, pid: 100, before, beforeScore: before === 1 ? 100 : 0, after, afterScore: after === 1 ? 100 : 0, judgedAt: after === null ? null : jobAt + 1000, ...extra,
-    });
-
-    it('lists each moved result once, from the first rejudge to the latest', () => {
-        const items = [
-            item('r1', 'j1', 1000, 1, 2), item('r1', 'j2', 5000, 2, 3),
-            item('r2', 'j1', 1000, 2, 1),
-            item('r3', 'j1', 1000, 2, 2),
-            item('r4', 'j1', 1000, 1, null),
-            item('r5', 'j1', 1000, 1, 2, { restored: { at: 9000, by: 1 } }),
-        ];
-        const { changes, pending } = reviewChanges(items, new Map([['r1', 3], ['r2', 1], ['r3', 2], ['r4', 1], ['r5', 1]]));
-        expect(pending).toBe(1);
-        expect(changes.map((change) => [change.rid, change.original, change.rejudged, change.kind, change.state])).toEqual([
-            ['r1', 1, 3, 'lostAccept', 'kept'], ['r2', 2, 1, 'gainedAccept', 'kept'], ['r5', 1, 2, 'lostAccept', 'restored'],
-        ]);
-        expect(changes[0].jobs).toEqual(['j1', 'j2']);
-        expect(lastChange(changes)).toBe(9000);
-        expect(filterChanges(changes, { kinds: ['lostAccept'], states: ['kept'] }, () => true).map((change) => change.rid)).toEqual(['r1']);
-        expect(filterChanges(changes, { affecting: true }, (change) => change.rid === 'r2').map((change) => change.rid)).toEqual(['r2']);
-        const moved = reviewChanges(items, new Map([['r1', 1]])).changes.find((change) => change.rid === 'r1');
-        expect(moved?.state).toBe('moved');
-    });
-
-    it('flags resolver sessions built before the latest change', () => {
-        const sessions = [{ id: 'old', createdAt: new Date(2000) }, { id: 'new', createdAt: new Date(10_000) }];
-        expect(staleSessions(sessions, 9000).map((session) => session.id)).toEqual(['old']);
-        expect(staleSessions(sessions, null)).toEqual([]);
     });
 });
 

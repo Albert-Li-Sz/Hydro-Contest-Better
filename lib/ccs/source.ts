@@ -133,8 +133,6 @@ async function loadCcsSource(ctx: Context, store: CcsStore, dependencies: Source
     const full = plain(rawFull, false);
     const publicData = plain(rawPublic, true);
     const holds = heldProblems(jury, tdoc.beginAt.getTime());
-    const credits: NonNullable<CcsSource['credits']> = {};
-    for (const { teamId, from, minutes } of jury.credits) (credits[teamId] ||= []).push({ from, minutes });
     const domain = await DomainModel.get(domainId);
     const roles = Object.entries({ ...BUILTIN_ROLES, ...domain?.roles }).filter(([, value]) => {
         const perm = BigInt(String(value));
@@ -276,8 +274,9 @@ async function loadCcsSource(ctx: Context, store: CcsStore, dependencies: Source
         meta: stored.meta || {},
         settings,
         full,
-        public: publicData, credits,
+        public: publicData,
         // CCPC 新榜单模式: no public scoreboard while the board hides problem labels.
+        hasHolds: !!jury.holds.length,
         publicVisible: !!ContestModel.canShowScoreboard.call(nobody as never, tdoc, false) && !labelsHidden(settings.ccpcBoard, tdoc, Date.now()),
         boards: resolverBoards(full, settings, true),
         publicBoards: resolverBoards(publicData, settings, settings.showIdentity),

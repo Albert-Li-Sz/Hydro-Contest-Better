@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   node:
     name: TypeScript, Build & Vitest
@@ -21,17 +24,92 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
 
-  print-client:
-    name: Print Client (Go)
+  database:
+    name: Contest workflows & CCS (MongoDB)
     runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:8.0
+        ports: ['27017:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1})'"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      CCS_TEST_MONGO_URI: mongodb://127.0.0.1:27017
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run test/contest-mongo.test.ts --reporter=verbose
+      - run: pnpm test:ccs:mongo
+
+  clients:
+    name: ${{ matrix.module }} (Go)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [print-client, submit-client]
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: '1.22'
-          cache-dependency-path: print-client/go.mod
-      - run: go test -v ./...
-        working-directory: print-client
+          cache: false
+      - run: go vet ./...
+      - run: go test -race -count=1 -v ./...
+
+  integration:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [package, submit-client-e2e, browser]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Build and verify the extracted package
+        if: matrix.check == 'package'
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          pnpm pack --pack-destination "$RUNNER_TEMP/pack"
+          tar -xzf "$RUNNER_TEMP"/pack/*.tgz -C "$RUNNER_TEMP/pack"
+          pkg="$RUNNER_TEMP/pack/package"
+          node --input-type=module -e "import { checkPackage } from './scripts/manage-addon.mjs'; checkPackage(process.argv[1])" "$pkg"
+          node scripts/check-print-client.mjs "$pkg/public/hydro-print-client"
+          for client in print-client submit-client; do
+            for file in "$client"/dist/hydro-*; do
+              cmp "$file" "$pkg/public/hydro-$client/${file##*/}"
+            done
+          done
+      - if: matrix.check != 'package'
+        run: pnpm build:submit-client && pnpm build
+      - if: matrix.check == 'submit-client-e2e'
+        run: pnpm test:submit-client
+      - name: Desktop, mobile and interactions
+        if: matrix.check == 'browser'
+        run: |
+          sudo apt-get update && sudo apt-get install -y fonts-noto-cjk ffmpeg
+          pnpm build:print-client && pnpm build
+          CHROME_PATH="$(command -v google-chrome)" pnpm test:ui
 
   media-worker:
     name: Media Worker (Python)
@@ -42,7 +120,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: python3 -m pip install requests Pillow
+      - run: python3 -m pip install requests Pillow ruff
+      - run: ruff check media-worker
       - run: python3 -m py_compile media-worker/*.py
       - run: python3 -m unittest discover -v
         working-directory: media-worker

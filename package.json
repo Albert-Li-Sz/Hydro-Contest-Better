@@ -1,6 +1,6 @@
 {
   "name": "hydro-scoreboard-xcpcio-plus",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "resolverAssetSuffix": "",
   "description": "Hydro XCPCIO 榜单增强、赛后滚榜、场馆大屏、ICPC Live 直播与 CCS Contest API 2026-01",
   "repository": {
@@ -76,7 +76,7 @@
   "scripts": {
     "build": "node scripts/assets.mjs",
     "postinstall": "node scripts/assets.mjs",
-    "prepack": "node scripts/build-submit-client.mjs && node scripts/assets.mjs",
+    "prepack": "node scripts/build-print-client.mjs && node scripts/build-submit-client.mjs && node scripts/assets.mjs --verify-package",
     "typecheck": "node scripts/typecheck.mjs",
     "test": "vitest run --dir test",
     "test:ui": "node scripts/ui-smoke.mjs",
@@ -84,6 +84,7 @@
     "logos": "node scripts/fetch-logos.mjs",
     "build:live": "node scripts/build-live.mjs",
     "build:submit-client": "node scripts/build-submit-client.mjs",
+    "test:print-client": "node scripts/check-print-client.mjs",
     "test:submit-client": "node scripts/check-submit-client.mjs",
     "build:print-client": "node scripts/build-print-client.mjs",
     "logos:png": "node scripts/logo-png.mjs",

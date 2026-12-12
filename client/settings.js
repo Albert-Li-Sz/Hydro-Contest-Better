@@ -10,12 +10,13 @@ if (root) {
     const store = { get: () => { try { return sessionStorage.getItem(draftKey); } catch { return null; } },
         set: (value) => { try { sessionStorage.setItem(draftKey, value); } catch { /* storage unavailable */ } },
         clear: () => { try { sessionStorage.removeItem(draftKey); } catch { /* storage unavailable */ } } };
-    let restored = false;
+    let restored = false, outdated = false;
     if (new URLSearchParams(location.search).get('saved') === '1') store.clear();
     else {
         try {
             const draft = JSON.parse(store.get() || 'null');
-            if (draft && Array.isArray(draft.manualBoards) && draft.medals) {
+            if (draft && draft.baseVersion !== data.baseVersion) outdated = true;
+            else if (draft && Array.isArray(draft.manualBoards) && draft.medals) {
                 settings = { ...settings, ...draft, unofficialFirstSolve: draft.unofficialFirstSolve ?? draft.unofficialAwards ?? settings.unofficialFirstSolve };
                 restored = true;
             }
@@ -152,7 +153,7 @@ if (root) {
         setTimeout(() => { copyCcs.textContent = '复制链接'; }, 2000);
     });
     finalize.addEventListener('click', async () => {
-        if (!confirm('确认后 CCS 结果固定，之后的重测不再更新它。继续？')) return;
+        if (!confirm('确认后 CCS 结果固定，之后的成绩变更不再同步。继续？')) return;
         finalize.disabled = true;
         try {
             const response = await fetch(`${ccsLink.href.replace(/\/$/, '')}/finalize`, {
@@ -196,10 +197,19 @@ if (root) {
     addEventListener('beforeunload', (event) => { if (dirty && !submitting) event.preventDefault(); });
     // Returning from a failed save through the back/forward cache: the edits are still unsaved.
     addEventListener('pageshow', () => { submitting = false; });
-    if (restored) {
+    if (restored || outdated) {
         const notice = document.getElementById('xp-restored'); notice.hidden = false;
+        if (outdated) {
+            notice.querySelector('span').textContent = '其他页面已更新设置。当前显示最新配置，请对照旧草稿重新编辑。';
+            const download = document.createElement('a');
+            download.textContent = '下载旧草稿';
+            download.className = 'button';
+            download.download = 'xcpcio-settings-draft.json';
+            download.href = URL.createObjectURL(new Blob([store.get() || '{}'], { type: 'application/json' }));
+            notice.querySelector('span').after(download);
+        }
         document.getElementById('xp-discard').addEventListener('click', () => { store.clear(); dirty = false; location.reload(); });
-        markDirty();
+        if (restored) markDirty();
     }
     const editors = [];
     const nameKey = (name) => normalize(name);
@@ -735,6 +745,7 @@ if (root) {
         submitting = true;
         const payload = document.getElementById('xp-payload');
         payload.value = JSON.stringify({
+            baseVersion: data.baseVersion,
             medals: Object.fromEntries(medals.map((key) => [key, Number(root.querySelector(`[data-medal="${key}"]`).value)])),
             ...defaultMedalRule(),
             tieBreak: tieBreak.value,

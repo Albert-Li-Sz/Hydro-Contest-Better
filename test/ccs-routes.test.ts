@@ -92,13 +92,12 @@ const user = (uid: number, role: string) => ({ _id: uid, uname: `${role}${uid}`,
     own: () => false, hasPriv: () => true, hasPerm: (p: bigint) => role === 'admin' || role === 'judge' && p === 2n || role === 'team' && p === 4n,
     checkPassword: vi.fn(async (pw: string) => { if (pw !== 'secret') throw new Error('Invalid password'); }),
 });
-function setup(webhookLookup?: (host: string) => Promise<string[]>) {
-    const memory = previewDatabase();
+function setup(webhookLookup?: (host: string) => Promise<string[]>, memory = previewDatabase()) {
     const listeners = new Map<string, ((...args: any[]) => void)[]>();
     const ctx: any = { db: memory.db, Route: vi.fn(), on: (name: string, fn: any) => { listeners.set(name, [...(listeners.get(name) || []), fn]); },
         effect: (fn: any) => dispose.push(fn()), broadcast: (name: string, ...args: any[]) => listeners.get(name)?.forEach(fn => fn(...args)) };
     const defaultLookup = async (host: string) => host === 'callback.example' ? ['93.184.216.34'] : [];
-    const app = applyCcs(ctx, { loadData: async () => state.source.full, loadSettings: async () => state.source.settings, loadJury: async () => ({ holds: [], credits: [] }), webhookLookup: webhookLookup ?? defaultLookup,
+    const app = applyCcs(ctx, { loadData: async () => state.source.full, loadSettings: async () => state.source.settings, loadJury: async () => ({ holds: [] }), webhookLookup: webhookLookup ?? defaultLookup,
         // Tests watch deliveries through a stubbed fetch; production connects through ssrf.ts postWebhook.
         webhookPost: async (url: string, init: { headers: Record<string, string>; body: string }) => {
             const response = await fetch(url, { method: 'POST', headers: init.headers, body: init.body });
@@ -455,4 +454,112 @@ describe('webhook delivery connection', () => {
         // Checked once before the request and again by the socket's own lookup.
         expect(lookup).toHaveBeenCalledTimes(2);
     });
+});
+
+it('R05 does not seal the public CCS feed while a jury hold is pending', async () => {
+    const app = setup();
+    state.source.settings.ccsAutoFinalize = true;
+    state.source.records[0].held = true;
+    state.source.public.submissions[0].status = 'PENDING';
+    await app.writer.tick();
+    vi.setSystemTime(Date.now() + 31_000);
+    app.writer.touch(app.key);
+    await app.writer.tick();
+    const frozen = await app.store.frozenSource(app.key);
+    const manual = setup();
+    state.source.settings.ccsAutoFinalize = false;
+    const response = await manual.request('/finalize', { uid: 99, method: 'post', body: {} });
+    expect({
+        manual: response.status,
+        closed: !!frozen?.meta.endOfUpdatesAt,
+        status: frozen?.public.submissions[0].status,
+    }).toEqual({ manual: 409, closed: false, status: undefined });
+
+    state.source.settings.ccsAutoFinalize = true;
+    state.source.records[0].held = false;
+    state.source.public.submissions[0].status = state.source.full.submissions[0].status;
+    state.source.hasHolds = true;
+    const tick = async (ms: number) => {
+        vi.setSystemTime(Date.now() + ms);
+        app.writer.touch(app.key);
+        await app.writer.tick();
+        return app.store.frozenSource(app.key);
+    };
+    expect(await tick(0)).toBeNull();
+    expect(await tick(31_000)).toBeNull();
+    state.source.hasHolds = false;
+    expect(await tick(0)).toBeNull();
+    expect(await tick(29_999)).toBeNull();
+    const sealed = await tick(1);
+    expect(sealed?.public.submissions[0]).toEqual(sealed?.full.submissions[0]);
+    expect(sealed?.meta.endOfUpdatesAt).toBeTruthy();
+    const feed = await app.store.eventsAfter(app.key, 'public', 0);
+    expect((feed.at(-1)?.data as any).end_of_updates).toBeTruthy();
+});
+
+it('R18 sends the same judgement deletion after a team reconnects past the idle threshold', async () => {
+    async function resume(waitMs: number) {
+        const app = setup();
+        await app.store.registerTeamView(app.key, '1');
+        await app.writer.tick();
+        const seq = await app.store.lastSeq(app.key, 'team-1');
+        const previous = await app.store.eventsAfter(app.key, 'team-1', 0);
+        const item = previous.find(
+            (row: any) => row.type === 'judgements' && row.data.submission_id === state.source.records[0].submissionId,
+        );
+        if (!item) throw Error('No baseline judgement');
+        vi.setSystemTime(Date.now() + waitMs);
+        app.writer.touch(app.key);
+        await app.writer.tick();
+        const before = state.source.public.submissions[0].status;
+        state.source.records[0].held = true;
+        state.source.public.submissions[0].status = 'PENDING';
+        await app.store.registerTeamView(app.key, '1');
+        app.writer.touch(app.key);
+        await app.writer.tick();
+        const events = await app.store.eventsAfter(app.key, 'team-1', seq);
+        state.source.records[0].held = false;
+        state.source.public.submissions[0].status = before;
+        return events.some((row: any) => row.type === 'judgements' && row.id === item.id && row.data === null);
+    }
+    for (const ms of [60_000, 299_000, 300_000, 301_000]) expect(await resume(ms)).toBe(true);
+});
+
+it('R05 invalidates an outstanding manual confirmation if a new hold arrives before sealing', async () => {
+    const app = setup();
+    const request = () => app.request('/finalize', { uid: 99, method: 'post', body: {} });
+    expect((await request()).status).toBe(202);
+    state.source.hasHolds = true;
+    await app.writer.tick();
+    state.source.hasHolds = false;
+    vi.setSystemTime(Date.now() + 1000);
+    app.writer.touch(app.key);
+    await app.writer.tick();
+    expect(await app.store.frozenSource(app.key)).toBeNull();
+    expect((await request()).status).toBe(202);
+    await app.writer.tick();
+    expect((await app.store.frozenSource(app.key))?.meta.endOfUpdatesAt).toBeTruthy();
+});
+
+it('R18 resumes an idle team feed on a new writer after finalization', async () => {
+    const original = setup();
+    const { store, key } = original;
+    await store.registerTeamView(key, '1');
+    await original.writer.tick();
+    const cursor = await store.lastSeq(key, 'team-1');
+    vi.setSystemTime(Date.now() + 301_000);
+    original.writer.touch(key);
+    await original.writer.tick();
+    expect((await store.contest('system', state.source.contest.id)).feedTeams).not.toContain('1');
+    expect((await original.request('/finalize', { uid: 99, method: 'post', body: {} })).status).toBe(202);
+    await original.writer.tick();
+    expect(await store.frozenSource(key)).toBeTruthy();
+    vi.setSystemTime(Date.now() + 60_000);
+    const replacement = setup(undefined, original.memory);
+    await replacement.store.registerTeamView(key, '1');
+    await replacement.writer.tick();
+    const tail = await replacement.store.eventsAfter(key, 'team-1', cursor);
+    expect(tail.at(-1)?.type).toBe('state');
+    expect((tail.at(-1)?.data as any).end_of_updates).toBeTruthy();
+    expect(tail.some(row => row.type === 'submissions')).toBe(false);
 });

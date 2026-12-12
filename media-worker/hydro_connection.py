@@ -101,5 +101,5 @@ def safe_error(exc, connection):
         r"([?&](?:sig|signature|token|x-amz-[a-z-]+)=)[^&\s]+",
         r"\1<redacted>",
         message,
-        flags=re.I,
+        flags=re.IGNORECASE,
     )[-1800:]

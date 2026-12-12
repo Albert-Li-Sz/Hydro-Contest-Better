@@ -13,8 +13,7 @@ import { ManageError } from './users';
 export type JudgeScope = 'all' | 'new' | 'rejudge';
 export const judgeScopes: [JudgeScope, string][] = [
     ['all', '全部任务'],
-    ['new', '只评测新提交（不接重测）'],
-    ['rejudge', '只评测重测任务'],
+    ['new', '只评测新提交'],
 ];
 
 export interface JudgeRule {
@@ -30,7 +29,7 @@ export interface JudgeRule {
 
 export const defaultJudgeRule = (): JudgeRule => ({ enabled: true, concurrency: null, langs: [], scope: 'all', note: '' });
 
-export function normalizeJudgeRule(input: unknown): JudgeRule {
+export function normalizeJudgeRule(input: unknown, stored = false): JudgeRule {
     if (!input || typeof input !== 'object') throw new ManageError('无效的评测机设置');
     const raw = input as Record<string, unknown>;
     const rule = defaultJudgeRule();
@@ -43,6 +42,8 @@ export function normalizeJudgeRule(input: unknown): JudgeRule {
     const langs = Array.isArray(raw.langs) ? raw.langs : typeof raw.langs === 'string' ? raw.langs.split(/[\s,，]+/) : [];
     rule.langs = [...new Set(langs.map((lang) => String(lang).trim()).filter(Boolean))];
     if (rule.langs.some((lang) => !/^[\w.+-]{1,64}$/.test(lang))) throw new ManageError('语言代码无效');
+    // Respect an existing native queue restriction until its operator changes the rule.
+    if (stored && raw.scope === 'rejudge') rule.scope = raw.scope;
     if (judgeScopes.some(([scope]) => scope === raw.scope)) rule.scope = raw.scope as JudgeScope;
     rule.note = typeof raw.note === 'string' ? raw.note.trim().slice(0, 200) : '';
     return rule;

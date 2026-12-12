@@ -137,13 +137,32 @@ export function createSeatStore(ctx: Context) {
     /** Backs the rows up, then removes their seats, IP login and sessions as asked. */
     async function clear(selected: SeatRow[], options: ClearOptions, meta: SeatBackupMeta, operator: number) {
         const plan = clearPlan(selected, options, operator);
-        const saved = await saveBackup(backupOf(selected), scopeLabel(meta), 'clear', operator);
-        if (plan.userSeats.length) await UserModel.coll.updateMany({ _id: { $in: plan.userSeats } }, { $unset: { seat: '' } } as never);
-        if (plan.teamSeats.length) await raw('vuser').updateMany({ _id: { $in: plan.teamSeats } }, { $unset: { seat: '' } });
-        const ips = plan.ips.length ? (await ipLogins.deleteMany({ _id: { $in: plan.ips } })).deletedCount : 0;
+        const selection = backupOf(selected);
+        const seats = options.seats ? selection.seats : [];
+        const ips = options.ips ? selection.ips : [];
+        const saved = await saveBackup({ seats, ips }, scopeLabel(meta), 'clear', operator);
+        // Keep the original value in each write predicate, including the owner of each address.
+        async function changed<T>(rows: T[], apply: (row: T) => Promise<boolean>) {
+            const done: T[] = [];
+            for (let i = 0; i < rows.length; i += 32) {
+                const batch = rows.slice(i, i + 32);
+                const matches = await Promise.all(batch.map(apply));
+                done.push(...batch.filter((_, j) => matches[j]));
+            }
+            return done;
+        }
+        const cleared = await changed(seats, async ({ uid, seat }) => {
+            const coll = uid < 0 ? raw('vuser') : UserModel.coll;
+            // onsite-toolkit also stores numeric seats. Never conflate "01" with 1.
+            const expected = String(Number(seat)) === seat && Number.isFinite(Number(seat)) ? { $in: [seat, Number(seat)] } : seat;
+            return (await coll.updateOne({ _id: uid, seat: expected }, { $unset: { seat: '' } })).modifiedCount === 1;
+        });
+        if (cleared.length) forgetAccounts();
+        const removed = await changed(ips, async ({ ip, uid }) => (await ipLogins.deleteOne({ _id: ip, uid })).deletedCount === 1);
+        const conflicts = seats.length + ips.length - cleared.length - removed.length;
+        if (conflicts) await backups.updateOne({ _id: saved._id }, { $set: { seats: cleared, ips: removed } });
         await signOut(plan.sessions);
-        if (plan.userSeats.length || plan.teamSeats.length) forgetAccounts();
-        return { backup: String(saved._id), seats: plan.userSeats.length + plan.teamSeats.length, ips, sessions: plan.sessions.length };
+        return { backup: String(saved._id), seats: cleared.length, ips: removed.length, conflicts, sessions: plan.sessions.length };
     }
 
     /** Apply a restore/import after recording every targeted key, including formerly empty keys. */

@@ -122,6 +122,7 @@ describe('安装脚本', () => {
         const boardManifest = JSON.parse(fs.readFileSync(path.join(directory, 'package/public/hydro-xcpcio/manifest.json'), 'utf8'));
         expect(boardManifest.base).toBe(boardBase);
         expect(names.filter(name => /(?:Helvetica[^/]*\.(?:ttf|otf)|tools-logo\.png|icpc-balloon[^/]*\.gif|world-map\.jpg)$/i.test(name))).toEqual([]);
+        expect(names.filter(name => /rejudge[-_.]|manage_rejudge/i.test(name))).toEqual([]);
         const assets = path.join(directory, 'package/public/hydro-resolver/assets/img');
         const supplied = fs.readFileSync(path.resolve(__dirname, '../resolver/public/assets/img/id.png'));
         for (const name of ['id.png', 'icpc-logo.png']) expect(fs.readFileSync(path.join(assets, name)).equals(supplied)).toBe(true);
@@ -210,6 +211,25 @@ describe('安装脚本', () => {
         expect(invoke('uninstall').status).toBe(0);
     });
 
+    it.each([['print-client', 'hydro-print-client'], ['submit-client', 'hydro-submit']])(
+        'R22 rejects missing or empty %s programs before registration', (client, prefix) => {
+            const file = path.join(source, 'package.json');
+            const metadata = JSON.parse(fs.readFileSync(file, 'utf8'));
+            metadata.files.push(client + '/go.mod');
+            write(file, JSON.stringify(metadata));
+            write(path.join(source, client, 'go.mod'), 'module test');
+            const programs = ['windows-amd64.exe', 'windows-arm64.exe', 'darwin-amd64', 'darwin-arm64', 'linux-amd64', 'linux-arm64']
+                .map(platform => path.join(source, 'public', 'hydro-' + client, prefix + '-' + platform));
+            for (const program of programs.slice(1)) write(program, 'program');
+            expect(invoke('install').stderr).toContain(path.basename(programs[0]));
+            write(programs[0], '');
+            expect(invoke('install').stderr).toContain(path.basename(programs[0]));
+            expect(registry()).toEqual(['other-plugin']);
+            expect(fs.existsSync(target)).toBe(false);
+            write(programs[0], 'program');
+            expect(invoke('install').status).toBe(0);
+        },
+    );
     it('安装包缺少校徽时在修改已安装版本之前退出', () => {
         makePackage(target, '0.7.8');
         registry(['other-plugin', target]);

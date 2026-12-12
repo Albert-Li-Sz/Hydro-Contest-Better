@@ -26,11 +26,11 @@ const contest = '/contest/demo';
 const themed = [
     `${contest}/scoreboard/xcpcio-plus`, `${contest}/scoreboard/xcpcio-plus?view=audience&running=1`, `${contest}/perspective`, `${contest}/xcpcio-settings`, `${contest}/resolver`, `${contest}/screens`,
     `${contest}/live`, `${contest}/live/capture`, `${contest}/monitor`, `${contest}/presence`, `${contest}/overview`, `${contest}/balloons`, `${contest}/submit-client`,
-    '/manage/xcpcio-onsite', '/manage/xcpcio-logos', '/manage/xcpcio-users', '/manage/xcpcio-users#seats', '/manage/xcpcio-judges', '/manage/xcpcio-rejudge', '/manage/xcpcio-printers',
+    '/manage/xcpcio-onsite', '/manage/xcpcio-logos', '/manage/xcpcio-users', '/manage/xcpcio-users#seats', '/manage/xcpcio-judges', '/manage/xcpcio-printers',
     `${contest}/clarification-desk`, ...['recordings', 'settings', 'tests'].map((tab) => `${contest}/live/capture#${tab}`),
     `${contest}/reactions/manage`, `${contest}/reactions/manage/layouts`, `${contest}/reactions`,
     `${contest}/jury`,
-    `${contest}/results`, `${contest}/control`, ...['access', 'venue', 'media', 'recording', 'work'].map(key => `${contest}/control#${key}`), `${contest}/rejudge-review`,
+    `${contest}/results`, `${contest}/control`, ...['access', 'venue', 'media', 'recording', 'work'].map(key => `${contest}/control#${key}`),
     `${contest}/live/admin`, ...['controls', 'capture', 'scoreboard', 'ticker', 'teamSpotlight', 'contestInfo'].map(page => `${contest}/live/admin/${page}`),
 ];
 const plain = ['/xcpcio-screen', `${contest}/live-capture/me?as=1`, `${contest}/problems?as=1`, `${contest}/presence?phase=before`];
@@ -241,7 +241,7 @@ async function workspaceNavigation(browser, base) {
                 });
             });
         });
-        for (const route of ['submit-client', 'overview', 'monitor', 'presence', 'results', 'resolver', 'xcpcio-settings', 'rejudge-review', 'live']) {
+        for (const route of ['submit-client', 'overview', 'monitor', 'presence', 'results', 'resolver', 'xcpcio-settings', 'live']) {
             const page = await open(context, base, contest + '/' + route + '?theme=dark', route);
             const pageUrl = page.url();
             const timeOrigin = await page.evaluate(() => performance.timeOrigin);
@@ -268,11 +268,11 @@ async function workspaceNavigation(browser, base) {
             await page.close();
         }
         const tools = [
-            'jury#holds', 'jury#credits', 'jury#verdicts', 'jury#log', 'clarification-desk#announcements', 'clarification-desk#settings',
+            'jury#holds', 'jury#verdicts', 'jury#log', 'clarification-desk#announcements', 'clarification-desk#settings',
             'screens#screen-message', 'perspective', 'balloons', 'live/capture', 'live/capture#tests',
             'reactions', 'reactions/manage#public', 'reactions/manage#workers', 'reactions/manage/layouts',
         ];
-        const domains = ['users', 'judges', 'rejudge', 'onsite', 'logos', 'printers'];
+        const domains = ['users', 'judges', 'onsite', 'logos', 'printers'];
         for (const path of [...tools.map(route => contest + '/' + route), ...domains.map(name => '/manage/xcpcio-' + name)]) {
             const page = await open(context, base, path, path);
             try {
@@ -804,9 +804,10 @@ async function interactions(browser, base) {
         await results.getByRole('button', { name: '拍快照' }).click();
         await results.getByRole('status').filter({ hasText: '快照已保存' }).waitFor();
         check(where, await results.locator('#results-no-changes').isVisible(), 'new snapshot differs from the current standings');
-        await results.getByLabel('对比基准').selectOption('demo-rejudge-snapshot');
+        await results.getByLabel('对比基准').selectOption('demo-manual-snapshot');
         await results.getByRole('button', { name: '应用', exact: true }).click();
         await results.locator('#results-submissions').waitFor();
+        check(where, await results.getByLabel('对比基准').inputValue() === 'demo-manual-snapshot', 'selected snapshot not retained');
         check(where, (await results.locator('#results-submissions').innerText()).includes('WA → AC'), 'changed judgement is missing');
         check(where, (await results.locator('#results-comparison tbody tr').count()) > 0, 'changed rows are missing');
         const standingsLink = await results.getByRole('link', { name: '下载成绩 CSV' }).getAttribute('href');
@@ -866,18 +867,23 @@ async function interactions(browser, base) {
         const judges = await open(context, base, `${contest}/jury`, where);
         await judges.getByLabel('原因', { exact: true }).fill('检查题目');
         await judges.getByRole('button', { name: '暂缓公布' }).click();
-        await judges.getByRole('button', { name: '公布', exact: true }).click();
+        const publish = judges.getByRole('button', { name: '公布', exact: true });
+        await publish.waitFor();
+        await judges.getByLabel('原因', { exact: true }).fill('另一批复核');
+        await judges.getByRole('button', { name: '暂缓公布' }).click();
+        await publish.nth(1).waitFor();
+        await publish.first().click();
+        await judges.locator('#jury-confirm').getByText(/还有其他暂缓记录/).waitFor();
+        await judges.locator('#jury-confirm').getByLabel('原因').fill('仅解除第一批');
+        await judges.getByRole('button', { name: '恢复公布', exact: true }).click();
+        await publish.nth(1).waitFor({ state: 'detached' });
+        await judges.getByRole('cell', { name: '另一批复核' }).waitFor();
+        await publish.click();
         await judges.locator('#jury-confirm').getByLabel('原因').fill('核对完成');
         await judges.getByRole('button', { name: '恢复公布', exact: true }).click();
-        await judges.getByText('已恢复公布。', { exact: true }).waitFor();
-        await judges.getByRole('link', { name: '计时补偿' }).click();
-        await judges.getByLabel('停机开始（时:分）').fill('0:05');
-        await judges.getByLabel('原因', { exact: true }).fill('更换设备');
-        await judges.getByRole('button', { name: '登记补偿' }).click();
-        await judges.getByRole('button', { name: '撤销', exact: true }).click();
-        await judges.locator('#jury-confirm').getByLabel('原因').fill('复核结束');
-        await judges.getByRole('button', { name: '撤销补偿', exact: true }).click();
-        await judges.getByText('已撤销补偿。', { exact: true }).waitFor();
+        await judges.getByText('已解除本条暂缓。', { exact: true }).waitFor();
+        await judges.getByText('当前没有暂缓公布的题目。', { exact: true }).waitFor();
+        check(where, !await judges.locator('a[href="#credits"], a[href*="rejudge"]').count(), 'removed jury tools still linked');
         await judges.getByRole('link', { name: '人工改判' }).click();
         await judges.getByRole('button', { name: '改判', exact: true }).first().click();
         await judges.getByLabel('当前账号密码').waitFor();
@@ -946,21 +952,38 @@ async function interactions(browser, base) {
             await page.waitForTimeout(2000);
             await page.close();
         }
-        // 重测复核: restore one rejudged submission; the sessions built before it are flagged.
-        where = 'rejudge review';
-        const review = await open(context, base, `${contest}/rejudge-review`, where);
-        await review.getByLabel('选择提交 s-13').check();
-        await review.getByRole('button', { name: '恢复原结果（1）' }).click();
-        await review.getByRole('button', { name: '恢复', exact: true }).click();
-        await review.getByRole('status').filter({ hasText: '已更新 1 条提交' }).waitFor();
-        check(where, (await review.locator('tbody tr', { hasText: 's-13' }).innerText()).includes('已恢复原结果'), 'the restore did not show');
-        await review.getByRole('navigation', { name: '重测复核分类' }).getByRole('link', { name: '滚榜会话' }).click();
-        await review.getByRole('heading', { name: '滚榜会话' }).waitFor();
-        check(where, (await review.getByText('基于旧结果').count()) === 2, 'sessions built before the restore are not flagged');
-        await checkLayout(review, where);
         where = 'control';
         await configuration(context, base);
     } catch (error) { fail(where, error.stack || error.message); } finally { await context.close(); }
+}
+
+async function concurrentSettings(browser, base) {
+    const context = await browser.newContext();
+    const url = base + contest + '/xcpcio-settings';
+    const submit = page => page.getByRole('button', { name: '保存设置', exact: true }).click();
+    try {
+        const first = await context.newPage(), stale = await context.newPage();
+        await Promise.all([first.goto(url), stale.goto(url)]);
+        await first.locator('#xp-tie-break').selectOption('icpc');
+        await stale.locator('#xp-tie-break').selectOption('ccpc');
+        await submit(first);
+        await first.locator('#xp-saved').waitFor();
+        const [response] = await Promise.all([
+            stale.waitForResponse(r => r.url() === url && r.request().method() === 'POST'), submit(stale),
+        ]);
+        check('settings conflict', response.status() === 409, 'stale form was accepted');
+        await stale.goto(url);
+        await stale.locator('#xp-restored').waitFor();
+        check('settings conflict', await stale.locator('#xp-tie-break').inputValue() === 'icpc', 'stale draft replaced the saved rule');
+        const link = stale.getByRole('link', { name: '下载旧草稿' });
+        const draft = await link.evaluate(async a => (await fetch(a.href)).json());
+        check('settings conflict', draft.tieBreak === 'ccpc', 'the earlier edit cannot be recovered');
+        await stale.locator('#xp-discard').click();
+        await stale.locator('#xp-restored').waitFor({ state: 'hidden' });
+        await stale.setViewportSize({ width: 375, height: 812 });
+        await checkLayout(stale, 'settings after conflict');
+        console.log('Concurrent settings: stale save rejected, latest rule preserved, prior draft recovered');
+    } finally { await context.close(); }
 }
 
 const statePath = path.join(await mkdtemp(path.join(tmpdir(), 'xcpcio-ui-')), 'preview-state.json');
@@ -1018,6 +1041,7 @@ try {
     if (!mode || mode === 'live') { await broadcastStyles(browser, base); await liveOverlays(browser, base, contest); }
     if (!mode || mode === 'interactions' || mode === 'recording') await interactions(browser, base);
     if (!mode || mode === 'ceremony') await closingCeremony(browser, base);
+    if (!mode || mode === 'settings') await concurrentSettings(browser, base);
     if (process.env.BASELINE_PREVIEW) console.log('Resolver v1.18.0', JSON.stringify(await resolverAudience(browser, process.env.BASELINE_PREVIEW, true)));
 } finally {
     await browser?.close();

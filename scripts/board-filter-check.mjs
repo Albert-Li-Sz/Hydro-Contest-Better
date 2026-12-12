@@ -30,6 +30,18 @@ export async function boardFilterCheck(browser, base) {
     const context = await browser.newContext();
     try {
         const page = await context.newPage();
+        for (const route of ['xcpcio-audience', 'xcpcio-public', 'scoreboard/xcpcio-plus?view=audience']) {
+            await page.goto(base + '/contest/demo/' + route + (route.includes('?') ? '&' : '?') + 'before=1');
+            const roster = page.locator('tbody .xp-team-row');
+            await roster.first().waitFor({ timeout: 10000 });
+            assert.equal(await roster.count(), 8);
+            const { dataSource } = JSON.parse(await page.locator('#xcpcio-runtime').textContent());
+            const data = await (await context.request.get(new URL(dataSource, base).href)).json();
+            assert.equal(data.teams.length, 8);
+            assert.deepEqual(data.submissions, []);
+            assert.equal(await page.locator('.xp-no-submissions').count(), 1);
+            assert.ok(data.contest.start_time > Date.now() / 1000);
+        }
         await page.goto(base + '/contest/demo/scoreboard/xcpcio-plus?fixture=team');
         const rows = page.getByRole('table').locator('tbody .xp-team-row');
         const matches = rows.filter({ hasText: '破晓队' });

@@ -128,7 +128,7 @@ export class ResolverPhotos {
         return this.replace({ ...file, contestKey, uid, updatedBy }, previous?._id);
     }
     private async replace(fields: Omit<Photo, '_id' | 'updatedAt'>, previous?: string) {
-        const { contestKey, uid } = fields;
+        const { uid } = fields;
         const doc = { ...fields, _id: randomBytes(16).toString('hex'), updatedAt: new Date() };
         const conflict = () => new ResolverError('照片已更换，请刷新后重试', 409);
         const draft = previous ? { ...doc, uid: 'draft:' + uid, staged: true, predecessor: previous } : doc;

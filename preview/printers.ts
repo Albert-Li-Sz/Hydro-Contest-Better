@@ -262,7 +262,7 @@ export function createPrintersPreview(env: Environment, version: string, demo: (
             if (url.pathname !== '/manage/xcpcio-printers') return false;
             if (request.method === 'POST') { json(await admin(body.operation, JSON.parse(body.payload || '{}'), `http://${request.headers.host}`)); changed(); return true; }
             const menu = [['控制面板', '#'], ['脚本管理', '#'], ['导入用户', '#'], ['用户配置', '/manage/xcpcio-users'], ['用户权限', '#'], ['系统设置', '#'], ['配置管理', '#'],
-                ['评测机控制', '/manage/xcpcio-judges'], ['打印服务器管理', '/manage/xcpcio-printers'], ['批量重测', '/manage/xcpcio-rejudge']];
+                ['评测机控制', '/manage/xcpcio-judges'], ['打印服务器管理', '/manage/xcpcio-printers']];
             response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(env.render('xcpcio_manage_printers.html', {
                 codeBase, tdoc: { title: '控制面板' }, manageMenu: menu.map(([label, href]) => ({ label, href, active: href === url.pathname })),
                 runtimeJson: toScriptJson({ base: url.pathname, dataUrl: `${url.pathname}/data`, socket: `${url.pathname}/ws`, headerFields }),

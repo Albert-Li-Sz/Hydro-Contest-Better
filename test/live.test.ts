@@ -1113,3 +1113,42 @@ describe('live OBS overlay registrations', () => {
         await expect(staff.command(contest, 'overlay-browser-B', 'reload', now + 3)).rejects.toMatchObject({ status: 404 });
     });
 });
+
+it('R14 keeps just one polling loop if a viewer joins during a pending refresh', async () => {
+    vi.useFakeTimers();
+    let release!: () => void;
+    const delayed = new Promise<void>((ok) => {
+        release = ok;
+    });
+    const load = vi
+        .fn(async () => null)
+        .mockImplementationOnce(async () => {
+            await delayed;
+            return null;
+        });
+    const hub = new LiveHub({ load, persist: async () => 1, template: async () => null, intervalMs: 2000, idleMs: 3000 });
+    try {
+        await hub.ready;
+        hub.touch();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(load).toHaveBeenCalledTimes(1);
+        hub.touch();
+        await vi.advanceTimersByTimeAsync(1);
+        release();
+        await hub.refresh();
+        await vi.advanceTimersByTimeAsync(2001);
+        expect(load).toHaveBeenCalledTimes(2);
+        await vi.advanceTimersByTimeAsync(6000);
+        expect(load).toHaveBeenCalledTimes(2);
+        hub.touch();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(load).toHaveBeenCalledTimes(3);
+        await hub.dispose();
+        await vi.advanceTimersByTimeAsync(6000);
+        expect(load).toHaveBeenCalledTimes(3);
+    } finally {
+        release();
+        await hub.dispose();
+        vi.useRealTimers();
+    }
+});

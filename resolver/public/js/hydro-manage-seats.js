@@ -108,11 +108,12 @@ export function createSeatsPanel() {
         links.replaceChildren(
             el('h3', { text: '免登录链接' }),
             listTable(['用途', '数量', '签发时间', '状态', '操作'], data.links.map(item => [
-                item.label, item.count, item.issuedAt ? formatTime(item.issuedAt) : '—',
-                !item.count ? '未签发' : handedOut.includes(item) ? '已签发' : '赛后签发',
-                item.url && item.count ? el('a', { class: 'button', href: item.url, text: '打开', 'aria-label': '打开' + item.label }) : '—',
+                item.label, item.count ?? '—', item.issuedAt ? formatTime(item.issuedAt) : '—',
+                item.unavailable ? '查询失败' : !item.count ? '未签发' : handedOut.includes(item) ? '已签发' : '赛后签发',
+                item.unavailable ? el('button', { class: 'button', type: 'button', text: '重试', onclick: () => load(false) })
+                    : item.url && item.count ? el('a', { class: 'button', href: item.url, text: '打开', 'aria-label': '打开' + item.label }) : '—',
             ]), '暂无链接'),
-            el('button', { class: 'button manage-danger', type: 'button', text: '全部更换', disabled: !data.links.some((item) => item.count), onclick: () => revoke(data) }));
+            el('button', { class: 'button manage-danger', type: 'button', text: '全部更换', disabled: !data.links.some((item) => item.count || item.unavailable), onclick: () => revoke(data) }));
     }
 
     let requestId = 0;
@@ -184,7 +185,8 @@ export function createSeatsPanel() {
                     options: { seats: seats.control.checked, ips: ips.control.checked, sessions: sessions.control.checked },
                 });
                 const done = [result.seats && `${result.seats} 个座位`, result.ips && `${result.ips} 条 IP 登录`, result.sessions && `${result.sessions} 个账号的登录`].filter(Boolean);
-                notify(status, done.length ? `已清理 ${done.join('、')}` : '没有需要清理的内容');
+                const summary = done.length ? `已清理 ${done.join('、')}` : '没有清理任何项目';
+                notify(status, result.conflicts ? `${summary}。另有 ${result.conflicts} 条绑定发生变化，已跳过，请刷新核对。` : summary, !!result.conflicts);
                 state.filter = 'all';
                 await load();
             },
@@ -238,11 +240,11 @@ export function createSeatsPanel() {
     });
 
     function revoke(data) {
-        const live = data.links.filter((item) => item.count);
+        const live = data.links.filter((item) => item.count || item.unavailable);
         openDialog({
             title: `更换 ${data.contest.title} 的免登录链接`,
             confirm: '全部更换',
-            body: [listTable(['用途', '将更换的数量'], live.map(item => [item.label, item.count]), '暂无已签发的链接')],
+            body: [listTable(['用途', '将更换的数量'], live.map(item => [item.label, item.unavailable ? '数量未知，仍将尝试更换' : item.count]), '暂无已签发的链接')],
             submit: async () => {
                 const result = await post('revoke_links', { contest: data.contest.key });
                 const failed = result.links.filter((item) => item.error);

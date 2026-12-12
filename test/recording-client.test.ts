@@ -86,7 +86,9 @@ describe('采集页的录制缓存和上传顺序', () => {
         expect(segmentsFor({ ...request, priority: 2 }, samples)).toEqual([samples[1]]);
     });
     it('按浏览器声明的编码能力回退', () => {
-        expect(selectMime(() => true)).toMatch(/^video\/mp4/);
+        expect(selectMime(() => true)).toBe('video/mp4;codecs=avc3');
+        expect(selectMime((m: string) => !m.includes('avc3'))).toBe('video/mp4;codecs=avc1');
+        expect(selectMime((m: string) => m.includes('avc'), true)).toContain('avc3');
         expect(selectMime((m: string) => m.includes('vp8'))).toContain('vp8');
         expect(selectMime(() => false)).toBeUndefined();
     });

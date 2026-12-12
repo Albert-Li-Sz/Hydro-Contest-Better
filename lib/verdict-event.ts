@@ -1,6 +1,6 @@
 /**
- * A verdict changed by hand (裁判改判, restoring or reapplying a rejudge on the results page). It is not Hydro's
- * `record/judge`: that event means a judge finished, and its listeners (rejudge history, judge monitor, other
+ * A manual jury verdict (人工改判). Distinct from Hydro’s
+ * `record/judge`: that event means a judge finished, and its listeners (judge monitor, other
  * addons) would take a hand-set verdict for a judging result. The plugin's own views that follow verdicts listen here.
  */
 export const VERDICT_CHANGED = 'xcpcio/verdict-changed';

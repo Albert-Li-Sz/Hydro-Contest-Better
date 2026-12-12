@@ -35,7 +35,7 @@ export const scalableTypes = new Set<ScreenType>([
     'scoreboard', 'leaders', 'first-solves', 'resolver', 'rank-trend', 'outcomes', 'groups', 'team-intro', 'floor', 'balloons',
     'announce', 'judges', 'reactions', 'poster', 'clarifications', 'problem-list',
 ]);
-/** Like the public board, these show nothing before the contest starts. */
+/** Hide results until kickoff. The scoreboard alone may show an empty grid with the roster. */
 export const hiddenBeforeStart = new Set<ScreenType>([
     'scoreboard', 'leaders', 'tiles', 'first-solves', 'queue', 'problem-stats', 'rank-trend', 'outcomes', 'groups', 'floor', 'balloons', 'announce', 'problem-list', 'reactions',
 ]);

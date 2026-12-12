@@ -22,5 +22,5 @@
 <path d="M186 231 L212 231" fill="none" stroke="#c9bdc2" stroke-width="2"/>
 <path d="M207 225l7 6-7 6" fill="none" stroke="#a18792" stroke-width="2"/>
 <text x="228" y="238" font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="610" fill="#25212b">核对成绩来源</text>
-<text x="460" y="238" font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#514951">封榜时刻、重测记录、会话快照</text>
+<text x="460" y="238" font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" fill="#514951">封榜时刻、裁判记录、会话快照</text>
 </svg>

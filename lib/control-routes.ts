@@ -18,7 +18,7 @@ class ControlError extends Error {
 
 /**
  * 比赛配置与工作台 (/contest/:tid/control): the board's rules, awards and access, the balloons, printing, the public
- * screens and 解除封榜 on one page, each saved through its own module; plus the rejudges waiting for review.
+ * screens and 解除封榜 on one page, each saved through its own module.
  */
 export function applyControl(ctx: Context, dependencies: {
     loadAwardData: (tdoc: Tdoc, settings: BoardSettings) => Promise<BoardData>;
@@ -30,16 +30,15 @@ export function applyControl(ctx: Context, dependencies: {
     reactions?: { summary(tdoc: Tdoc): Promise<{ready: number; waiting: number; failed: number; publicEnabled: boolean}>;
         setPublic(tdoc: Tdoc, enabled: boolean): Promise<unknown> };
     live: boolean;
-    review: (tdoc: Tdoc) => Promise<{ changes: number; pending: number; stale: number }>;
 }) {
     applyAutoUnfreeze(ctx);
     const codeBase = resolverCodeBase(JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8')).version);
     const contestBase = (tdoc: Tdoc) => `/d/${encodeURIComponent(tdoc.domainId)}/contest/${tdoc.docId}`;
 
     async function state(tdoc: Tdoc, systemAdmin: boolean) {
-        const [board, balloons, capture, review, reactions] = await Promise.all([
+        const [board, balloons, capture, reactions] = await Promise.all([
             dependencies.loadSettings(tdoc), dependencies.balloons.get(tdoc), dependencies.capture?.get(tdoc) ?? null,
-            dependencies.review(tdoc).catch(() => null), dependencies.reactions?.summary(tdoc),
+            dependencies.reactions?.summary(tdoc),
         ]);
         const base = contestBase(tdoc);
         return {
@@ -64,13 +63,12 @@ export function applyControl(ctx: Context, dependencies: {
             balloons: { enabled: balloons.enabled, afterFreeze: balloons.afterFreeze, encourageCount: balloons.encourageCount, first: balloons.first, teamColors: balloons.teamColors, tickets: balloons.tickets.enabled },
             reactions,
             capture: capture && { clips: capture.recording.clips.enabled, archive: capture.recording.archive.enabled, enabled: capture.enabled, screenDuringContest: capture.screenDuringContest, webcam: capture.webcam },
-            review,
             links: {
-                settings: `${base}/xcpcio-settings`, board: `${base}/scoreboard/xcpcio-plus`, publicBoard: board.publicAccess ? `${base}/xcpcio-public` : null,
-                results: `${base}/results`, perspective: `${base}/perspective`, jury: `${base}/jury`, review: `${base}/rejudge-review`, resolver: `${base}/resolver`, screens: `${base}/screens`,
+                settings: `${base}/xcpcio-settings`, board: `${base}/scoreboard/xcpcio-plus`, audience: `${base}/xcpcio-audience`, publicBoard: board.publicAccess ? `${base}/xcpcio-public` : null,
+                results: `${base}/results`, perspective: `${base}/perspective`, jury: `${base}/jury`, resolver: `${base}/resolver`, screens: `${base}/screens`,
                 reactions: `${base}/reactions/manage`, balloons: `${base}/balloons`, live: dependencies.live ? `${base}/live` : null, capture: dependencies.capture ? `${base}/live/capture` : null,
                 presence: `${base}/presence`, monitor: `${base}/monitor`, overview: `${base}/overview`, desk: `${base}/clarification-desk`,
-                printers: systemAdmin ? '/manage/xcpcio-printers' : null, rejudge: systemAdmin ? '/manage/xcpcio-rejudge' : null,
+                printers: systemAdmin ? '/manage/xcpcio-printers' : null,
                 judges: systemAdmin ? '/manage/xcpcio-judges' : null, seats: systemAdmin ? '/manage/xcpcio-users#seats' : null, edit: `${base}/edit`,
             },
         };

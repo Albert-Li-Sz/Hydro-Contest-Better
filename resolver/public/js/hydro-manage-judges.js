@@ -5,7 +5,7 @@ import {
     $, adminPassword, copyText, el, formatTime, get, input, notify, openDialog, post, runtime, section,
 } from './hydro-manage-common.js';
 
-const state = { judges: [], selected: new Set(), queued: 0, rejudges: 0, health: { alerts: [], machines: [] } };
+const state = { judges: [], selected: new Set(), queued: 0, health: { alerts: [], machines: [] } };
 const scopes = new Map(runtime.scopes);
 const langNames = new Map(runtime.langs);
 
@@ -28,7 +28,7 @@ $('manage-root').replaceChildren(
         el('button', { class: 'button primary', type: 'submit', text: '添加并复制配置' }))),
 );
 
-const scopeText = (rule) => scopes.get(rule.scope) || rule.scope;
+const scopeText = (rule) => scopes.get(rule.scope) || '保留原有任务范围';
 const ruleSummary = (rule) => {
     const parts = [];
     if (!rule.enabled) parts.push(el('span', { class: 'problem__tag-item manage-tag manage-tag--warn', text: '已暂停' }));
@@ -45,7 +45,6 @@ function renderStats() {
         [`${online.length} / ${machines.length}`, '在线评测机'],
         [online.reduce((sum, machine) => sum + machine.activeCount, 0), '正在评测'],
         [state.queued, '排队任务'],
-        [state.rejudges, '其中重测任务'],
     ].map(([value, label]) => [label, String(value)]), '评测概况'));
 }
 
@@ -124,7 +123,7 @@ function renderTable() {
 async function load() {
     try {
         const data = await get();
-        Object.assign(state, { judges: data.judges, queued: data.queued, rejudges: data.rejudges, health: data.health });
+        Object.assign(state, { judges: data.judges, queued: data.queued, health: data.health });
         for (const id of [...state.selected]) if (!state.judges.some((judge) => judge._id === id)) state.selected.delete(id);
         renderStats();
         renderHealth();
@@ -179,7 +178,8 @@ function editRule(judge) {
     const rule = judge.rule;
     const enabled = el('input', { type: 'checkbox', checked: rule.enabled });
     const concurrency = input({ type: 'number', min: 1, max: 256, step: 1, value: rule.concurrency ?? '', placeholder: '不限（使用评测机自身配置）' });
-    const scope = el('select', { class: 'select' }, ...runtime.scopes.map(([value, label]) => new Option(label, value, false, value === rule.scope)));
+    const options = scopes.has(rule.scope) ? runtime.scopes : [[rule.scope, scopeText(rule)], ...runtime.scopes];
+    const scope = el('select', { class: 'select' }, ...options.map(([value, label]) => new Option(label, value, false, value === rule.scope)));
     const memo = input({ value: rule.note, maxlength: 200 });
     const chosen = new Set(rule.langs);
     const known = [...runtime.langs, ...rule.langs.filter((lang) => !langNames.has(lang)).map((lang) => [lang, lang])];

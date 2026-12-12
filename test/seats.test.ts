@@ -108,7 +108,7 @@ describe('contest links', () => {
         const tdoc = { domainId: 'system', docId: 'x' };
         expect(await links.status(tdoc)).toEqual([
             { id: 'screens', label: '大屏', count: 1, issuedAt: null },
-            { id: 'capture', label: '画面采集设备', count: 0, issuedAt: null },
+            { id: 'capture', label: '画面采集设备', count: null, issuedAt: null, unavailable: true },
         ]);
         const result = await links.revoke(tdoc);
         expect(token).toBe('new');

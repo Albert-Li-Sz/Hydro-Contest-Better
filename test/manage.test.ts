@@ -3,9 +3,6 @@ import {
     defaultJudgeRule, dispatchFor, emptyDaemonConfig, judgeConfig, judgeHealth, judgePassword, normalizeJudgeRule, readDaemonConfig, checkJudgeName,
 } from '../lib/manage/judges';
 import { JudgeTracker } from '../lib/judge-tracker';
-import {
-    chunks, describeJob, groupByProblem, isFinalStatus, normalizeRejudgeSelection, problemSearchFilter, rejudgeFilter, summarizeTransitions,
-} from '../lib/manage/rejudge';
 import { normalizeTeamEdit, normalizeUserEdit, PRIV_EDIT_SYSTEM, protectedReason, searchPattern, uidList } from '../lib/manage/users';
 
 describe('用户与队伍配置', () => {
@@ -60,13 +57,14 @@ describe('评测机控制', () => {
         // The cap never raises the daemon's own concurrency; a paused judge takes nothing.
         expect(dispatchFor(normalizeJudgeRule({ concurrency: 32 }), daemon).concurrency).toBe(8);
         expect(dispatchFor(normalizeJudgeRule({ enabled: false }), daemon).concurrency).toBe(0);
-        expect(dispatchFor(normalizeJudgeRule({ scope: 'rejudge', langs: ['go'] }), emptyDaemonConfig()).query)
+        expect(dispatchFor(normalizeJudgeRule({ scope: 'rejudge', langs: ['go'] }, true), emptyDaemonConfig()).query)
             .toEqual({ type: { $in: ['judge', 'generate'] }, lang: { $in: ['go'] }, 'meta.rejudge': true });
     });
 
     it('设置校验', () => {
         expect(() => normalizeJudgeRule({ concurrency: 0 })).toThrow('并发上限');
         expect(() => normalizeJudgeRule({ langs: ['c++; drop'] })).toThrow('语言代码无效');
+        expect(normalizeJudgeRule({ scope: 'rejudge' }).scope).toBe('all');
         expect(normalizeJudgeRule({ scope: 'bogus' }).scope).toBe('all');
         expect(checkJudgeName(' judge-1 ')).toBe('judge-1');
         expect(() => checkJudgeName('1judge')).toThrow('字母开头');
@@ -92,63 +90,5 @@ describe('评测机控制', () => {
         expect(judgeConfig({ serverUrl: 'https://oj.example.com', uname: 'judge-1', password: 'p"w' })).toBe([
             'hosts:', '  hydro:', '    type: hydro', '    server_url: "https://oj.example.com/"', '    uname: "judge-1"', '    password: "p\\"w"', '    detail: true', '',
         ].join('\n'));
-    });
-});
-
-describe('批量重测', () => {
-    const special = ['pretest', 'generate'];
-
-    it('按比赛、题目与结果筛选，AC 不参与重测时排除通过的提交', () => {
-        const selection = normalizeRejudgeSelection({ contest: '6740a0000000000000000001', pids: [1001], statuses: [1, 3, 4], skipAccepted: true });
-        expect(rejudgeFilter(selection, 'tid', special)).toEqual({ contest: 'tid', 'files.hack': { $exists: false }, pid: { $in: [1001] }, status: { $in: [3, 4] } });
-        const all = normalizeRejudgeSelection({ contest: '6740a0000000000000000001', skipAccepted: false });
-        expect(rejudgeFilter(all, 'tid', special).status).toEqual({ $nin: [9] });
-        const noAc = normalizeRejudgeSelection({ pids: [5] });
-        expect(rejudgeFilter(noAc, null, special)).toEqual({ contest: { $nin: special }, 'files.hack': { $exists: false }, pid: { $in: [5] }, status: { $nin: [9, 1] } });
-    });
-
-    it('整个域必须明确选择，按比赛、按题目各自要求比赛或题目', () => {
-        const whole = normalizeRejudgeSelection({ scope: 'domain', contest: '6740a0000000000000000001', pids: [3], statuses: [3] });
-        expect(whole).toMatchObject({ scope: 'domain', contest: null, pids: [] });
-        expect(rejudgeFilter(whole, null, special)).toEqual({ contest: { $nin: special }, 'files.hack': { $exists: false }, status: { $in: [3] } });
-        expect(() => normalizeRejudgeSelection({ scope: 'contest' })).toThrow('请选择比赛');
-        expect(() => normalizeRejudgeSelection({ scope: 'problems', contest: '6740a0000000000000000001' })).toThrow('整个域');
-        // A contest picked earlier does not narrow a problem rejudge.
-        expect(normalizeRejudgeSelection({ scope: 'problems', contest: '6740a0000000000000000001', pids: [7] }).contest).toBeNull();
-    });
-
-    it('题目搜索按编号、题目 ID 前缀与标题，并转义输入', () => {
-        expect(problemSearchFilter('1001')).toEqual({ $or: [{ docId: 1001 }, { pid: { $regex: '^1001', $options: 'i' } }, { title: { $regex: '1001', $options: 'i' } }] });
-        expect(problemSearchFilter('a.b(')).toEqual({ $or: [{ pid: { $regex: '^a\\.b\\(', $options: 'i' } }, { title: { $regex: 'a\\.b\\(', $options: 'i' } }] });
-        expect(problemSearchFilter('   ')).toBeNull();
-        expect(chunks([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
-    });
-
-    it('拒绝不完整或矛盾的条件', () => {
-        expect(() => normalizeRejudgeSelection({ statuses: [2] })).toThrow('请至少选择一道题目');
-        expect(() => normalizeRejudgeSelection({ pids: [1], statuses: [1], skipAccepted: true })).toThrow('没有需要重测的提交');
-        expect(() => normalizeRejudgeSelection({ pids: [1], statuses: [99] })).toThrow('结果类型无效');
-        expect(() => normalizeRejudgeSelection({ contest: 'x' })).toThrow('比赛编号无效');
-    });
-
-    it('重测记录：统计结果变化，变化在前、数量多的在前，评测中的单独计数', () => {
-        const stats = summarizeTransitions([
-            { before: 2, after: 2, count: 30 }, { before: 1, after: 2, count: 3 }, { before: 2, after: 1, count: 5 }, { before: 3, after: null, count: 4 },
-        ]);
-        expect(stats).toMatchObject({ total: 42, done: 38, pending: 4, changed: 8, unchanged: 30 });
-        expect(stats.transitions.map((row) => [row.label, row.count, row.changed])).toEqual([['WA → AC', 5, true], ['AC → WA', 3, true], ['WA → WA', 30, false]]);
-        expect(isFinalStatus(1)).toBe(true);
-        expect([0, 20, 21, 22].some(isFinalStatus)).toBe(false);
-    });
-
-    it('重测记录：范围说明', () => {
-        expect(describeJob({ scope: 'contest', contestTitle: '校赛', pids: [1, 2], statuses: [3, 4], skipAccepted: true, domainId: 'system' })).toBe('比赛 校赛 · 2 道题 · TLE/MLE · AC 不参与');
-        expect(describeJob({ scope: 'domain', contestTitle: null, pids: [], statuses: [], skipAccepted: false, domainId: 'oj' })).toBe('整个域 oj · 全部结果');
-        expect(describeJob({ scope: 'problems', contestTitle: null, pids: [5], statuses: [2], skipAccepted: true, domainId: 'system' })).toBe('1 道题 · WA · AC 不参与');
-    });
-
-    it('按题目分组，Hydro 的评测队列每次只处理一道题', () => {
-        const groups = groupByProblem([{ pid: 1 }, { pid: 2 }, { pid: 1 }]);
-        expect([...groups].map(([pid, list]) => [pid, list.length])).toEqual([[1, 2], [2, 1]]);
     });
 });

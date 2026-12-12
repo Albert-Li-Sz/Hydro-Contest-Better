@@ -147,7 +147,11 @@ describe('recording file boundaries', () => {
     });
     it('preserves metadata for a retry when S3 reports a per-object batch deletion error', async () => {
         const segments = {
-            find: async function* () { yield { _id: 'a', kind: 'archive', path: 'xcpcio/recordings/s/c/1.mp4' }; },
+            find: () => {
+                const row = { _id: 'a', kind: 'archive', path: 'xcpcio/recordings/s/c/1.mp4', bytes: 1 };
+                return { async *[Symbol.asyncIterator]() { yield row; }, toArray: async () => [row] };
+            },
+            updateMany: vi.fn(),
             deleteMany: vi.fn(),
         };
         const del = vi.fn(async () => ({ Errors: [{ Key: 'xcpcio/recordings/s/c/1.mp4', Code: 'SlowDown' }] }));

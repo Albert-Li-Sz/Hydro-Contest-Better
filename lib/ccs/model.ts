@@ -11,7 +11,6 @@
  * (lib/live/model.ts, lib/live/scoreboard.ts), so every surface agrees.
  */
 import type { BoardData } from '../board';
-import { creditedTime, type TimeCredit } from '../jury';
 import { enhanceBoard, schoolGroup, schoolName } from '../board';
 import { buildContestInfo, buildRuns, hiddenFromOf, type LiveBoard, type LiveSource } from '../live/model';
 import { compareTeams, computeScoreboard, runsByTeam, sameScore, standingsAtRuns } from '../live/scoreboard';
@@ -124,6 +123,8 @@ export interface CcsSource {
     public: BoardData;
     /** Whether the public may see the teams and results yet (Hydro canShowScoreboard for a guest). */
     publicVisible: boolean;
+    /** Includes whole-problem holds even before an affected run is present. */
+    hasHolds?: boolean;
     /** Sub-boards (CCS groups) with names and schools; the public's own list follows its identity rule. */
     boards: LiveBoard[];
     publicBoards: LiveBoard[];
@@ -132,7 +133,6 @@ export interface CcsSource {
     problems: ProblemSource[];
     languages: LanguageSource[];
     records: RecordSource[];
-    credits?: Record<string, Pick<TimeCredit, 'from' | 'minutes'>[]>;
     clarifications: ClarificationSource[];
     persons: PersonSource[];
     accounts: AccountSource[];
@@ -184,6 +184,14 @@ export function contestTimes(source: CcsSource) {
     // Hydro stores no thaw time: the moment the writer saw it unlocked, else just after the end.
     const thawedAt = freezes && contest.unlocked && ended ? Math.max(meta.thawedAt ?? contest.endAt + 1, contest.endAt + 1) : null;
     return { started, ended, freezes, frozen, thawedAt, publicFrozen: frozen && thawedAt === null };
+}
+
+/** The public and jury feeds must both be complete before their shared immutable snapshot. */
+export function canFinalize(source: CcsSource) {
+    const times = contestTimes(source);
+    return times.ended && (!times.freezes || times.thawedAt !== null) && !source.hasHolds
+        && !source.records.some(record => record.held || isPending(record.judgings.at(-1)?.status ?? 0))
+        && ![source.full, source.public].some(board => board.submissions.some(run => run.status === 'PENDING' || run.status === 'FROZEN'));
 }
 
 export function buildState(source: CcsSource): State {
@@ -390,13 +398,6 @@ function buildTeams(source: CcsSource, view: View) {
     return { groups, organizations: [...organizations.values()], teams };
 }
 
-/** Team-relative contest time; absolute timestamps remain the original clock readings. */
-function teamTime(source: CcsSource, uid: number, at: number) {
-    const elapsed = at - source.contest.beginAt;
-    const credits = source.credits?.[String(uid)];
-    return credits?.length ? creditedTime(elapsed, credits) : elapsed;
-}
-
 function buildSubmissions(source: CcsSource, view: View, visibleTeams: Set<string>) {
     const { contest } = source;
     const times = contestTimes(source);
@@ -417,7 +418,7 @@ function buildSubmissions(source: CcsSource, view: View, visibleTeams: Set<strin
             team_id: team,
             account_id: knownAccounts.has(record.uid) ? `u${record.uid}` : null,
             time: abstime(record.submittedAt),
-            contest_time: reltime(teamTime(source, record.teamUid, record.submittedAt)),
+            contest_time: reltime(record.submittedAt - contest.beginAt),
             entry_point: null,
             files: view === 'public' ? [] : [{ href: `contests/${contest.id}/submissions/${record.submissionId}/files`, filename: 'files.zip', mime: 'application/zip' }],
         });
@@ -444,9 +445,9 @@ function buildSubmissions(source: CcsSource, view: View, visibleTeams: Set<strin
                 judgement_type_id: simplified ? null : type,
                 simplified_judgement_type_id: simplifiedOf(type),
                 current,
-                ...(start !== null ? { start_time: abstime(start), start_contest_time: reltime(teamTime(source, record.teamUid, start)) } : {}),
+                ...(start !== null ? { start_time: abstime(start), start_contest_time: reltime(start - contest.beginAt) } : {}),
                 end_time: done ? abstime(judging.judgeAt!) : null,
-                end_contest_time: done ? reltime(teamTime(source, record.teamUid, judging.judgeAt!)) : null,
+                end_contest_time: done ? reltime(judging.judgeAt! - contest.beginAt) : null,
                 max_run_time: done && judging.time !== null ? Math.round(judging.time) / 1000 : null,
             });
             if (view === 'full') {
@@ -606,7 +607,7 @@ function buildCommentary(source: CcsSource, view: View, visibleTeams: Set<string
         const refs = { team_ids: [team], problem_ids: [problem.id], submission_ids: [record.submissionId] };
         const submittedAt = record.submittedAt;
         result.push({
-            id: `s${record.rid}`, time: abstime(submittedAt), contest_time: reltime(teamTime(source, record.teamUid, submittedAt)),
+            id: `s${record.rid}`, time: abstime(submittedAt), contest_time: reltime(submittedAt - contest.beginAt),
             message: `${name} 提交了 ${problemLabel}`, tags: ['submission'], source_id: null, ...refs,
         });
         if (run.result.type !== 'ICPC') continue;
@@ -629,7 +630,7 @@ function buildCommentary(source: CcsSource, view: View, visibleTeams: Set<string
             tags.push('accepted');
         }
         result.push({
-            id: `v${record.rid}`, time: abstime(Math.max(judgeAt, submittedAt)), contest_time: reltime(teamTime(source, record.teamUid, Math.max(judgeAt, submittedAt))),
+            id: `v${record.rid}`, time: abstime(Math.max(judgeAt, submittedAt)), contest_time: reltime(Math.max(judgeAt, submittedAt) - contest.beginAt),
             message, tags, source_id: null, ...refs,
         });
     }

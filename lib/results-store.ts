@@ -14,7 +14,6 @@ export interface SnapshotMeta {
     final: boolean;
     label?: string;
     operator?: number;
-    jobId?: string;
 }
 interface SnapshotDoc extends SnapshotMeta, SnapshotScope {
     data?: string;

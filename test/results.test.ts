@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { previewDatabase } from '../preview/resolver-memory-db';
 import { resultsPage } from '../lib/results-page';
 import { ResultsStore, resultKey } from '../lib/results-store';
-import { awardsCsv, compareResults, resultBoard, restoreRejudge, settled, standingsCsv, type ResultsData } from '../lib/results';
+import { awardsCsv, compareResults, resultBoard, settled, standingsCsv, type ResultsData } from '../lib/results';
 import { defaultSettings, type SpecialAward } from '../lib/settings';
 import { demoData } from './fixture';
 
@@ -68,15 +68,6 @@ describe('contest results and exports', () => {
         expect(diff.rows.find(({ id }) => id === '8')?.changed).toBe(false);
     });
 
-    it('rewinds rejudge results and removes submissions made after the reconstructed baseline', () => {
-        const source = fixture();
-        const original = new Map([['s-1', { status: 'WRONG_ANSWER', score: 0 }]]);
-        const reconstructed = restoreRejudge(source, source.beginAt + 1810_000, original);
-        expect(reconstructed.data.submissions.find(({ submission_id }) => submission_id === 's-1')).toMatchObject({ status: 'WRONG_ANSWER', score: 0 });
-        expect(reconstructed.data.submissions.every((run) => run.timestamp <= 1810_000)).toBe(true);
-        expect(source.data.submissions.find(({ submission_id }) => submission_id === 's-1')?.status).toBe('CORRECT');
-    });
-
     it('exports UTF-8 BOM CSVs with team, coach, special awards, problem results and safe text', () => {
         const source = fixture();
         source.data.teams[0].name = ' =HYPERLINK("恶意")';
@@ -91,16 +82,16 @@ describe('contest results and exports', () => {
         expect(awards).toContain('"周老师"');
     });
 
-    it('keeps removed sub-boards available for compare and marks reconstructed exports as provisional', () => {
+    it('keeps removed sub-boards available for compare', () => {
         const before = fixture();
         const after = fixture();
         after.settings.participationBoards = false;
         const result = resultsPage({
             tdoc: { title: '测试比赛' }, codeBase: '', contestUrl: '/d/system/contest/id', submissionsUrl: '/record/',
-            before, after, beforeId: 'stored', afterId: 'history:legacy', selectedBoard: 'official', options: [],
+            before, after, beforeId: 'stored', afterId: 'current', selectedBoard: 'official', options: [],
             allRows: false, saved: false,
         });
-        expect(result).toMatchObject({ selectedBoard: 'official', isFinal: false, approximate: true, exportable: false, nativeCode: '/d/system/contest/id/code?all=true' });
+        expect(result).toMatchObject({ selectedBoard: 'official', beforeId: 'stored', exportable: false, nativeCode: '/d/system/contest/id/code?all=true' });
         expect(result.changes).toHaveLength(6);
     });
 });

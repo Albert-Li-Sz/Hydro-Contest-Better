@@ -103,7 +103,7 @@ function renderStats() {
     }
     const items = [[counts.pending, '待配送', 'pending'], [counts.delivered, '已送达', 'delivered']];
     if (counts.held) items.push([counts.held, '封榜暂缓', 'held']);
-    if (counts.revoked) items.push([counts.revoked, '重测撤销', 'revoked']);
+    if (counts.revoked) items.push([counts.revoked, '成绩撤销', 'revoked']);
     if (data.tickets) items.push([tickets.pending + tickets.printing, '小票待打印'], [tickets.failed, '小票打印失败']);
     return el('div', { class: 'balloon-stats' }, ...items.map(([value, label, state]) => {
         const count = [label + ' ', el('strong', { text: value })];
@@ -257,7 +257,7 @@ function renderList() {
                         el('td', {}, el('div', { text: `${team?.name || `UID ${balloon.uid}`}${team?.unofficial ? '（打星）' : ''}` }), team?.school ? el('div', { class: 'manage-dim manage-small', text: team.school }) : null),
                         el('td', {}, pill(problems.get(balloon.pid), balloon)),
                         el('td', {}, tag(statusLabels[state], state === 'delivered' ? 'manage-tag--ok' : state === 'revoked' ? 'manage-tag--bad' : state === 'held' ? '' : 'manage-tag--warn',
-                            balloon.delivered ? `${balloon.delivered.by} ${wall(balloon.delivered.at)}` : state === 'revoked' ? '重测后不再通过；已送出的请收回' : undefined)),
+                            balloon.delivered ? `${balloon.delivered.by} ${wall(balloon.delivered.at)}` : state === 'revoked' ? '成绩变更后不再通过，已送出的请收回' : undefined)),
                         data.tickets ? el('td', {}, ticket(balloon)) : null,
                         el('td', { class: 'col-actions' }, ...actionsFor(balloon)));
                 })))));

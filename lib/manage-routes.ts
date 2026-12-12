@@ -7,7 +7,7 @@ import { timeZone } from './time-zone';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-    ContestModel, Context, DomainModel, getAlphabeticId, Handler, NotFoundError, ObjectId, param, PRIV, ProblemModel, RecordModel, SettingModel, SystemModel,
+    ContestModel, Context, DomainModel, Handler, NotFoundError, param, PRIV, RecordModel, SettingModel, SystemModel,
     TaskModel, type Tdoc, TokenModel, Types, UserModel,
 } from 'hydrooj';
 import type { ContestLinks } from './links';
@@ -23,10 +23,6 @@ import {
     checkJudgeName, type DaemonConfig, defaultJudgeRule, dispatchFor, emptyDaemonConfig, judgeConfig, judgeHealth, judgePassword, type JudgeRule,
     judgeScopes, normalizeJudgeRule, readDaemonConfig,
 } from './manage/judges';
-import {
-    chunks, describeJob, groupByProblem, isFinalStatus, MAX_REJUDGE, normalizeRejudgeSelection, problemSearchFilter, rejudgeFilter,
-    type RejudgeItem, type RejudgeJob, rejudgeStatuses, summarizeTransitions,
-} from './manage/rejudge';
 import {
     type Account, isTeamDoc, MAX_BATCH, ManageError, normalizeTeamEdit, normalizeUserEdit, PRIV_EDIT_SYSTEM, PRIV_JUDGE, protectedReason,
     searchPattern, uidList,
@@ -56,17 +52,13 @@ interface JudgeConnection {
 
 /**
  * System administration pages in Hydro's control panel (/manage): accounts and Hydro 5.1 teams,
- * judge machines with their dispatch rules, and batch rejudges. System administrators only.
+ * judge machines with their dispatch rules. System administrators only.
  */
 export function applyManage(ctx: Context, dependencies: {
     /** Every judge machine as the monitor sees it (lib/monitor-routes.ts), built-in judge included. */
     machines: (now: number) => Promise<MonitorMachine[]>;
     /** The contests' no-login links (lib/links.ts), revoked from the 座位与 IP tab. */
     links: ContestLinks<Tdoc>;
-    /** Capture every affected ACM contest before any of its records enter a new judging. */
-    beforeRejudge: (domainId: string, contests: string[], jobId: string, operator: number) => Promise<void>;
-    /** 暂缓公布 the contest problems a rejudge covers until the jury releases them (lib/jury-routes.ts). */
-    holdForRejudge?: (domainId: string, contestId: string, pids: number[], jobId: string, operator: number) => Promise<void>;
 }) {
     const codeBase = resolverCodeBase(JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8')).version);
     // Hydro's own collections without typings for these fields; queries mirror Hydro's models.
@@ -558,7 +550,7 @@ export function applyManage(ctx: Context, dependencies: {
     async function loadRules() {
         const docs: JudgeRuleDoc[] = await rulesColl.find({}).toArray();
         rules.clear();
-        for (const doc of docs) rules.set(doc._id, normalizeJudgeRule(doc));
+        for (const doc of docs) rules.set(doc._id, normalizeJudgeRule(doc, true));
         const alive = new Set(docs.map((doc) => doc._id));
         for (const handler of daemons.keys()) {
             const uid = handler.user?._id;
@@ -654,7 +646,7 @@ export function applyManage(ctx: Context, dependencies: {
             const { uid, rule: input } = this.payload(rawPayload);
             const udoc = await UserModel.coll.findOne({ _id: Number(uid) });
             if (!udoc || udoc.priv === -1 || !(udoc.priv & PRIV_JUDGE)) throw new ManageError('评测机账号不存在', 404);
-            const rule = normalizeJudgeRule(input);
+            const rule = normalizeJudgeRule(input, rules.get(udoc._id)?.scope === 'rejudge');
             await rulesColl.updateOne({ _id: udoc._id }, { $set: { ...rule, updatedAt: new Date(), updatedBy: this.user._id } }, { upsert: true });
             rules.set(udoc._id, rule);
             for (const handler of daemons.keys()) if (handler.user?._id === udoc._id) enforce(handler);
@@ -689,303 +681,22 @@ export function applyManage(ctx: Context, dependencies: {
 
         async get() {
             const now = Date.now();
-            const [accounts, ruleDocs, machines, queued, rejudges] = await Promise.all([
+            const [accounts, ruleDocs, machines, queued] = await Promise.all([
                 judgeAccounts(),
                 rulesColl.find({}).toArray() as Promise<JudgeRuleDoc[]>,
                 dependencies.machines(now),
                 TaskModel.count({ type: 'judge' }),
-                TaskModel.count({ type: 'judge', 'meta.rejudge': true }),
             ]);
-            const ruleOf = new Map(ruleDocs.map((doc) => [doc._id, normalizeJudgeRule(doc)]));
+            const ruleOf = new Map(ruleDocs.map((doc) => [doc._id, normalizeJudgeRule(doc, true)]));
             const health = judgeHealth(now, machines, queued);
             this.response.body = {
-                queued, rejudges, health,
+                queued, health,
                 judges: accounts.map((udoc) => ({
                     _id: udoc._id, uname: udoc.uname, regat: udoc.regat, loginat: udoc.loginat,
                     rule: ruleOf.get(udoc._id) ?? defaultJudgeRule(),
                     connections: health.machines.filter((machine) => machine.kind === 'remote' && machine.online && machine.account === udoc.uname)
                         .map((machine) => ({ ip: machine.ip, concurrency: machine.concurrency, active: machine.activeCount, name: machine.name })),
                 })),
-            };
-        }
-    }
-
-    // ---------------------------------------------------------------- Rejudge
-
-    async function domainOf(input: unknown, fallback: string) {
-        const domainId = typeof input === 'string' && input.trim() ? input.trim() : fallback;
-        if (!await DomainModel.get(domainId)) throw new ManageError(`域 ${domainId} 不存在`);
-        return domainId;
-    }
-
-    /** Problem docIds for the typed problem numbers or ids (P1001, 1001). */
-    async function resolveProblems(domainId: string, input: unknown) {
-        if (!Array.isArray(input)) return [];
-        const pids: number[] = [];
-        for (const id of input.map((value) => String(value).trim()).filter(Boolean)) {
-            const pdoc = await ProblemModel.get(domainId, id, ['docId']);
-            if (!pdoc) throw new ManageError(`题目 ${id} 不存在于域 ${domainId}`);
-            pids.push(pdoc.docId);
-        }
-        return pids;
-    }
-
-    async function selectRecords(domainId: string, input: Record<string, unknown>) {
-        const selection = normalizeRejudgeSelection({ ...input, pids: [...(Array.isArray(input.pids) ? input.pids : []), ...await resolveProblems(domainId, input.problems)] });
-        const tdoc = selection.contest ? await ContestModel.get(domainId, new ObjectId(selection.contest)) : null;
-        if (selection.contest && !tdoc) throw new ManageError('比赛不存在', 404);
-        if (tdoc && selection.pids.some((pid) => !tdoc.pids.includes(pid))) throw new ManageError('所选题目不属于该比赛');
-        const filter = rejudgeFilter(selection, tdoc?.docId ?? null, [RecordModel.RECORD_PRETEST, RecordModel.RECORD_GENERATE]);
-        const records = await RecordModel.getMulti(domainId, filter, { projection: { _id: 1, pid: 1, uid: 1, contest: 1, status: 1, score: 1 } })
-            .limit(MAX_REJUDGE + 1).toArray();
-        if (records.length > MAX_REJUDGE) throw new ManageError(`符合条件的提交超过 ${MAX_REJUDGE} 条，请缩小范围`);
-        return { selection, tdoc, records };
-    }
-
-    // Every rejudge run is kept: the job, and each record's result before and (once judged again) after.
-    const jobs = raw('xcpcio.manage.rejudge.jobs');
-    const items = raw('xcpcio.manage.rejudge.items');
-    ctx.on('app/started', async () => {
-        await Promise.all([
-            jobs.createIndex({ createdAt: -1 }),
-            items.createIndex({ job: 1, _id: 1 }),
-            items.createIndex({ rid: 1, after: 1 }),
-        ]).catch(() => null);
-    });
-    // Hydro fires record/judge in the process that judged the record, after the new result is saved.
-    ctx.on('record/judge', async (rdoc: { _id?: unknown; status?: number; score?: number; rejudged?: boolean } | null) => {
-        if (!rdoc?._id || !rdoc.rejudged || typeof rdoc.status !== 'number' || !isFinalStatus(rdoc.status)) return;
-        try {
-            // The latest job holding this record gets the result; an older one still waiting reads it lazily.
-            await items.findOneAndUpdate(
-                { rid: rdoc._id, after: null },
-                { $set: { after: rdoc.status, afterScore: typeof rdoc.score === 'number' ? rdoc.score : null, judgedAt: new Date() } },
-                { sort: { _id: -1 } },
-            );
-        } catch { /* history only: never disturb judging */ }
-    });
-
-    /** Results a missed event left open (a restart while judging): read them from the records. */
-    async function fillPending(filter: Record<string, unknown>, limit = 2000) {
-        const open: { _id: unknown; rid: unknown }[] = await items.find({ ...filter, after: null }).project({ _id: 1, rid: 1 }).limit(limit).toArray();
-        if (!open.length) return;
-        const rdocs = await RecordModel.coll.find({ _id: { $in: open.map((item) => item.rid) as ObjectId[] } }).project({ _id: 1, status: 1, score: 1, judgeAt: 1 }).toArray();
-        const byId = new Map(rdocs.map((rdoc) => [String(rdoc._id), rdoc]));
-        const updates = open.flatMap((item) => {
-            const rdoc = byId.get(String(item.rid));
-            if (!rdoc || !isFinalStatus(rdoc.status)) return [];
-            return [{ updateOne: { filter: { _id: item._id, after: null }, update: { $set: { after: rdoc.status, afterScore: rdoc.score ?? null, judgedAt: rdoc.judgeAt || new Date() } } } }];
-        });
-        if (updates.length) await items.bulkWrite(updates, { ordered: false });
-    }
-
-    type JobStat = { total: number; pending: number; changed: number };
-    async function jobStats(ids: unknown[]): Promise<Map<string, JobStat>> {
-        if (!ids.length) return new Map();
-        const rows = await items.aggregate([
-            { $match: { job: { $in: ids } } },
-            { $group: {
-                _id: '$job', total: { $sum: 1 },
-                pending: { $sum: { $cond: [{ $eq: ['$after', null] }, 1, 0] } },
-                changed: { $sum: { $cond: [{ $and: [{ $ne: ['$after', null] }, { $ne: ['$after', '$before'] }] }, 1, 0] } },
-            } },
-        ]).toArray();
-        return new Map(rows.map((row: JobStat & { _id: unknown }) => [String(row._id), row]));
-    }
-
-    async function summary(domainId: string, records: { pid: number; status: number }[], tdoc: { pids: number[] } | null) {
-        const byStatus: Record<string, number> = {};
-        for (const record of records) byStatus[record.status] = (byStatus[record.status] || 0) + 1;
-        const groups = [...groupByProblem(records)].sort((a, b) => b[1].length - a[1].length);
-        // Outside a contest, problems show by their id and title (the 200 largest groups).
-        const pdocs = tdoc ? {} : await ProblemModel.getList(domainId, groups.slice(0, 200).map(([pid]) => pid), true, false, ['docId', 'pid', 'title']);
-        const byProblem = groups.map(([pid, group]) => {
-            const pdoc = (pdocs as Record<number, { pid?: string; title?: string }>)[pid];
-            return {
-                pid, count: group.length, title: pdoc?.title || '',
-                label: tdoc && tdoc.pids.includes(pid) ? getAlphabeticId(tdoc.pids.indexOf(pid)) : pdoc?.pid || `#${pid}`,
-            };
-        });
-        return { total: records.length, byStatus, byProblem };
-    }
-
-    class RejudgeHandler extends ManageHandler {
-        async get() {
-            this.response.template = 'xcpcio_manage_rejudge.html';
-            this.response.body = {
-                codeBase,
-                runtimeJson: toScriptJson({ timeZone: timeZone(),
-                    base: this.request.path, dataUrl: `${this.request.path}/data`, historyUrl: `${this.request.path}/history`,
-                    domainId: this.domain._id, statuses: rejudgeStatuses, max: MAX_REJUDGE,
-                }),
-            };
-        }
-
-        @param('payload', Types.String)
-        async postPreview(domainId: string, rawPayload: string) {
-            const input = this.payload(rawPayload);
-            const target = await domainOf(input.domain, domainId);
-            const { records, tdoc } = await selectRecords(target, input);
-            this.response.body = await summary(target, records, tdoc);
-        }
-
-        @param('payload', Types.String)
-        async postRun(domainId: string, rawPayload: string) {
-            const input = this.payload(rawPayload);
-            const target = await domainOf(input.domain, domainId);
-            const { selection, records, tdoc } = await selectRecords(target, input);
-            // A whole domain is the largest rejudge there is: the operator confirms with their password.
-            if (selection.scope === 'domain') await this.verifyAdmin(input.password);
-            await this.limitRate('xcpcio_manage_rejudge', 60, 10);
-            const failed: string[] = [];
-            let queued = 0;
-            const jobId = new ObjectId();
-            const job: RejudgeJob = {
-                _id: jobId, domainId: target, scope: selection.scope, contest: selection.contest, contestTitle: tdoc?.title ?? null,
-                pids: selection.pids, statuses: selection.statuses, skipAccepted: selection.skipAccepted, operator: this.user._id,
-                createdAt: new Date(), finishedAt: null, total: records.length, queued: 0, failed: [],
-            };
-            const affectedContests = [...new Set(records.flatMap((record) => record.contest ? [String(record.contest)] : []))];
-            await dependencies.beforeRejudge(target, affectedContests, String(jobId), this.user._id);
-            if (input.holdResults === true && selection.scope === 'contest' && selection.contest && dependencies.holdForRejudge) {
-                await dependencies.holdForRejudge(target, selection.contest, selection.pids, String(jobId), this.user._id);
-            }
-            await jobs.insertOne(job);
-            for (const [pid, group] of groupByProblem(records)) {
-                const pdoc = await ProblemModel.get(target, pid);
-                if (!pdoc?.config || typeof pdoc.config === 'string') { failed.push(`${pdoc?.pid || `#${pid}`} 题目配置无效，已跳过`); continue; }
-                for (const part of chunks(group)) {
-                    const ids = part.map((record) => record._id);
-                    // Capture each record's live status right before reset so recent completions aren't recorded with a stale before-state.
-                    const latest = await RecordModel.coll.find({ _id: { $in: ids } }).project({ _id: 1, status: 1, score: 1 }).toArray();
-                    const latestById = new Map(latest.map((doc) => [String(doc._id), doc]));
-                    // As Hydro's problem rejudge: below fresh submissions, contest records without details.
-                    const priority = await RecordModel.submissionPriority(this.user._id, -10000 - ids.length * 5 - 50);
-                    await RecordModel.reset(target, ids, true);
-                    // The result before (read right before reset), recorded once the reset has cleared it:
-                    // a history read in between must not take the old final result for the new one.
-                    // Still ahead of judging, so record/judge finds the items.
-                    await items.insertMany(part.map((record): RejudgeItem => {
-                        const current = latestById.get(String(record._id));
-                        const before = typeof current?.status === 'number' ? current.status : record.status;
-                        const beforeScore = typeof current?.score === 'number' ? current.score : (typeof record.score === 'number' ? record.score : null);
-                        return {
-                            job: jobId, rid: record._id, domainId: target, pid: record.pid, uid: record.uid, contest: record.contest ? String(record.contest) : null,
-                            before, beforeScore, after: null, afterScore: null, judgedAt: null,
-                        };
-                    }), { ordered: false });
-                    const inContest = part.filter((record) => record.contest).map((record) => record._id);
-                    const outside = part.filter((record) => !record.contest).map((record) => record._id);
-                    await Promise.all([
-                        RecordModel.judge(target, inContest, priority, { detail: false }, { rejudge: true }),
-                        RecordModel.judge(target, outside, priority, {}, { rejudge: true }),
-                    ]);
-                    queued += ids.length;
-                }
-            }
-            await jobs.updateOne({ _id: jobId }, { $set: { queued, failed, finishedAt: new Date() } });
-            this.response.body = { ...await summary(target, records, tdoc), queued, failed, job: String(jobId) };
-        }
-    }
-
-    /** The rejudge history: runs, and per run how each record's result moved (AC → WA and so on). */
-    class RejudgeHistoryHandler extends ManageHandler {
-        notUsage = true;
-
-        @param('job', Types.String, true)
-        @param('changed', (value: unknown) => Types.Boolean[0](value), true)
-        @param('page', Types.PositiveInt, true)
-        async get(_domainId: string, jobInput?: string, changedOnly = false, page = 1) {
-            if (jobInput) {
-                if (!/^[a-f\d]{24}$/i.test(jobInput)) throw new ManageError('记录编号无效');
-                const jobId = new ObjectId(jobInput);
-                const job: RejudgeJob | null = await jobs.findOne({ _id: jobId });
-                if (!job) throw new ManageError('重测记录不存在', 404);
-                await fillPending({ job: jobId });
-                const groups = await items.aggregate([
-                    { $match: { job: jobId } },
-                    { $group: { _id: { before: '$before', after: '$after' }, count: { $sum: 1 } } },
-                ]).toArray();
-                const stats = summarizeTransitions(groups.map((row: { _id: { before: number; after: number | null }; count: number }) => ({ ...row._id, count: row.count })));
-                const filter: Record<string, unknown> = { job: jobId };
-                if (changedOnly) filter.$expr = { $and: [{ $ne: ['$after', null] }, { $ne: ['$after', '$before'] }] };
-                const [count, rows] = await Promise.all([
-                    items.countDocuments(filter),
-                    items.find(filter).sort({ _id: 1 }).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).toArray() as Promise<(RejudgeItem & { _id: unknown })[]>,
-                ]);
-                const [udict, tdoc, pdocs] = await Promise.all([
-                    UserModel.getList(job.domainId, [...new Set(rows.map((row) => row.uid))]),
-                    job.contest ? ContestModel.get(job.domainId, new ObjectId(job.contest)) : null,
-                    ProblemModel.getList(job.domainId, [...new Set(rows.map((row) => row.pid))], true, false, ['docId', 'pid', 'title']),
-                ]);
-                const label = (pid: number) => (tdoc && tdoc.pids.includes(pid) ? getAlphabeticId(tdoc.pids.indexOf(pid))
-                    : (pdocs as Record<number, { pid?: string }>)[pid]?.pid || `#${pid}`);
-                this.response.body = {
-                    job: { ...job, _id: String(job._id), description: describeJob(job) },
-                    stats, total: count, page, pageSize: PAGE_SIZE,
-                    items: rows.map((row) => ({
-                        rid: String(row.rid), pid: row.pid, problem: label(row.pid), title: (pdocs as Record<number, { title?: string }>)[row.pid]?.title || '',
-                        uid: row.uid, user: udict[row.uid]?.uname ?? `UID ${row.uid}`, displayName: (udict[row.uid] as { displayName?: string } | undefined)?.displayName || '',
-                        before: row.before, after: row.after, beforeScore: row.beforeScore, afterScore: row.afterScore, judgedAt: row.judgedAt,
-                        url: `/d/${encodeURIComponent(job.domainId)}/record/${row.rid}`,
-                    })),
-                };
-                return;
-            }
-            const [total, list] = await Promise.all([
-                jobs.countDocuments({}),
-                jobs.find({}).sort({ createdAt: -1 }).skip((page - 1) * 20).limit(20).toArray() as Promise<RejudgeJob[]>,
-            ]);
-            await fillPending({ job: { $in: list.map((job) => job._id) } });
-            const [stats, operators] = await Promise.all([
-                jobStats(list.map((job) => job._id)),
-                UserModel.coll.find({ _id: { $in: [...new Set(list.map((job) => job.operator))] } }).project<{ _id: number; uname: string }>({ _id: 1, uname: 1 }).toArray(),
-            ]);
-            const unames = new Map(operators.map((udoc) => [udoc._id, udoc.uname]));
-            this.response.body = {
-                total, page, pageSize: 20,
-                jobs: list.map((job) => {
-                    const stat = stats.get(String(job._id));
-                    return {
-                        _id: String(job._id), domainId: job.domainId, createdAt: job.createdAt, finishedAt: job.finishedAt,
-                        operator: unames.get(job.operator) ?? `UID ${job.operator}`, description: describeJob(job),
-                        total: stat?.total ?? 0, pending: stat?.pending ?? 0, changed: stat?.changed ?? 0, failed: job.failed?.length ?? 0,
-                    };
-                }),
-            };
-        }
-    }
-
-    class RejudgeDataHandler extends ManageHandler {
-        notUsage = true;
-
-        @param('domain', Types.String, true)
-        @param('contest', Types.String, true)
-        @param('search', Types.String, true)
-        async get(domainId: string, domainInput?: string, contest?: string, search?: string) {
-            const target = await domainOf(domainInput, domainId);
-            if (search !== undefined) {
-                const filter = problemSearchFilter(search);
-                const pdocs = filter ? await ProblemModel.getMulti(target, filter, ['docId', 'pid', 'title']).limit(20).toArray() : [];
-                this.response.body = { problems: pdocs.map((pdoc) => ({ docId: pdoc.docId, pid: pdoc.pid || '', title: pdoc.title })) };
-                return;
-            }
-            if (contest) {
-                if (!/^[a-f\d]{24}$/i.test(contest)) throw new ManageError('比赛编号无效');
-                const tdoc = await ContestModel.get(target, new ObjectId(contest));
-                if (!tdoc) throw new ManageError('比赛不存在', 404);
-                const pdocs = await ProblemModel.getList(target, tdoc.pids, true, false, ['docId', 'pid', 'title']);
-                this.response.body = {
-                    problems: tdoc.pids.map((pid, index) => ({
-                        pid, label: getAlphabeticId(index), title: (pdocs as Record<number, { title?: string }>)[pid]?.title || `#${pid}`,
-                    })),
-                };
-                return;
-            }
-            const tdocs = await ContestModel.getMulti(target, {}).limit(200).project({ docId: 1, title: 1, beginAt: 1, endAt: 1, rule: 1, pids: 1 }).toArray();
-            this.response.body = {
-                domainId: target,
-                contests: tdocs.map((tdoc) => ({ id: `${tdoc.docId}`, title: tdoc.title, beginAt: tdoc.beginAt, endAt: tdoc.endAt, rule: tdoc.rule, problems: tdoc.pids?.length || 0 })),
             };
         }
     }
@@ -1005,13 +716,9 @@ export function applyManage(ctx: Context, dependencies: {
     ctx.Route('manage_xcpcio_users_data', '/manage/xcpcio-users/data', UsersDataHandler);
     ctx.Route('manage_xcpcio_judges', '/manage/xcpcio-judges', JudgesHandler);
     ctx.Route('manage_xcpcio_judges_data', '/manage/xcpcio-judges/data', JudgesDataHandler);
-    ctx.Route('manage_xcpcio_rejudge', '/manage/xcpcio-rejudge', RejudgeHandler);
-    ctx.Route('manage_xcpcio_rejudge_data', '/manage/xcpcio-rejudge/data', RejudgeDataHandler);
-    ctx.Route('manage_xcpcio_rejudge_history', '/manage/xcpcio-rejudge/history', RejudgeHistoryHandler);
     // User configuration directly below Hydro's "Import User"; the others at the end of the menu.
     ctx.injectUI('ControlPanel', 'manage_xcpcio_users', { before: 'manage_user_priv' }, PRIV.PRIV_EDIT_SYSTEM);
     ctx.injectUI('ControlPanel', 'manage_xcpcio_judges', {}, PRIV.PRIV_EDIT_SYSTEM);
-    ctx.injectUI('ControlPanel', 'manage_xcpcio_rejudge', {}, PRIV.PRIV_EDIT_SYSTEM);
-    ctx.i18n.load('zh', { manage_xcpcio_users: '用户、队伍与座位', manage_xcpcio_judges: '评测机与调度', manage_xcpcio_rejudge: '批量重测' });
-    ctx.i18n.load('en', { manage_xcpcio_users: 'User Configuration', manage_xcpcio_judges: 'Judge Control', manage_xcpcio_rejudge: 'Batch Rejudge' });
+    ctx.i18n.load('zh', { manage_xcpcio_users: '用户、队伍与座位', manage_xcpcio_judges: '评测机与调度' });
+    ctx.i18n.load('en', { manage_xcpcio_users: 'User Configuration', manage_xcpcio_judges: 'Judge Control' });
 }

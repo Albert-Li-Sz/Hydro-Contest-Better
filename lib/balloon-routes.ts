@@ -32,6 +32,8 @@ interface SettingsDoc {
     tokenAt?: Date;
     /** Bumped on every change, so pages poll cheaply. */
     revision: number;
+    /** Resume scanning past tickets assigned to other servers, then wrap to the oldest. */
+    ticketScan?: Record<string, { after: number; until: number }>;
     /** The last ticket number handed out. */
     seq: number;
     /** Secret seed of the teams' own colours (lib/balloons.ts teamPalette); never shown. */
@@ -54,7 +56,7 @@ interface BalloonDoc {
     state: 'active' | 'revoked';
     held: boolean;
     delivered: { at: Date; by: string } | null;
-    ticket: { status: TicketStatus; server?: string; printer?: string; claimedAt?: Date; printedAt?: Date; attempts: number; error?: string; prints: number };
+    ticket: { status: TicketStatus; claim?: string; report?: { server: string; status: string }; server?: string; printer?: string; claimedAt?: Date; printedAt?: Date; attempts: number; error?: string; prints: number };
     createdAt: Date;
 }
 
@@ -75,7 +77,7 @@ export interface ReceiptQueue {
     /** Up to `limit` tickets for this print server's receipt printers, taken from the queue. */
     claim(serverId: string, now: number, limit?: number): Promise<ReceiptJob[]>;
     /** A ticket's result from the print client; false when the id is not a ticket this server holds. */
-    report(id: string, serverId: string, status: 'printed' | 'failed' | 'released', printer: string, message: string): Promise<boolean>;
+    report(id: string, serverId: string, status: 'printed' | 'failed' | 'released', printer: string, message: string): Promise<boolean | 'duplicate'>;
     testJob(id: string, serverName: string, printer: string, config: ReceiptConfig): ReceiptJob;
 }
 
@@ -412,58 +414,74 @@ export function applyBalloons(ctx: Context, dependencies: {
             members: team?.members || [], unofficial: !!team?.unofficial, submittedAt: new Date(balloon.submittedAt).getTime(), beginAt: tdoc.beginAt.getTime(),
             solved, printedAt: now, copy: (balloon.ticket.prints || 0) + 1,
         }, context.settings.tickets);
-        return receiptJob(`balloon-${balloon._id}`, `气球 #${balloon.seq} · ${team?.seat || '无座位'} · ${label}`, target.printer, lines, target.config);
+        return receiptJob(`balloon-${balloon._id}.${balloon.ticket.claim}`, `气球 #${balloon.seq} · ${team?.seat || '无座位'} · ${label}`, target.printer, lines, target.config);
     }
 
     const receipts: ReceiptQueue = {
         async claim(serverId, now, limit = 10) {
             const printers = await receiptPrinters(now);
             if (!printers.some((printer) => printer.server === serverId && printer.usable)) return [];
-            const contests = await settingsColl.find({ 'settings.enabled': true, 'settings.tickets.enabled': true }).project({ _id: 1, settings: 1 }).toArray() as SettingsDoc[];
+            const contests = await settingsColl.find({ 'settings.enabled': true, 'settings.tickets.enabled': true }).project({ _id: 1, seq: 1, ticketScan: 1 }).toArray() as SettingsDoc[];
             const jobs: ReceiptJob[] = [];
             for (const doc of contests) {
                 if (jobs.length >= limit) break;
-                const waiting = (await balloons.find({ contest: doc._id, 'ticket.status': 'pending', state: 'active', held: false, delivered: null })
-                    .sort({ seq: 1 }).limit(50).toArray() as BalloonDoc[]).filter((balloon) => ticketReady(toStored(balloon)));
-                if (!waiting.length) continue;
+                const scan = doc.ticketScan?.[serverId];
+                const field = `ticketScan.${serverId}`;
+                const pending = { contest: doc._id, 'ticket.status': 'pending', state: 'active', held: false, delivered: null };
+                const waiting = await balloons.find({ ...pending, ...(scan ? { seq: { $gt: scan.after, $lte: scan.until } } : {}) })
+                    .sort({ seq: 1 }).limit(50).toArray() as BalloonDoc[];
+                if (!waiting.length) {
+                    if (scan) await settingsColl.updateOne({ _id: doc._id }, { $unset: { [field]: '' } });
+                    continue;
+                }
                 const context = await ticketContext(doc._id);
                 if (!context) continue;
-                let taken = 0;
+                let taken = 0, after = 0;
                 for (const balloon of waiting) {
                     if (jobs.length >= limit) break;
+                    after = balloon.seq;
+                    if (!ticketReady(toStored(balloon))) continue;
                     const seat = context.teams.get(balloon.uid)?.seat || '';
                     const target = pickTarget(String(balloon._id), ticketTargets(balloon, seat, doc._id, context.settings.tickets.rules, printers).printers);
                     if (!target || target.server !== serverId) continue;
-                    const claimed = await balloons.findOneAndUpdate({ _id: balloon._id, 'ticket.status': 'pending' }, {
-                        $set: { 'ticket.status': 'printing', 'ticket.server': serverId, 'ticket.printer': target.printer, 'ticket.claimedAt': new Date(now) },
+                    const claimed = await balloons.findOneAndUpdate({ _id: balloon._id, ...pending }, {
+                        $set: { 'ticket.claim': String(new ObjectId()), 'ticket.status': 'printing', 'ticket.server': serverId, 'ticket.printer': target.printer, 'ticket.claimedAt': new Date(now) },
+                        $unset: { 'ticket.report': '' },
                     }, { returnDocument: 'after' }) as BalloonDoc | null;
                     if (!claimed) continue; // another server took it
                     jobs.push(ticketFor(claimed, context, target, now));
                     taken++;
                 }
+                const until = scan?.until ?? doc.seq;
+                if (after < until && (waiting.length === 50 || after < waiting[waiting.length - 1].seq)) {
+                    await settingsColl.updateOne({ _id: doc._id }, { $set: { [field]: { after, until } } });
+                } else if (scan) await settingsColl.updateOne({ _id: doc._id }, { $unset: { [field]: '' } });
                 if (taken) await bump(doc._id);
             }
             return jobs;
         },
         async report(id, serverId, status, printer, message) {
-            const hex = /^balloon-([a-f\d]{24})$/i.exec(id)?.[1];
-            if (!hex) return false;
-            const filter = { _id: new ObjectId(hex), 'ticket.server': serverId, 'ticket.status': 'printing' };
-            const balloon = await balloons.findOne(filter) as BalloonDoc | null;
-            if (!balloon) return false;
+            const match = /^balloon-([a-f\d]{24})(?:\.([a-f\d]{24}))?$/i.exec(id);
+            if (!match) return false;
+            const identity = { _id: new ObjectId(match[1]), 'ticket.claim': match[2] ?? { $exists: false } };
+            const filter = { ...identity, 'ticket.server': serverId, 'ticket.status': 'printing' };
+            const balloon = await balloons.findOne(identity) as BalloonDoc | null;
+            if (match[2] && balloon?.ticket.report?.server === serverId && balloon.ticket.report.status === status) return 'duplicate';
+            if (!balloon || balloon.ticket.server !== serverId || balloon.ticket.status !== 'printing') return false;
+            const report = { server: serverId, status };
             let result: { matchedCount?: number };
             if (status === 'released') {
-                result = await balloons.updateOne(filter, { $set: { 'ticket.status': 'pending' }, $unset: { 'ticket.server': '', 'ticket.claimedAt': '' } });
+                result = await balloons.updateOne(filter, { $set: { 'ticket.report': report, 'ticket.status': 'pending' }, $unset: { 'ticket.server': '', 'ticket.claimedAt': '' } });
             } else if (status === 'printed') {
                 result = await balloons.updateOne(filter, {
-                    $set: { 'ticket.status': 'printed', 'ticket.printer': printer || balloon.ticket.printer, 'ticket.printedAt': new Date(), 'ticket.attempts': 0 },
+                    $set: { 'ticket.report': report, 'ticket.status': 'printed', 'ticket.printer': printer || balloon.ticket.printer, 'ticket.printedAt': new Date(), 'ticket.attempts': 0 },
                     $inc: { 'ticket.prints': 1 }, $unset: { 'ticket.claimedAt': '', 'ticket.error': '' },
                 });
             } else {
                 const attempts = (balloon.ticket.attempts || 0) + 1;
                 result = await balloons.updateOne(filter, attempts < MAX_TICKET_ATTEMPTS
-                    ? { $set: { 'ticket.status': 'pending', 'ticket.attempts': attempts, 'ticket.error': message }, $unset: { 'ticket.server': '', 'ticket.claimedAt': '' } }
-                    : { $set: { 'ticket.status': 'failed', 'ticket.attempts': attempts, 'ticket.error': message }, $unset: { 'ticket.claimedAt': '' } });
+                    ? { $set: { 'ticket.report': report, 'ticket.status': 'pending', 'ticket.attempts': attempts, 'ticket.error': message }, $unset: { 'ticket.server': '', 'ticket.claimedAt': '' } }
+                    : { $set: { 'ticket.report': report, 'ticket.status': 'failed', 'ticket.attempts': attempts, 'ticket.error': message }, $unset: { 'ticket.claimedAt': '' } });
             }
             if (!result.matchedCount) return false;
             await bump(balloon.contest);

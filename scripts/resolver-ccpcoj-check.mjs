@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 
 const timeout = { timeout: 20000 };
 const contest = '/contest/demo';
@@ -21,6 +23,7 @@ export async function resolverCcpcoj(browser, base) {
         await host.locator('#preview-screen[data-act="2"]').waitFor(timeout);
         await host.locator('#start-btn').click();
         await active(host, 'ccpcoj2');
+        await checkThemeLayouts(host);
         const proof = await host.evaluate(async () => {
             const api = window.ICPCResolver;
             const url = new URL(document.querySelector('script[src$="/play.js"]').src);
@@ -164,4 +167,86 @@ export async function resolverCcpcoj(browser, base) {
         assert.deepEqual(errors,[]);
         console.log('Resolver CCPCOJ styles: ' + proof.steps + ' steps, four acts in both generations, chip then climb and rewind, no jumps under fast steps, legacy style name, matching standings, audience sync, no WebGL needed and 2D fallback');
     } finally { await context.close(); }
+}
+
+// Paint deterministic cells on the actual shipped canvas code, including long names and square LED screens.
+async function checkThemeLayouts(page) {
+    const folder = process.env.RESOLVER_SCREENSHOTS;
+    const checks = await page.evaluate(async capture => {
+        const url = document.querySelector('script[src$="/play.js"]').src;
+        const results = [], images = {};
+        const problems = Array.from({ length: 12 }, (_, i) => ({ label: String.fromCharCode(65 + i) }));
+        const teams = new Map(window.ICPCResolver.game.contest.teams.map(t => [t.id, { ...t }]));
+        const fixture = [...teams.values()];
+        fixture[0].name = '浮点引力';
+        fixture[0].members = ['陈希', '李晓', '王悦'];
+        fixture[1].name = '星辰编程队 · Beyond the Horizon';
+        fixture.at(-1).name = '南京高校程序设计联合训练队（现场邀请赛）';
+        const sample = { title: '高校程序设计竞赛 · 邀请赛', teams: teams.size, schools: 4, problems: 12,
+            medals: { gold: 1, silver: 2, bronze: 3 }, showSchool: true, freezeMinutes: 60 };
+        // + solved, ? frozen, - failed, . untouched. Keep the first five cells in this order for the palette check.
+        const states = ['+?-.++++++++', '++?+.+-+++.+', '.+-++?++.+.+', '++..-+?+++..',
+            '+?+.-+..?+.+', '-+?.+..+-+..', '+.+.?-+..-.?', '-..?.+...+..'];
+        const firsts = new Map();
+        let rank = 0;
+        const rows = fixture.map((team, i) => {
+            let solved = 0, penalty = 0;
+            const cells = problems.map((_, p) => {
+                const attempts = 1 + (p + i * 3) % 4, time = 12 + ((p * 191 + i * 97) % 215);
+                const state = states[i % states.length][p];
+                if (state === '?') return { status: 'pending', attempts, time: 243 + (i * 19 + p * 7) % 55 };
+                if (state === '-') return { status: 'failed', attempts, time };
+                if (state === '.') return null;
+                solved++;
+                penalty += time + 20 * (attempts - 1);
+                const cell = { status: 'solved', attempts, time, firstToSolve: false };
+                if (!team.unrank && time < (firsts.get(p)?.time ?? Infinity)) firsts.set(p, cell);
+                return cell;
+            });
+            return { id: team.id, position: i, rank: team.unrank ? null : ++rank, judging: i === 4, cells,
+                score: { solved, time: penalty },
+                medal: team.unrank ? null : ['gold', 'silver', 'silver', 'bronze', 'bronze', 'bronze'][rank - 1] };
+        });
+        for (const cell of firsts.values()) cell.firstToSolve = true;
+        const firstLabels = rows[0].cells.flatMap((cell, p) => cell?.firstToSolve ? [problems[p].label] : []).join(' ');
+        for (const gen of [1, 2]) {
+            const view = await import(new URL('./ccpcoj/gen' + gen + '.js', url));
+            for (const width of [1080, 1920, 4320]) {
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = 1080;
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                const L = view.stageLayout(width, rows.length, problems.length);
+                const save = name => { if (capture && width <= 1920) images['gen' + gen + '-' + width + '-' + name] = canvas.toDataURL(); };
+                view.board(ctx, L, { rows, problemIndex: 1, showSchool: true }, teams, problems, () => null, { pulse: .4, glow: 0 });
+                // The most frequent colour in each chip excludes the painted text and antialiased edges.
+                const colors = Array.from({ length: 5 }, (_, i) => {
+                    const x = Math.floor(L.contentX + (i + .08) * L.column), y = Math.floor(L.tableTop + L.pitch * .69);
+                    const pixels = ctx.getImageData(x, y, Math.floor(L.column * .84), Math.floor(L.pitch * .22)).data;
+                    const counts = new Map();
+                    for (const color of new Uint32Array(pixels.buffer)) counts.set(color, (counts.get(color) || 0) + 1);
+                    return [...counts].sort((a, b) => b[1] - a[1])[0][0];
+                });
+                results.push({ gen, width, distinct: new Set(colors).size, right: L.contentX + L.column * problems.length, limit: L.solvedX });
+                save('board');
+                view.awardCard(ctx, L, { ...rows[0].score, team: fixture[0], cells: rows[0].cells, problems, medal: 'gold', rank: 1,
+                    title: '金奖', others: ['冠军'], firsts: firstLabels }, 1, null, null, sample);
+                save('award');
+                view.board(ctx, L, { rows, problemIndex: 1, showSchool: true }, teams, problems, () => null, { pulse: .4, glow: 0 });
+                view.openingCard(ctx, L, sample, 1, 0, null);
+                save('opening');
+            }
+        }
+        return { results, images };
+    }, Boolean(folder));
+    if (folder) {
+        await mkdir(folder, { recursive: true });
+        for (const [key, data] of Object.entries(checks.images)) {
+            await writeFile(path.join(folder, key + '.png'), Buffer.from(data.split(',')[1], 'base64'));
+        }
+    }
+    for (const r of checks.results) {
+        assert.equal(r.distinct, 5, JSON.stringify(r));
+        assert.ok(r.right <= r.limit + .01, JSON.stringify(r));
+    }
 }

@@ -585,9 +585,10 @@ export class LiveHub {
 
     private loop() {
         const tick = async () => {
-            this.timer = null;
+            // Keep the timer as the loop owner until refresh settles. A touch during the await must not fork a second loop.
             if (this.disposed) return;
             if (!this.subscribers && Date.now() - this.lastActivity > (this.deps.idleMs ?? 60_000)) {
+                this.timer = null;
                 this.stopTimers();
                 return;
             }

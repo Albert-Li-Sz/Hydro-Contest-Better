@@ -88,6 +88,17 @@ export function hideProblemLabels(data: BoardData, board: Parameters<typeof reve
     };
 }
 
+// A rescheduled contest may already contain runs. Only show the roster and empty columns before the start.
+export function beforeContestBoard(data: BoardData, settings: Pick<BoardSettings, 'ccpcBoard' | 'showIdentity'>): BoardData {
+    const roster: BoardData = {
+        contest: { ...data.contest, balloon_color: Array.from({ length: data.contest.problem_quantity },
+            () => ({ color: '#000', background_color: UNSET_PROBLEM_COLOR, hydro_unset: true })) },
+        teams: settings.showIdentity ? data.teams : data.teams.map(({ team_id, name, group, school_key }) => ({ team_id, name, group, school_key })),
+        submissions: [],
+    };
+    return settings.ccpcBoard.enabled ? hideProblemLabels(roster, settings.ccpcBoard) : roster;
+}
+
 /** What a viewer of the public projection sees, by the contest's settings. */
 export function applyBoardRules(data: BoardData, settings: Pick<BoardSettings, 'ccpcBoard' | 'ignoreAfterAccept'>,
     contest: { beginAt: Date; endAt: Date; lockAt?: Date | null }, now: number, realtime: boolean) {

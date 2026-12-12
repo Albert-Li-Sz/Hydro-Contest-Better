@@ -302,21 +302,4 @@ export function applyResolver(ctx: Context, dependencies: {
         handler.UiContext.xcpcioResolverUrl = `/d/${encodeURIComponent(handler.domain._id)}/contest/${tdoc.docId}/resolver`;
     });
     ctx.i18n.load('zh', { contest_resolver: '滚榜预演与播放', contest_resolver_play: '滚榜播放' });
-    return {
-        /** Every resolver session of the contest, whoever created it. */
-        ofContest: (tdoc: Tdoc) => sessions.ofContest(tdoc.domainId, String(tdoc.docId)),
-        /** A new session for `ownerId` with each listed session's configuration, on the current results; the old ones stay. */
-        async rebuild(tdoc: Tdoc, ids: string[], ownerId: number, privateInfo: boolean) {
-            const all = await sessions.ofContest(tdoc.domainId, String(tdoc.docId));
-            const created: { from: string; id: string; url: string }[] = [];
-            for (const id of ids) {
-                const old = all.find((session) => session.id === id);
-                if (!old) continue;
-                const payload = await payloadFor(tdoc, old.config, privateInfo);
-                const session = await sessions.create({ domainId: tdoc.domainId, contestId: String(tdoc.docId), ownerId }, payload);
-                created.push({ from: id, id: session._id, url: `/d/${encodeURIComponent(tdoc.domainId)}/contest/${tdoc.docId}/resolver/sessions/${session._id}` });
-            }
-            return created;
-        },
-    };
 }

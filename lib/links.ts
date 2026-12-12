@@ -20,7 +20,8 @@ export interface LinkSource<T extends LinkTdoc = LinkTdoc> {
 export interface LinkStatus {
     id: string;
     label: string;
-    count: number;
+    count: number | null;
+    unavailable?: true;
     issuedAt: Date | null;
     url?: string;
 }
@@ -36,8 +37,12 @@ export class ContestLinks<T extends LinkTdoc = LinkTdoc> {
 
     async status(tdoc: T): Promise<LinkStatus[]> {
         return Promise.all(this.sources.map(async (source) => {
-            const state = await source.status(tdoc).catch(() => ({ count: 0, issuedAt: null }));
-            return { id: source.id, label: source.label, ...state };
+            const { id, label } = source;
+            try {
+                return { id, label, ...await source.status(tdoc) };
+            } catch {
+                return { id, label, count: null, issuedAt: null, unavailable: true as const };
+            }
         }));
     }
 

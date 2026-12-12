@@ -12,7 +12,7 @@ import { updateArtwork, publicSettings, ReactionError, type ReactionLayout } fro
 import { contestKey, createReactionStore, reactionBase, runDetails, videoId, videoKey, type ReactionDependencies } from './reactions-store';
 import { serveRecordingMedia } from './recording-store';
 import { proxyReactionMedia } from './reaction-media';
-import { VERDICT_CHANGED, type VerdictChange } from './verdict-event';
+import { VERDICT_CHANGED } from './verdict-event';
 import { issueWorkerCode, workerApiPath, workerAuthorized, workerLeaseHash, workerLeaseMs, workerName, workerOrigin } from './reactions-connection';
 import { hashToken } from './print';
 
@@ -173,7 +173,7 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
             }
         }
     }
-    class Manage extends Admin {
+    class ReactionsManageHandler extends Admin {
         async get() {
             this.page('xcpcio_reactions.html', { tab: this.request.path.endsWith('/layouts') ? 'layouts' : 'videos' });
         }
@@ -906,8 +906,8 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
     }
     const base = '/contest/:tid/reactions',
         machine = base + '-api/:token/reactions';
-    ctx.Route('contest_xcpcio_reactions_manage', base + '/manage', Manage);
-    ctx.Route('contest_xcpcio_reactions_layouts', base + '/manage/layouts', Manage);
+    ctx.Route('contest_xcpcio_reactions_manage', base + '/manage', ReactionsManageHandler);
+    ctx.Route('contest_xcpcio_reactions_layouts', base + '/manage/layouts', ReactionsManageHandler);
     ctx.Route('contest_xcpcio_reactions_manage_data', base + '/manage/data', AdminData);
     ctx.Route('contest_xcpcio_reactions_asset_upload', base + '/manage/assets', AdminAsset);
     ctx.Route('contest_xcpcio_reactions_asset_read', base + '/manage/assets/:id', AdminAssetRead);

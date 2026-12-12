@@ -29,7 +29,7 @@ import { createClarificationPreview } from '../preview/clarification-desk';
 import { previewDatabase } from '../preview/resolver-memory-db';
 import { createReactionsPreview } from '../preview/reactions';
 import { createControlPreview } from '../preview/control';
-import { dropAfterAccept, hideProblemLabels } from '../lib/ccpc-board';
+import { beforeContestBoard, dropAfterAccept, hideProblemLabels } from '../lib/ccpc-board';
 
 async function main() {
 const root = path.resolve(__dirname, '..');
@@ -66,10 +66,12 @@ const livePreview = createLivePreview(env, logoNames, pluginVersion, demoData, (
 const clarificationPreview = createClarificationPreview(env, pluginVersion, (text) => {
     livePreview.hub.tickerMessage.createTemporaryFromInput({ type: 'text', part: 'long', periodMs: 30_000, text }, 5 * 60_000);
 });
+let settingsRevision = 0;
 const saveState = async (next: typeof settings) => {
     await fs.writeFile(`${statePath}.tmp`, JSON.stringify(next, null, 2));
     await fs.rename(`${statePath}.tmp`, statePath);
     settings = next;
+    settingsRevision++;
 };
 const controlPreview = createControlPreview(env, pluginVersion, demoData, { get: () => settings, set: saveState },
     { balloons: balloonsPreview.settings, capture: livePreview.captureSettings }, reactionsPreview);
@@ -77,6 +79,8 @@ const base = '/contest/demo';
 let unlocked = false;
 const boardUrl = `${base}/scoreboard/xcpcio-plus`;
 const settingsUrl = `${base}/xcpcio-settings`;
+const audienceUrl = base + '/xcpcio-audience';
+const previewStart = Math.floor(Date.now() / 1000) + 3600;
 const publicUrl = `${base}/xcpcio-public`;
 const data = demoData();
 let venue: ReturnType<typeof venueData> | undefined;
@@ -92,10 +96,17 @@ const server = http.createServer(async (request, response) => {
         const url = new URL(request.url || '/', 'http://localhost');
         const fixture = url.searchParams.get('fixture');
         const displayData = fixture === 'wide' ? wideData() : fixture === 'team' ? teamData() : fixture === 'venue' ? (venue ??= venueData()) : data;
-        const audience = url.searchParams.get('view') === 'audience';
+        const audience = url.pathname === audienceUrl || (url.pathname === boardUrl && url.searchParams.get('view') === 'audience');
+        const before = url.searchParams.get('before') === '1' && (audience || url.pathname === publicUrl);
         const manager = url.searchParams.get('view') === 'manager';
-        const displayDefaults = { ...defaults, hideSubmissions: url.searchParams.get('running') === '1',  tdoc: { title: displayData.contest.contest_name } };
+        const displayDefaults = { ...defaults, hideSubmissions: before || url.searchParams.get('running') === '1',  tdoc: { title: displayData.contest.contest_name } };
         const boardResponse = () => {
+            if (before) {
+                const roster = beforeContestBoard(displayData, settings);
+                roster.contest.start_time = previewStart;
+                roster.contest.end_time = previewStart + 18000;
+                return displaySpecialAwards(enhanceBoard(roster, settings, { identity: settings.showIdentity }), settings, false, false);
+            }
             // As index.ts applyBoardRules: ?running=1 is before the freeze, where the CCPC board hides labels.
             // 裁判操作 apply to the demo contest's board as in Hydro (realtime is the staff view).
             const judged = displayData === data ? applyJury(displayData, juryPreview.state(), juryPreview.pids, audience || url.searchParams.get('realtime') !== 'true') : displayData;
@@ -105,7 +116,7 @@ const server = http.createServer(async (request, response) => {
             return displaySpecialAwards(board, settings, url.searchParams.get('running') !== '1', url.searchParams.get('frozen') === '1');
         };
         const fixtureQuery = ['wide', 'team', 'venue'].includes(fixture || '') ? `&fixture=${fixture}` : '';
-        const boardQuery = fixtureQuery + ['running', 'frozen'].filter((key) => url.searchParams.get(key) === '1').map((key) => `&${key}=1`).join('');
+        const boardQuery = fixtureQuery + ['before', 'running', 'frozen'].filter((key) => url.searchParams.get(key) === '1').map((key) => `&${key}=1`).join('');
         if (await submitPreview.handle(request, response, url)) return;
         if (await reactionsPreview.handle(request, response, url)) return;
         if (await ccsPreview.handle(request, response, url)) return;
@@ -134,6 +145,10 @@ const server = http.createServer(async (request, response) => {
             let body = '';
             for await (const chunk of request) { body += chunk; if (body.length > 1000000) throw new Error('设置内容过大'); }
             const input = JSON.parse(new URLSearchParams(body).get('config') || 'null');
+            if (input.baseVersion !== undefined && input.baseVersion !== String(settingsRevision)) {
+                response.writeHead(409, { 'Content-Type': 'text/plain; charset=utf-8' }).end('设置已更新，请重新加载后核对再保存。');
+                return;
+            }
             const next = pruneMembers(normalizeSettings(input), new Set(data.teams.map((team) => team.team_id)));
             checkBoardNames(next, reservedBoardNames(data.teams, next));
             await saveState(next);
@@ -154,9 +169,9 @@ const server = http.createServer(async (request, response) => {
         if (url.pathname === settingsUrl) {
             response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(env.render('xcpcio_plus_settings.html', {
                 codeBase: resolverCodeBase(pluginVersion),
-                ...defaults, boardUrl, publicUrl, controlUrl: `${base}/control`, ccsUrl: `/d/system/ccsapi/contests/${previewCcsId}`, replacementEnabled: true,
+                ...defaults, boardUrl, publicUrl, audienceUrl, controlUrl: `${base}/control`, ccsUrl: `/d/system/ccsapi/contests/${previewCcsId}`, replacementEnabled: true,
                 resolverUrl: `${base}/resolver`, screensUrl: `${base}/screens`,
-                settingsJson: toScriptJson({ settings, teams, automaticBoards: automaticBoards(teams), filterFields: rosterFields(teams, defaultProfileFields) }),
+                settingsJson: toScriptJson({ settings, baseVersion: String(settingsRevision), teams, automaticBoards: automaticBoards(teams), filterFields: rosterFields(teams, defaultProfileFields) }),
             })); return;
         }
         if (url.pathname === `${base}/scoreboard` && settings.replaceNative) {
@@ -172,20 +187,20 @@ const server = http.createServer(async (request, response) => {
                 response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(boardResponse())); return;
             }
             response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(env.render('xcpcio_plus_board.html', {
-                ...displayDefaults, ...manifest, settingsUrl: null, audienceUrl: `${boardUrl}?view=audience${boardQuery}`,
+                ...displayDefaults, ...manifest, settingsUrl: null, audienceUrl: audienceUrl + boardQuery.replace(/^&/, '?'),
                 runtimeJson: toScriptJson({ dataSource: `${publicUrl}?json=true${boardQuery}#allInOne=true`, refreshInterval: 5000 }),
             })); return;
         }
-        if (url.pathname === boardUrl) {
+        if (url.pathname === boardUrl || url.pathname === audienceUrl) {
             if (url.searchParams.get('json') === 'true' || request.headers.accept?.includes('application/json')) {
                 response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(boardResponse())); return;
             }
             response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(env.render('xcpcio_plus_board.html', {
                 ...displayDefaults, ...manifest, settingsUrl: audience ? null : settingsUrl,
-                audienceUrl: audience ? null : `${boardUrl}?view=audience${boardQuery}`, perspectiveUrl: audience ? null : "/contest/demo/perspective", managerUrl: audience ? `${boardUrl}?view=manager${boardQuery}` : null,
-                hideSubmissions: audience && url.searchParams.get('running') === '1',
+                audienceUrl: audience ? null : audienceUrl + boardQuery.replace(/^&/, '?'), perspectiveUrl: audience ? null : "/contest/demo/perspective", managerUrl: audience ? `${boardUrl}?view=manager${boardQuery}` : null,
+                hideSubmissions: before || (audience && url.searchParams.get('running') === '1'),
                 unlock: audience || unlocked ? null : { url: `${base}/scoreboard`, ready: true },
-                runtimeJson: toScriptJson({ dataSource: `${boardUrl}?json=true${audience ? '&view=audience' : '&view=manager'}${boardQuery}#allInOne=true`, refreshInterval: 5000 }),
+                runtimeJson: toScriptJson({ dataSource: `${audience ? audienceUrl : boardUrl}?json=true${audience ? '' : '&view=manager'}${boardQuery}#allInOne=true`, refreshInterval: 5000 }),
             })); return;
         }
         if (url.pathname.startsWith('/hydro-xcpcio/') || url.pathname.startsWith('/hydro-resolver/') || url.pathname.startsWith('/hydro-live/')) {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Environment } from 'nunjucks';
 import type { BoardData } from '../lib/board';
-import { emptyJury, JuryError, readCredit, readHold, readReason, verdictChoices, type JuryState } from '../lib/jury';
+import { emptyJury, JuryError, readHold, readReason, verdictChoices, type JuryState } from '../lib/jury';
 import { resolverCodeBase } from '../lib/resolver-data';
 import { toScriptJson } from '../lib/settings';
 
@@ -33,17 +33,13 @@ export function createJuryPreview(env: Environment, version: string, data: Board
                     const hold = readHold(payload, pids, duration);
                     state.holds.push({ id: randomUUID(), ...hold, by: 1, at: Date.now() });
                     note('hold', `${label(hold.pid)} 题自 ${clock(hold.since)} 起暂缓公布`, hold.reason);
-                } else if (operation === 'release' || operation === 'uncredit') {
+                } else if (operation === 'release') {
                     const reason = readReason(payload.reason);
-                    const list = operation === 'release' ? state.holds : state.credits;
+                    const list = state.holds;
                     const index = list.findIndex((item) => item.id === payload.id);
                     if (index < 0) throw new JuryError('已经处理过了');
                     list.splice(index, 1);
-                    note(operation, operation === 'release' ? '恢复公布' : '撤销补偿', reason);
-                } else if (operation === 'credit') {
-                    const credit = readCredit(payload, new Set(data.teams.map((team) => team.team_id)), duration);
-                    state.credits.push({ id: randomUUID(), ...credit, by: 1, at: Date.now() });
-                    note('credit', `队伍 ${credit.teamId} 自 ${clock(credit.from)} 起补偿 ${credit.minutes} 分钟`, credit.reason);
+                    note(operation, '恢复公布', reason);
                 } else if (operation === 'verdict') {
                     if (payload.password !== 'preview') throw new JuryError('密码错误', 403);
                     const reason = readReason(payload.reason);
@@ -60,16 +56,14 @@ export function createJuryPreview(env: Environment, version: string, data: Board
             if (url.pathname === base) {
                 response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(env.render('xcpcio_jury.html', {
                     tdoc: { title: data.contest.contest_name }, codeBase: resolverCodeBase(version), canVerdict: true,
-                    runtimeJson: toScriptJson({ base, dataUrl: `${base}/data`, recordBase: '/record/', reviewUrl: '/contest/demo/rejudge-review', verdicts: verdictChoices, canVerdict: true }),
+                    runtimeJson: toScriptJson({ base, dataUrl: `${base}/data`, recordBase: '/record/', verdicts: verdictChoices, canVerdict: true }),
                 }));
                 return true;
             }
             const names = new Map(data.teams.map((team) => [team.team_id, team.name]));
             json(response, {
                 duration, problems: pids.map((pid) => ({ pid, label: label(pid) })),
-                teams: data.teams.map((team) => ({ id: team.team_id, name: team.name, school: team.organization || '' })),
                 holds: state.holds.map((hold) => ({ ...hold, label: label(hold.pid), operator: 'admin' })),
-                credits: state.credits.map((credit) => ({ ...credit, team: names.get(credit.teamId), operator: 'admin' })),
                 submissions: [...data.submissions].sort((a, b) => b.timestamp - a.timestamp).map((run) => ({
                     rid: run.submission_id, team: names.get(run.team_id), teamId: run.team_id, label: String.fromCharCode(65 + run.problem_id), time: Math.floor(run.timestamp / 1000), status: run.status,
                 })),

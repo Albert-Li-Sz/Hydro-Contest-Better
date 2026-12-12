@@ -1,5 +1,5 @@
+import { beforeContestBoard } from './ccpc-board';
 import { schoolLogos } from './school-logos';
-import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -123,10 +123,11 @@ export function applyScreens(ctx: Context, dependencies: {
         },
     });
 
-    async function source(tdoc: Tdoc) {
+    async function source(tdoc: Tdoc, beforeStart = false) {
         const settings = await dependencies.loadSettings(tdoc);
         // Screens are seen by anyone in the room: same data and identity rules as the public board.
-        const data = await dependencies.loadData(tdoc, false, settings.showIdentity, false);
+        const raw = await dependencies.loadData(tdoc, false, settings.showIdentity, false);
+        const data = beforeStart ? beforeContestBoard(raw, settings) : raw;
         return { settings, data, boards: resolverBoards(data, settings, settings.showIdentity) };
     }
 
@@ -359,8 +360,8 @@ export function applyScreens(ctx: Context, dependencies: {
             }
             return { ...base, renderer: item.variant, session: session._id, ...await sessions.audience(session, known, revision, index) };
         }
-        // Like the public board, standings stay hidden until the contest starts.
-        if (hiddenBeforeStart.has(type) && !ContestModel.canShowScoreboard.call(handler, tdoc, false)) {
+        const beforeStart = type === 'scoreboard' && Date.now() <= tdoc.beginAt.getTime();
+        if (!beforeStart && hiddenBeforeStart.has(type) && !ContestModel.canShowScoreboard.call(handler, tdoc, false)) {
             return { ...base, notice: '比赛尚未开始' };
         }
         const contest = contestClock(tdoc);
@@ -393,8 +394,8 @@ export function applyScreens(ctx: Context, dependencies: {
                 const locked = ContestModel.isLocked(tdoc);
                 const withSeats = type === 'floor' || type === 'balloons';
                 const options = type === 'groups' ? item.source : type === 'rank-trend' ? type : withSeats ? 'seats' : '';
-                const prefix = `${key(tdoc)}|${tdoc.beginAt.getTime()}|${tdoc.endAt.getTime()}|${tdoc.lockAt?.getTime() || ''}|${locked}`;
-                const { settings, data, boards } = await cached(`${prefix}|source`, () => source(tdoc));
+                const prefix = `${key(tdoc)}|${tdoc.beginAt.getTime()}|${tdoc.endAt.getTime()}|${tdoc.lockAt?.getTime() || ''}|${locked}|${beforeStart}`;
+                const { settings, data, boards } = await cached(`${prefix}|source`, () => source(tdoc, beforeStart));
                 if (type === 'floor' && !settings.showIdentity) throw new ScreenError('请先开启“向所有观众显示学校”后再展示赛场平面图');
                 const projection = await cached(`${prefix}|r${registry.revision}|i${settings.showIdentity ? 1 : 0}|${boardId}|${options}`, async () => {
                     const seats = withSeats && settings.showIdentity ? await cached(`${prefix}|seat-list`, () => contestSeats(tdoc)) : undefined;

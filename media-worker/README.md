@@ -1,6 +1,6 @@
 # Hydro 反应视频媒体机
 
-在 Hydro 比赛侧边栏打开 **反应视频与渲染 → 媒体机**，为这台机器创建连接，复制完整连接码。每个节点使用自己的连接码，管理员可以单独轮换或撤销。本目录对应媒体机 v1.3.2，可与插件 v1.4.0 配合使用，升级插件后继续使用现有连接码。下面的命令都在负责合成视频的电脑上执行。
+在 Hydro 比赛侧边栏打开 **反应视频与渲染 → 媒体机**，为这台机器创建连接，复制完整连接码。每个节点使用自己的连接码，管理员可以单独轮换或撤销。本目录适用于 v1.4.3 的插件与媒体机。升级后继续使用现有连接码。下面的命令都在负责合成视频的电脑上执行。
 
 ## 配置连接
 
@@ -24,7 +24,7 @@ docker compose up -d
 
 ## 从源码构建或本机运行
 
-下载媒体机 v1.3.2 源码包，解压后进入含 Dockerfile 的目录。在本目录保存上述 `.env`，运行 `docker compose up -d --build`。[媒体机源码包](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/download/v1.3.2/reactions-generator-hydro-1.3.2.tar.gz)
+下载媒体机 v1.4.3 源码包，解压后进入含 Dockerfile 的目录。在本目录保存上述 `.env`，运行 `docker compose up -d --build`。[媒体机源码包](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/download/v1.4.3/reactions-generator-hydro-1.4.3.tar.gz)
 
 本机运行需要 Python 3.12、Poetry 及系统 FFmpeg/FFprobe。运行 `poetry install` 后在同一目录执行 `poetry run main all --hydro-upload`。Apple 芯片可使用 `poetry run main all --hydro-upload --hardware apple`。已有 Pillow、requests 和 FFmpeg 的环境可以运行 `python3 reactions_generator/hydro_worker.py all --hydro-upload`。NVIDIA 编码为 `--hardware nvidia`，Intel QSV 为 `--hardware qsv`。Linux VAAPI 可用 `--hardware vaapi` 并为容器映射 /dev/dri。NVIDIA Container Toolkit 可用 `--gpus all`；`--hardware nvidia_full` 使用 CUDA 叠加画面。
 
@@ -32,7 +32,7 @@ docker compose up -d
 
 已有部署的 `HYDRO_REACTIONS_API` 和旧 URL 命令仍然支持。切换至每台设备独立连接时，将 `.env` 中的地址替换为 `HYDRO_MEDIA_CONNECTION` 并用新版 Compose 配置重新创建容器。
 
-两台独立机器分别使用 `--total-workers 2 --worker-id 0` 和 `--total-workers 2 --worker-id 1`。省略分区号时在同一台机器上执行所有分区。每 15 秒更新心跳。输出按比赛、提交、版式和任务代次隔离，上传中断可复用已编码文件并按单任务指数退避，常驻模式在上传完成后自动清理本地成片以防占满磁盘。渲染失败后在管理页选择重新渲染；本地保留该代的 .err 记录。默认使用 CPU；赛场启用硬件编码前可用上游的 `main benchmark` 测量机器性能。
+两台独立机器分别使用 `--total-workers 2 --worker-id 0` 和 `--total-workers 2 --worker-id 1`。省略分区号时在同一台机器上执行所有分区。每 15 秒更新心跳。输出按比赛、提交、版式和任务代次隔离，上传中断可复用已编码文件并按单任务指数退避，常驻模式在上传完成后自动清理本地成片以防占满磁盘。渲染失败后在管理页选择重新渲染；本地保留该代的 `.err` 记录，服务端确认后写入 `.err.sent`。断网期间未上报成功的错误会在重新领到该代任务后重试上报。默认使用 CPU；赛场启用硬件编码前可用上游的 `main benchmark` 测量机器性能。
 
 源程序基于 icpc/reactions-generator 的 5d42acb846870b032605d161cf26f26ca556e77e，原有命令、字体和音效随发布附件提供。附件中的 LICENSE 对应上游 pyproject.toml 声明的 MIT 许可，素材出处见 example/README.md 和 fonts 目录。项目新增的 Hydro 适配遵循插件根目录的 MIT 许可（附件中随附 `LICENSE-Hydro-MIT.txt` 与 `NOTICE`），中文字体授权见 reactions_generator/fonts/Noto-Sans-SC-OFL.txt。
 

@@ -1,7 +1,7 @@
 """The fixed ICPC compositions. The published worker includes the pinned upstream package."""
 
-from pathlib import Path
 import threading
+from pathlib import Path
 from unicodedata import east_asian_width
 
 from PIL import Image, ImageFont, ImageOps
@@ -53,7 +53,7 @@ def rectangles(template):
     for kind in ("webcam", "screen", "card"):
         rect = getattr(Defaults, kind + "_position" + suffix)
         x, y, width, height = _aligned_position(rect)
-        layers.append(dict(kind=kind, x=x, y=y, width=width, height=height, fit="fill"))
+        layers.append({"kind": kind, "x": x, "y": y, "width": width, "height": height, "fit": "fill"})
     return layers
 
 

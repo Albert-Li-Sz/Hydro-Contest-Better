@@ -72,7 +72,7 @@ export function createCcsPreview(data: BoardData, getSettings: () => BoardSettin
     const app = applyCcsApi(host, ctx as Context, {
         loadSettings: async () => getSettings(),
         loadJury: async () => getJury(),
-        loadData: async (_tdoc, realtime, identity) => {
+        loadData: async (_tdoc, _realtime, identity) => {
             const board = structuredClone(data);
             board.teams = board.teams.map(t => ({ ...t, organization: identity ? t.organization : undefined }));
             board.submissions = records.map(r => ({ submission_id: String(r._id), team_id: String(r.uid), problem_id: r.pid - 100,

@@ -166,8 +166,18 @@ export function createReactionStore(ctx: Context, deps: ReactionDependencies) {
     }
     async function reconcile(tdoc: Tdoc, since: number, force: boolean) {
         const key = contestKey(tdoc);
-        const source = await clipList(key, { state: { $in: ['ready', 'partial'] }, ...(since ? { readyAt: { $gte: since - 15000 } } : {}) });
+        const usable = { state: { $in: ['ready', 'partial'] } };
+        const source = await clipList(key, { ...usable, ...(since ? { readyAt: { $gte: since - 15000 } } : {}) });
         if (!source.length) return;
+        if (since) {
+            // Out-of-order judging can displace an old first solve outside the readyAt window.
+            const pids = [...new Set(source.map(clip => clip.pid))];
+            const winners = await videos.find({ contestKey: key, pid: { $in: pids }, firstSolve: true, state: { $ne: 'removed' } })
+                .project({ rid: 1 }).toArray();
+            const recent = new Set(source.map(clip => clip.rid));
+            const displaced = [...new Set(winners.map(v => v.rid).filter(rid => !recent.has(rid)))];
+            if (displaced.length) source.push(...await clipList(key, { ...usable, rid: { $in: displaced } }));
+        }
         const [{ info, runs }, history, previous] = await Promise.all([
             context(tdoc, force),
             versions(key),
@@ -186,6 +196,7 @@ export function createReactionStore(ctx: Context, deps: ReactionDependencies) {
             for (const layout of eligible) {
                 const _id = videoKey(key, clip.rid, layout.id),
                     old = prior.get(_id);
+                if (old?.state === 'removed') continue;
                 const outcome = run?.result.type === 'ICPC' ? run.result : null;
                 const first = !!outcome?.isFirstToSolveRun,
                     accepted = !!outcome?.verdict.isAccepted;
@@ -193,14 +204,13 @@ export function createReactionStore(ctx: Context, deps: ReactionDependencies) {
                     if (old && old.state !== 'ineligible')
                         updates.push({
                             updateOne: {
-                                filter: { _id, generation: old.generation },
-                                update: { $set: { state: 'ineligible', updatedAt: Date.now() }, $inc: { generation: 1 } },
+                                filter: { _id, generation: old.generation, state: { $ne: 'removed' } },
+                                update: { $set: { state: 'ineligible', firstSolve: false, updatedAt: Date.now() }, $inc: { generation: 1 } },
                             },
                         });
                     continue;
                 }
                 const verdict = outcome.verdict.shortName;
-                if (old?.state === 'removed') continue;
                 const meta = {
                     layout,
                     layoutId: layout.id,
@@ -242,7 +252,7 @@ export function createReactionStore(ctx: Context, deps: ReactionDependencies) {
                     if (migrated.has(layout) && old.state === 'ready' && !old.layout.template && old.verdict === verdict && old.firstSolve === first) continue;
                     updates.push({
                         updateOne: {
-                            filter: { _id, generation: old.generation },
+                            filter: { _id, generation: old.generation, state: { $ne: 'removed' } },
                             update: { $set: { ...meta, state: 'stale' }, $inc: { generation: 1 } },
                         },
                     });

@@ -37,7 +37,7 @@ describe('automatic results snapshots', () => {
             expect(doc).toBe(tdoc);
             return demoData();
         });
-        applyResults(ctx, { loadData, loadSettings: async () => defaultSettings, statusOf: () => '' });
+        applyResults(ctx, { loadData, loadSettings: async () => defaultSettings });
         await hooks.get('app/started')!();
 
         expect(loadData).toHaveBeenCalledExactlyOnceWith(tdoc, true, true, true);

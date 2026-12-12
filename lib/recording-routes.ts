@@ -347,7 +347,7 @@ export function applyRecording(ctx: Context, hooks: Hooks) {
         for (const row of rows) digest.update(JSON.stringify([row._id, row.path, row.bytes]));
         return { segments, products, result: { count: rows.length, bytes: rows.reduce((n, s) => n + s.bytes, 0), confirmation: digest.digest('hex') } };
     }
-    class Manage extends Admin {
+    class RecordingManageHandler extends Admin {
         async get() { this.page('recordings'); }
         async postEstimate() {
             const capture = await hooks.loadSettings(hooks.key(this.tdoc));
@@ -359,15 +359,26 @@ export function applyRecording(ctx: Context, hooks: Hooks) {
             if (data.all && data.title !== this.tdoc.title) throw new RecordingError('比赛名称不匹配');
             const { result, segments, products } = await selection(key, data);
             if (data.confirmation !== result.confirmation) throw new RecordingError('文件清单已改变，请重新预览', 409);
-            for (let i = 0; i < segments.length; i += 250) await store.removeSegments({ contestKey: key, _id: { $in: segments.slice(i, i + 250).map((s: Segment) => s._id) } });
+            let deleted = 0, bytes = 0, failed = 0;
+            for (let i = 0; i < segments.length; i += 250) {
+                const confirmed = segments.slice(i, i + 250).map((s: Segment) => ({ _id: s._id, path: s.path, bytes: s.bytes }));
+                const batch = await store.removeSegments({ contestKey: key, $or: confirmed }, true, true);
+                failed += batch.failed;
+                deleted += batch.deleted;
+                bytes += batch.bytes;
+            }
             for (const v of products) {
-                await ctx.storage.del(v.path);
-                await store.videos.updateOne({ _id: v._id, contestKey: key, path: v.path }, {
+                const match = { _id: v._id, contestKey: key, path: v.path, bytes: v.bytes };
+                if (!await store.videos.findOne(match, { projection: { _id: 1 } })) continue;
+                try { await store.deleteFiles(v.path); }
+                catch { failed++; continue; }
+                const changed = await store.videos.updateOne(match, {
                     $set: { state: 'removed', error: '成品已被管理员清理', hidden: { at: Date.now(), by: this.user._id } },
                     $unset: { path: '', bytes: '', readyAt: '', durationMs: '' }, $inc: { generation: 1 },
                 });
+                if (changed.modifiedCount) { deleted++; bytes += v.bytes; }
             }
-            this.response.body = { deleted: result.count, bytes: result.bytes };
+            this.response.body = { deleted, bytes, failed, skipped: result.count - deleted - failed };
         }
     }
     class TestPage extends Admin {
@@ -390,7 +401,7 @@ export function applyRecording(ctx: Context, hooks: Hooks) {
     const base = '/contest/:tid/live/capture';
     ctx.Route('contest_xcpcio_recording_own_upload', '/contest/:tid/live-capture/me/segments', OwnUpload);
     ctx.Route('contest_xcpcio_recording_device_upload', '/contest/:tid/live-capture/:device/:secret/segments', SecretUpload);
-    ctx.Route('contest_xcpcio_recordings', base + '/recordings', Manage);
+    ctx.Route('contest_xcpcio_recordings', base + '/recordings', RecordingManageHandler);
     ctx.Route('contest_xcpcio_recordings_data', base + '/recordings/data', Data);
     ctx.Route('contest_xcpcio_recording_media', base + '/recordings/media/:id', Media);
     ctx.Route('contest_xcpcio_recording_tests', base + '/tests', TestPage);

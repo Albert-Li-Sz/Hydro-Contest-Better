@@ -110,11 +110,13 @@ console.log('ICPC Live assets ready: v3.5.1 with Hydro adapters');
 // Print client binaries (scripts/build-print-client.mjs), offered for download on 打印服务器管理.
 const clientSource = path.join(root, 'print-client/dist');
 const clientTarget = path.join(root, 'public/hydro-print-client');
-const clients = await readdir(clientSource).catch(() => []);
+const clients = (await readdir(clientSource).catch(() => [])).filter(file => /^hydro-print-client-(?:windows-(?:amd64|arm64)\.exe|(?:darwin|linux)-(?:amd64|arm64))$/.test(file));
 // The installed package ships only public/hydro-print-client; keep it when there is no fresh build.
 if (clients.length) {
+    if (clients.length !== 6) throw new Error('请先运行 pnpm build:print-client 以生成六个平台');
     await rm(clientTarget, { recursive: true, force: true });
-    await cp(clientSource, clientTarget, { recursive: true });
+    await mkdir(clientTarget, { recursive: true });
+    await Promise.all(clients.map(file => cp(path.join(clientSource, file), path.join(clientTarget, file))));
     console.log(`Print client ready: ${clients.length} platforms`);
 }
 
@@ -134,3 +136,5 @@ if (submitBinaries.length) {
         } finally { await rm(temp, { force: true }); }
     }));
 }
+
+if (process.argv.includes('--verify-package')) checkPackage(root);

@@ -3,7 +3,7 @@
  * its own sequence numbers as tokens), the writer's lease, judge start times, ids chosen through
  * PUT, award overrides, posted commentary and webhooks.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Context } from 'hydrooj';
 import type { AwardOverride, CcsMeta, CcsSource, PostedComment, View } from './model';
 import type { Clarification } from './types';
@@ -30,6 +30,7 @@ export interface ContestDoc {
     feedTeams?: string[];
     feedTeamSeen?: Record<string, number>;
     snapshotId?: string;
+    snapshotHash?: string;
 }
 
 export interface EventDoc extends Notification {
@@ -144,6 +145,10 @@ export function ccsStore(ctx: Context) {
             for (const [name, value] of Object.entries(meta)) $set[`meta.${name}`] = value;
             await contests.updateOne({ _id: key }, { $set }, { upsert: true });
         },
+        async cancelFinalization(key: string, requestedAt: number) {
+            await contests.updateOne({ _id: key, 'meta.finalizeRequested': requestedAt, snapshotId: { $exists: false } },
+                { $set: { 'meta.finalizeRequested': null } });
+        },
         /** Separate documents avoid MongoDB's 16 MB limit on a contest with many test-case runs. */
         updateHashes,
         recoverPending,
@@ -202,18 +207,28 @@ export function ccsStore(ctx: Context) {
             const generation = randomUUID();
             const json = JSON.stringify({ ...source, teamOfUser: [...source.teamOfUser] });
             const chunks: { _id: string; key: string; generation: string; part: number; data: string }[] = [];
-            for (let offset = 0; offset < json.length; offset += 250_000) {
+            for (let offset = 0; offset < json.length;) {
+                let end = Math.min(json.length, offset + 250_000);
+                // BSON encodes each part separately. Never end on the first half of a surrogate pair.
+                if (end < json.length && /[\uD800-\uDBFF]/.test(json[end - 1])) end--;
                 const part = chunks.length;
-                chunks.push({ _id: `${key}:${generation}:${part}`, key, generation, part, data: json.slice(offset, offset + 250_000) });
+                chunks.push({ _id: `${key}:${generation}:${part}`, key, generation, part, data: json.slice(offset, end) });
+                offset = end;
             }
+            const snapshotHash = createHash('sha256').update(json).digest('hex');
             await snapshots.insertMany(chunks);
-            await contests.updateOne({ _id: key }, { $set: { snapshotId: generation, meta: source.meta } }, { upsert: true });
+            await contests.updateOne({ _id: key }, { $set: { snapshotId: generation, snapshotHash, meta: source.meta } }, { upsert: true });
         },
         async frozenSource(key: string): Promise<CcsSource | null> {
-            const generation = (await contests.findOne({ _id: key }))?.snapshotId;
+            const doc = await contests.findOne({ _id: key });
+            const generation = doc?.snapshotId;
             if (!generation) return null;
             const chunks = await snapshots.find({ key, generation }).sort({ part: 1 }).toArray();
-            const source = JSON.parse(chunks.map(part => part.data).join(''));
+            const json = chunks.map(part => part.data).join('');
+            if (doc.snapshotHash && createHash('sha256').update(json).digest('hex') !== doc.snapshotHash) {
+                throw new Error('CCS 快照校验失败');
+            }
+            const source = JSON.parse(json);
             source.teamOfUser = new Map(source.teamOfUser);
             return source;
         },
@@ -221,11 +236,12 @@ export function ccsStore(ctx: Context) {
         async registerTeamView(key: string, team: string) {
             await contests.updateOne({ _id: key }, { $addToSet: { feedTeams: team }, $set: { [`feedTeamSeen.${team}`]: Date.now() } }, { upsert: true });
         },
-        async pruneTeamViews(key: string, staleTeams: string[]) {
-            if (!staleTeams.length) return;
-            const $unset = Object.fromEntries(staleTeams.map((team) => [`feedTeamSeen.${team}`, '']));
-            await contests.updateOne({ _id: key }, { $pull: { feedTeams: { $in: staleTeams } }, $unset });
-            await objectHashes.deleteMany({ key, view: { $in: staleTeams.map((team) => `team-${team}`) } });
+        async pruneTeamViews(key: string, staleTeams: string[], seen: Record<string, number>) {
+            // Avoid removing a newly reconnected team. Its durable cursor and hashes must survive pruning.
+            const lastSeen = Object.fromEntries(staleTeams.map(team => [`feedTeamSeen.${team}`, seen[team]]));
+            const $unset = Object.fromEntries(Object.keys(lastSeen).map(field => [field, '']));
+            return !!await contests.findOneAndUpdate({ _id: key, ...lastSeen }, { $pull: { feedTeams: { $in: staleTeams } }, $unset },
+                { projection: { _id: 1 } });
         },
         async deleteContest(domainId: string, tid: string) {
             const key = contestKey(domainId, tid);

@@ -91,7 +91,7 @@ export class ResolverViewCcpcoj {
         }
         this.zones = [['gold', counts.gold], ['silver', counts.gold + counts.silver], ['bronze', counts.gold + counts.silver + counts.bronze]];
         this.summary = {
-            title: this.title, teams: this.teams.length, problems: this.problems.length, medals: counts,
+            title: this.title, showSchool: this.options.showSchool !== false, teams: this.teams.length, problems: this.problems.length, medals: counts,
             schools: new Set(this.teams.map(team => team.organizationName).filter(Boolean)).size,
             freezeMinutes: Math.round((game.contest.freezeDurationMs || 0) / 60000),
         };
@@ -318,8 +318,7 @@ export class ResolverViewCcpcoj {
         return {
             team, medal: medal ? tierOf(medal) : null, title: lead?.citation || '获奖', others,
             rank, solved: score?.solved ?? 0, firsts: firsts.join(', '), cells, problems: this.problems,
-            rows: [['单位', team?.organizationName], ['队伍', teamName(team)], ['名次', rank],
-                ['首答', firsts.join(', ')], ['题数', score?.solved ?? ''], ['奖项', others.join('、')]],
+            time: score?.time ?? 0,
         };
     }
 
@@ -342,6 +341,7 @@ export class ResolverViewCcpcoj {
     }
 
     logo(team) {
+        if (this.options.showSchool === false) return null;
         const org = this.organizations.get(team?.organizationId);
         return this.image(teamLogoUrl(team, org) || org?.logo || team?.logo);
     }
@@ -443,7 +443,7 @@ export class ResolverViewCcpcoj {
             const prize = state.award?.awards?.[0];
             const ids = prize?.teamIds?.length ? prize.teamIds : state.selected;
             const entries = ids.map(id => this.teamOf.get(id)).filter(Boolean)
-                .map(team => ({ title: teamName(team), detail: team.organizationName || '' }));
+                .map(team => ({ title: teamName(team), detail: this.summary.showSchool ? team.organizationName || '' : '' }));
             teamListCard(ctx, L, prize?.citation || '获奖队伍', entries, dialog, Math.floor(this.elapsed / 5200));
         }
         if (this.act === 4) {

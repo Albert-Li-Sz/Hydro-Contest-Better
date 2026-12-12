@@ -24,7 +24,7 @@ export interface BoardSubmission {
     problem_id: number;
     timestamp: number;
     status: string;
-    /** Present in the staff projection only, to compare rejudged scores. */
+    /** Present in the staff projection only, for score comparisons. */
     score?: number | null;
     [key: string]: unknown;
 }
@@ -170,6 +170,8 @@ export function enhanceBoard(data: BoardData, settings: BoardSettings, { identit
         ...data,
         contest: { ...data.contest, group: groups, medal, options: {
             ...(data.contest.options && typeof data.contest.options === 'object' ? data.contest.options : {}),
+            // Use XCPCIO's native standings table during the countdown, too.
+            disable_pending_page: true,
             enable_organization: identity,
             submission_timestamp_unit: 'millisecond',
             // Hydro's ACM rule sums and orders penalty by the second; the ICPC rule by the minute (award-policy.mjs

@@ -6,7 +6,7 @@ import type { BoardData } from '../lib/board';
 import type { BoardSettings } from '../lib/settings';
 import { awardsFor, toScriptJson } from '../lib/settings';
 import { resolverBoards, resolverCodeBase } from '../lib/resolver-data';
-import { hideProblemLabels } from '../lib/ccpc-board';
+import { beforeContestBoard, hideProblemLabels } from '../lib/ccpc-board';
 import { ScreenDevices, screenClient, deviceItem, deviceState } from '../lib/screen-devices';
 import { matchesScreenToken, newScreenLinkKey, screenLink, screenLinks } from '../lib/screen-links';
 import type { ContestLinks } from '../lib/links';
@@ -164,7 +164,8 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
                 return true;
             }
             const head = { type, locale: config.locale, serverTime: Date.now(), title: data.contest.contest_name };
-            if (url.searchParams.get('phase') === 'upcoming' && hiddenBeforeStart.has(type)) {
+            const upcoming = url.searchParams.get('phase') === 'upcoming';
+            if (upcoming && type !== 'scoreboard' && hiddenBeforeStart.has(type)) {
                 json({ ...head, notice: '比赛尚未开始' });
                 return true;
             }
@@ -202,7 +203,8 @@ export function createScreensPreview(env: Environment, logoNames: Record<string,
                 const locked = url.searchParams.get('phase') === 'frozen';
                 const frozen = locked ? { ...visibleData, contest: { ...visibleData.contest, frozen_time: 4 * 3600 } } : visibleData;
                 // As index.ts applyBoardRules: ?running=1 is before the freeze, where the CCPC board hides labels.
-                const source = standingsTypes.has(type) && settings.ccpcBoard.enabled && url.searchParams.get('running') === '1' && !locked
+                const source = upcoming && type === 'scoreboard' ? beforeContestBoard(visibleData, settings)
+                    : standingsTypes.has(type) && settings.ccpcBoard.enabled && url.searchParams.get('running') === '1' && !locked
                     ? hideProblemLabels(frozen, settings.ccpcBoard) : frozen;
                 const rules = awardsFor(settings, boardId);
                 const projection = screenData(source, boardId === 'all' ? null : new Set(board.teamIds), {

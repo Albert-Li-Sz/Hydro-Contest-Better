@@ -32,11 +32,11 @@ export function createResultsPreview(env: Environment, version: string, db = pre
     async function handle(request: IncomingMessage, response: ServerResponse, url: URL, data: BoardData, settings: BoardSettings) {
         if (url.pathname !== base && !url.pathname.startsWith(`${base}/export/`)) return false;
         const now = current(data, settings);
-        const legacy = 'demo-rejudge-snapshot';
+        const legacy = 'demo-manual-snapshot';
         await capture({
             ...now, at: now.endAt + 5000,
             data: { ...data, submissions: data.submissions.map((run, index) => index === 2 ? { ...run, status: 'WRONG_ANSWER' } : run) },
-        }, 'rejudge', legacy, '示例重测');
+        }, 'manual', legacy, '示例快照');
 
         if (request.method === 'POST' && url.pathname === base) {
             let body = '';

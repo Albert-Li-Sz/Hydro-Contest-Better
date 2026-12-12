@@ -12,7 +12,7 @@ import type { Context, RecordDoc, Tdoc } from 'hydrooj';
 import { identityBoard, schoolName } from '../board';
 import { accessObject, accountProperties, type AccessContext, endpointProperties, idProperties, project } from './access';
 import {
-    buildObjects, buildScoreboard, type CcsObjects, type CcsSource, contestTimes, mimeOf, type View,
+    buildObjects, buildScoreboard, canFinalize, type CcsObjects, type CcsSource, contestTimes, mimeOf, type View,
 } from './model';
 import { createCcsSourceLoader, type SourceDependencies, type HydroApi } from './source';
 import { ccsStore, contestKey } from './store';
@@ -756,11 +756,7 @@ const objectIdAt = (ms: number) => new ObjectId(Math.floor(ms / 1000).toString(1
         private async finalize(tdoc: Tdoc, access: AccessContext) {
             if (access.role !== 'admin') throw new CcsError(403, '只有管理员可以确认最终结果');
             const source = await sourceFor(tdoc, true);
-            const times = contestTimes(source);
-            if (!times.ended || (times.freezes && times.thawedAt === null)
-                || source.records.some(record => [0, 20, 21, 22].includes(record.judgings.at(-1)!.status))) {
-                throw new CcsError(409, '比赛须已结束、已解冻且没有待评测提交');
-            }
+            if (!canFinalize(source)) throw new CcsError(409, '比赛须已结束、已解冻且没有待评测或暂缓公布的结果');
             const key = contestKey(tdoc.domainId, String(tdoc.docId));
             await store.setMeta(key, tdoc.domainId, String(tdoc.docId), { finalizeRequested: Date.now() });
             touch(key);

@@ -47,11 +47,11 @@ describe('CCS 2026-01 objects', () => {
         const own = teamObjects(buildObjects(s, 'full'), pub, '1');
         expect(own.judgements.every(j => own.submissions.find(r => r.id === j.submission_id)?.team_id === '1')).toBe(true);
     });
-    it('applies jury time credits in every view and withholds a held team’s judgement and runs', () => {
+    it('uses wall clock elapsed time in every view even with legacy credits and withholds a held team’s judgement and runs', () => {
         const source = ccsFixture();
         const record = source.records[0];
         record.held = true;
-        source.credits = { [record.teamUid]: [{ from: 0, minutes: 5 }] };
+        Object.assign(source, { credits: { [record.teamUid]: [{ from: 0, minutes: 5 }] } });
         const full = buildObjects(source, 'full');
         const judging = full.judgements.find((item) => item.submission_id === record.submissionId)!;
         expect(judging.judgement_type_id).toBe('AC');
@@ -59,7 +59,7 @@ describe('CCS 2026-01 objects', () => {
         for (const view of ['full', 'public', `team-${record.teamUid}`] as const) {
             const objects = buildObjects(source, view);
             expect(objects.submissions.find((item) => item.id === record.submissionId)).toMatchObject({
-                time: abstime(record.submittedAt), contest_time: reltime(record.submittedAt - source.contest.beginAt - 300_000),
+                time: abstime(record.submittedAt), contest_time: reltime(record.submittedAt - source.contest.beginAt),
             });
             if (view === 'full') continue;
             expect(objects.judgements.some((item) => item.id === judging.id)).toBe(false);

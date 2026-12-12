@@ -51,7 +51,7 @@ vi.mock('hydrooj', () => {
         },
         RecordModel: { getMulti: vi.fn(() => ({ toArray: async () => state.records })) },
         TaskModel: { count: vi.fn(async () => 2) },
-        UserModel: { getList: vi.fn(async (_domainId: string, uids: number[]) => Object.fromEntries(uids.filter((uid) => state.users[uid]).map((uid) => [uid, state.users[uid]]))), getById: vi.fn(async () => state.director) },
+        UserModel: { listGroup: async () => [{ name: 'assigned' }], getList: vi.fn(async (_domainId: string, uids: number[]) => Object.fromEntries(uids.filter((uid) => state.users[uid]).map((uid) => [uid, state.users[uid]]))), getById: vi.fn(async () => state.director) },
     };
 });
 import { ObjectId, STATUS } from 'hydrooj';
@@ -282,21 +282,24 @@ describe('Hydro 数据与权限', () => {
         for (const name of retained) expect([...tables.get(name)!.values()], name).toEqual(records);
     });
 
-    it('系统管理：用户配置排在“导入用户”下方，评测机控制与批量重测追加到控制面板', async () => {
+    it('系统管理：用户配置排在“导入用户”下方，评测机控制保留，移除重测和计时补偿', async () => {
         const app = setup(); await app.init();
         expect(app.routeNames()).toEqual(expect.arrayContaining([
             'manage_xcpcio_onsite', 'manage_xcpcio_onsite_data', 'manage_xcpcio_logos', 'manage_xcpcio_logos_data', 'xcpcio_school_logo',
-            'manage_xcpcio_users', 'manage_xcpcio_users_data', 'manage_xcpcio_judges', 'manage_xcpcio_judges_data', 'manage_xcpcio_rejudge', 'manage_xcpcio_rejudge_data', 'manage_xcpcio_rejudge_history', 'manage_xcpcio_printers', 'manage_xcpcio_printers_data', 'xcpcio_print_heartbeat', 'xcpcio_print_next', 'xcpcio_print_report',
+            'manage_xcpcio_users', 'manage_xcpcio_users_data', 'manage_xcpcio_judges', 'manage_xcpcio_judges_data', 'manage_xcpcio_printers', 'manage_xcpcio_printers_data', 'xcpcio_print_heartbeat', 'xcpcio_print_next', 'xcpcio_print_report',
         ]));
         const calls = app.injectUI.mock.calls;
         expect(calls).toContainEqual(['ControlPanel', 'manage_xcpcio_users', { before: 'manage_user_priv' }, undefined]);
-        expect(calls.map((call: unknown[]) => call[1])).toEqual(expect.arrayContaining(['manage_xcpcio_judges', 'manage_xcpcio_rejudge']));
+        expect(calls.map((call: unknown[]) => call[1])).toEqual(expect.arrayContaining(['manage_xcpcio_judges']));
         // 打印服务器管理 right below 评测机控制.
-        expect(calls).toContainEqual(['ControlPanel', 'manage_xcpcio_printers', { before: 'manage_xcpcio_rejudge' }, undefined]);
+        expect(calls).toContainEqual(['ControlPanel', 'manage_xcpcio_printers', { after: 'manage_xcpcio_judges' }, undefined]);
         // Judge daemons are watched on connect so dispatch rules apply before they start taking tasks.
         expect(app.hooks.mock.calls.filter(([name]: [string]) => name === 'connection/active').length).toBeGreaterThanOrEqual(2);
-        // Rejudged records' new results are captured for the rejudge history.
-        expect(app.hooks.mock.calls.filter(([name]: [string]) => name === 'record/judge').length).toBeGreaterThanOrEqual(2);
+        expect(app.routeNames().filter((name) => /rejudge/i.test(name))).toEqual([]);
+        const jury = app.route('contest_xcpcio_jury');
+        expect(jury.postCredit).toBeUndefined();
+        expect(jury.postUncredit).toBeUndefined();
+        expect(jury.postVerdict).toBeTypeOf('function');
     });
     it('赛况总览：只有比赛管理员可看，封榜期间也给实时数字', async () => {
         const begin = state.contest.beginAt.getTime() / 1000;
@@ -430,7 +433,8 @@ describe('Hydro 数据与权限', () => {
         const context = { path: `/contest/${state.contest.docId}/scoreboard`, method: 'GET', querystring: '', HydroContext: { domain: { _id: 'system' }, args: { domainId: 'system' }, response }, redirect: vi.fn() };
         await admin.post('system', JSON.stringify({ ...defaultSettings, replaceNative: false }));
         await app.middleware()(context, next); expect(next).toHaveBeenCalledOnce();
-        await admin.post('system', JSON.stringify({ ...defaultSettings, publicAccess: false }));
+        await admin.get();
+        await admin.post('system', JSON.stringify({ baseVersion: JSON.parse(admin.response.body.settingsJson).baseVersion, ...defaultSettings, publicAccess: false }));
         await app.middleware()(context, next);
         expect(response.redirect).toBe(`/d/system/contest/${state.contest.docId}/scoreboard/xcpcio-plus`);
     });
@@ -546,17 +550,64 @@ describe('Hydro 数据与权限', () => {
             expect.objectContaining({ team_id: '1', girl: true, coaches: ['教练甲'], location: 'B03' }),
             expect.objectContaining({ team_id: '-1001', girl: true, members: ['member'], location: 'A01' }),
         ]));
-        await admin.post('system', JSON.stringify({ ...defaultSettings, publicAccess: true, showIdentity: false }));
+        await admin.get();
+        await admin.post('system', JSON.stringify({ baseVersion: JSON.parse(admin.response.body.settingsJson).baseVersion, ...defaultSettings, publicAccess: true, showIdentity: false }));
         const hidden = await read();
         expect(hidden.teams).toHaveLength(2);
         expect(JSON.stringify(hidden)).not.toMatch(/"girl"|"coaches"|"location"|教练甲|B03|A01/);
     });
-    it('开赛前公开榜不可见，有隐藏榜权限的用户除外', async () => {
-        state.started = false;
-        const app = setup(); await app.init();
-        await expect(app.publicBoard().prepare('system', state.contest.docId)).rejects.toThrow('比赛开始后');
-        const owner = app.publicBoard(); owner.user.own = () => true;
-        await owner.prepare('system', state.contest.docId);
+    it('赛前公开榜、观众预览只展示参赛队，开赛后首次请求即展示成绩', async () => {
+        vi.useFakeTimers();
+        try {
+            const begin = state.contest.beginAt.getTime();
+            vi.setSystemTime(begin - 1000);
+            state.started = state.ended = false;
+            state.contest.balloon = { 100: { color: '#132435' } };
+            state.entries[0].journal = [record(begin / 1000 + 1)];
+            const app = setup(); await app.init();
+            const guest = app.publicBoard();
+            guest.user._id = 0;
+            await guest.prepare('system', state.contest.docId);
+            await guest.get('system', false);
+            expect(guest.response.body).toMatchObject({ hideSubmissions: true, realtime: false, settingsUrl: null });
+            await guest.get('system', true);
+            expect(guest.response.body.teams).toHaveLength(1);
+            expect(guest.response.body.contest.options.disable_pending_page).toBe(true);
+            expect(guest.response.body.submissions).toEqual([]);
+            expect(JSON.stringify(guest.response.body)).not.toMatch(/132435|南京晓庄学院|CORRECT/);
+            const editor = app.route('contest_xcpcio_plus_audience');
+            await expect(editor.get('system', state.contest.docId)).rejects.toThrow('Forbidden');
+            editor.user.hasPerm = (permission: bigint) => permission === 1n;
+            state.contest.assign = ['other'];
+            await expect(editor.get('system', state.contest.docId)).rejects.toThrow('分组');
+            state.contest.assign = ['assigned'];
+            await editor.get('system', state.contest.docId);
+            expect(editor.response.body).toMatchObject({ hideSubmissions: true, settingsUrl: null, realtime: false });
+            await editor.get('system', state.contest.docId, true);
+            expect(editor.response.body).toEqual(guest.response.body);
+            await expect(guest.get('system', true, true)).rejects.toThrow('实时');
+            vi.setSystemTime(begin + 1500);
+            state.started = true;
+            await guest.get('system', true);
+            expect(guest.response.body.submissions).toMatchObject([{ timestamp: 1000 }]);
+            await editor.get('system', state.contest.docId, true);
+            expect(editor.response.body).toEqual(guest.response.body);
+        } finally { vi.useRealTimers(); }
+    });
+    it('旧观众深链转到受保护的预览，关闭公开榜时也能赛前使用', async () => {
+        const app = setup(new Map(), { publicByDefault: false, asDefault: false }); await app.init();
+        state.started = state.ended = false;
+        state.contest.beginAt = new Date(Date.now() + 60_000);
+        const response = { redirect: '' };
+        const path = '/contest/' + state.contest.docId + '/scoreboard/xcpcio-plus';
+        await app.middleware()({ path, method: 'GET', querystring: 'view=audience&json=true&realtime=true',
+            HydroContext: { domain: { _id: 'system' }, response } }, vi.fn());
+        expect(response.redirect).toBe('/d/system/contest/' + state.contest.docId + '/xcpcio-audience?json=true');
+        const owner = app.route('contest_xcpcio_plus_audience');
+        owner.user.own = () => true;
+        await owner.get('system', state.contest.docId, true);
+        expect(owner.response.body.submissions).toEqual([]);
+        await expect(app.publicBoard().prepare('system', state.contest.docId)).rejects.toThrow('disabled');
     });
     it('缺少公开与身份字段的旧设置按关闭处理', async () => {
         const { publicAccess, showIdentity, ...legacy } = defaultSettings;
@@ -590,7 +641,8 @@ describe('Hydro 数据与权限', () => {
         const before = first.publicBoard(); await before.prepare('system', state.contest.docId); await before.get('system', true, false);
         expect(Object.values(before.response.body.contest.group)).toContain('甲组');
         await new Promise((resolve) => { setTimeout(resolve, 5); });
-        await admin.post('system', JSON.stringify({ ...defaultSettings, publicAccess: true, manualBoards: [{ id: 'a', name: '乙组', teamIds: [] }] }));
+        await admin.get();
+        await admin.post('system', JSON.stringify({ baseVersion: JSON.parse(admin.response.body.settingsJson).baseVersion, ...defaultSettings, publicAccess: true, manualBoards: [{ id: 'a', name: '乙组', teamIds: [] }] }));
         const after = first.publicBoard(); await after.prepare('system', state.contest.docId); await after.get('system', true, false);
         expect(Object.values(after.response.body.contest.group)).toContain('乙组');
     });
@@ -774,8 +826,11 @@ describe('Hydro Resolver routes', () => {
         expect(message.response.body.item).toEqual({ type: 'message', text: '封榜' });
 
         state.started = false;
+        state.contest.beginAt = new Date(Date.now() + 60_000);
         const early = app.screens('_data'); await early.prepare('system', tid(), token, 'scoreboard'); await early.get('system');
-        expect(early.response.body.notice).toBe('比赛尚未开始');
+        expect(early.response.body.data.contest.submissions).toEqual([]);
+        await queue.get('system');
+        expect(queue.response.body.notice).toBe('比赛尚未开始');
 
         await admin.postResetToken();
         expect(admin.response.body.links.scoreboard).not.toContain(token);
@@ -1164,7 +1219,8 @@ describe('Hydro Resolver routes', () => {
         const startup = app.hooks.mock.calls.find(([name]: string[]) => name === 'app/started')[1];
         await startup();
         expect(app.resolverTables.get('xcpcio.resolver.sessions')!.has(sid)).toBe(true);
-        await admin.post('system', JSON.stringify({ ...saved, boardAwards: {} }));
+        await admin.get();
+        await admin.post('system', JSON.stringify({ baseVersion: JSON.parse(admin.response.body.settingsJson).baseVersion, ...saved, boardAwards: {} }));
         await preview.post('system', chosen);
         expect(preview.response.body.config).toMatchObject({ goldCount: 1, firstSolve: false });
         expect(metadata.config).toMatchObject({ goldCount: 0, firstSolve: true });
@@ -1187,14 +1243,14 @@ describe('闭幕式观众与设备路由', () => {
         admin.user.hasPerm = () => true;
         admin.request.querystring = 'view=manager';
         await display(admin);
-        expect(admin.response.body.audienceUrl).toContain('view=audience');
+        expect(admin.response.body.audienceUrl).toContain('/xcpcio-audience');
         await display(admin, true, true);
         expect(JSON.stringify(admin.response.body)).toContain('南京晓庄学院');
         admin.request.querystring = 'json=true&view=audience&realtime=true';
         await display(admin, false, true);
         expect(admin.response.body).toMatchObject({ hideSubmissions: true, realtime: false, settingsUrl: null, realtimeUrl: null, unlock: null, audienceUrl: null });
         expect(admin.response.body.managerUrl).toContain('view=manager');
-        expect(JSON.parse(admin.response.body.runtimeJson).dataSource).toMatch(/json=true&view=audience#/);
+        expect(JSON.parse(admin.response.body.runtimeJson).dataSource).toMatch(/xcpcio-audience\?json=true#/);
         await display(admin, true, true);
         expect(admin.response.body.teams[0].name).toBe('张三');
         expect(JSON.stringify(admin.response.body)).not.toMatch(/南京晓庄学院|测试选手/);
@@ -1207,7 +1263,7 @@ describe('闭幕式观众与设备路由', () => {
         expect(admin.response.body).toEqual(guest.response.body);
         expect(admin.response.body.teams[0].organization).toBe('南京晓庄学院');
         state.started = false;
-        await expect(display(admin, true)).rejects.toThrow('比赛开始后');
+        await expect(display(admin, true)).rejects.toThrow('暂未开放');
     });
     it('protects photo changes and serves opaque resolver photos anonymously', async () => {
         const app = setup(); await app.init();
@@ -1399,4 +1455,26 @@ describe('闭幕式观众与设备路由', () => {
         await control.prepare('system', state.contest.docId);
         await expect(control.postReactions('system', JSON.stringify({ enabled: true }))).rejects.toThrow('CCPC');
     });
+});
+
+it('R06 rejects stale settings without reverting a new workbench setting', async () => {
+    const app = setup();
+    await app.init();
+    const panel = app.route('contest_xcpcio_control');
+    panel.user.own = () => true;
+    const form = app.settings();
+    form.user.own = () => true;
+    await form.prepare('system', state.contest.docId);
+    await panel.prepare('system', state.contest.docId);
+    await form.get();
+    const initial = JSON.parse(form.response.body.settingsJson);
+    const key = 'system/' + state.contest.docId;
+    await panel.postBoard('system', JSON.stringify({ autoUnfreezeMinutes: 30 }));
+    expect(app.saved.get(key).settings.autoUnfreezeMinutes).toEqual(30);
+    const edit = (page: any) => form.post('system', JSON.stringify({ ...page.settings, baseVersion: page.baseVersion, medals: { gold: 2, silver: 3, bronze: 4 } }));
+    await expect(edit(initial)).rejects.toThrow('config');
+    expect(app.saved.get(key).settings.autoUnfreezeMinutes).toEqual(30);
+    await form.get();
+    await edit(JSON.parse(form.response.body.settingsJson));
+    expect(app.saved.get(key).settings).toMatchObject({ autoUnfreezeMinutes: 30, medals: { gold: 2 } });
 });

@@ -26,7 +26,7 @@ else:
     from hydro_connection import Connection, load_connection, safe_error
     from hydro_render import render
 
-VERSION = "1.3.2"
+VERSION = "1.4.3"
 SAFE_ID = re.compile(r"[a-zA-Z0-9_-]{1,100}")
 HERE = Path(__file__).resolve().parent
 
@@ -129,6 +129,19 @@ def process_partition(
     thread.start()
     retry_after = {}
     retry_counts = {}
+
+    def report_failure(endpoint, generation, lease, error, message):
+        # A local error is pending until the server acknowledges this generation.
+        if not error.exists():
+            error.write_text(message, encoding="utf-8")
+        try:
+            api("POST", endpoint + "/error", lease=lease, json={"generation": generation, "error": message})
+        except requests.RequestException as exc:
+            print(safe_error(exc, connection), file=sys.stderr, flush=True)
+            return False
+        error.with_suffix(".err.sent").touch()
+        return True
+
     try:
         while not shutdown.is_set():
             try:
@@ -156,7 +169,7 @@ def process_partition(
                     error = folder / (key + ".err")
                     marker = folder / (key + ".ready")
                     done = folder / (key + ".sent")
-                    if error.exists() or done.exists():
+                    if error.with_suffix(".err.sent").exists() or done.exists():
                         continue
                     if not once and retry_after.get(key, 0) > now_mono:
                         continue
@@ -175,6 +188,11 @@ def process_partition(
                         if not isinstance(lease, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32}", lease):
                             raise requests.RequestException("Upgrade the Hydro plugin to receive a task lease")
                         active = (current, lease)
+                        if error.exists():
+                            message = safe_error(error.read_text(encoding="utf-8"), connection)
+                            if not report_failure(result, generation, lease, error, message):
+                                retry_after[key] = time.monotonic() + 60
+                            continue
                         if not (output.exists() and marker.exists()):
                             detail = api(
                                 "GET", endpoint + "/fullRuns/" + quote(rid)
@@ -235,28 +253,14 @@ def process_partition(
                         print(message, file=sys.stderr, flush=True)
                         if once:
                             raise
-                        if exc.errno in (errno.ENOSPC, errno.EDQUOT):
+                        if exc.errno in (errno.ENOSPC, errno.EDQUOT) or active and not report_failure(result, generation, lease, error, message):
                             retry_after[key] = time.monotonic() + 60
-                        elif active:
-                            try:
-                                api("POST", result + "/error", lease=lease, json={"generation": generation, "error": message})
-                            except requests.RequestException as report_exc:
-                                print(safe_error(report_exc, connection), file=sys.stderr, flush=True)
-                            error.write_text(message)
                     except (RuntimeError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
                         if not active:
                             raise
                         message = safe_error(exc, connection)
-                        try:
-                            api(
-                                "POST",
-                                result + "/error",
-                                lease=lease,
-                                json={"generation": generation, "error": message},
-                            )
-                        except requests.RequestException as report_exc:
-                            print(safe_error(report_exc, connection), file=sys.stderr, flush=True)
-                        error.write_text(message)
+                        if not report_failure(result, generation, lease, error, message):
+                            retry_after[key] = time.monotonic() + 60
                         if once:
                             raise
                     finally:
@@ -317,7 +321,7 @@ def continuous(
         try:
             for future in concurrent.futures.as_completed(futures):
                 future.result()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - sanitize every exception crossing the worker boundary
             raise RuntimeError(safe_error(exc, connection)) from None
         finally:
             shutdown.set()

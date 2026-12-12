@@ -1,7 +1,9 @@
-const MIME = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/mp4', 'video/webm'];
+// avc3 carries H.264 parameter changes in-band when a capture device renegotiates mid-segment.
+const AVC = ['video/mp4;codecs=avc3', 'video/mp4;codecs=avc1'];
+const MIME = [...AVC, 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/mp4', 'video/webm'];
 const HEVC = ['video/mp4;codecs=hvc1', 'video/mp4;codecs=hev1', 'video/mp4;codecs=hvc1.1.6.L93.B0', 'video/mp4;codecs=hev1.1.6.L93.B0'];
 const ARCHIVE_MIME = [...HEVC, 'video/mp4;codecs=av01', 'video/mp4;codecs=av01.0.05M.08', 'video/webm;codecs=av1',
-    'video/mp4;codecs=avc1', 'video/mp4;codecs=avc1.42E01F', 'video/webm;codecs=h264'];
+    ...AVC, 'video/mp4;codecs=avc1.42E01F', 'video/webm;codecs=h264'];
 export const selectMime = (supported, archiveHd = false) => (archiveHd ? ARCHIVE_MIME : MIME).find(supported);
 export class ArchiveEncoderUnavailable extends Error {}
 

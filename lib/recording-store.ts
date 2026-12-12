@@ -247,23 +247,46 @@ export class RecordingStore {
             ...(!clip.refreshToken ? { state: { $in: ['requested', 'uploading', 'missing'] } } : {}),
         }, { $set: { state, streams, readyAt: Date.now(), reason: complete ? null : reason }, $unset: { refreshToken: '' } });
     }
-    async removeSegments(filter: Record<string, unknown>, refresh = true) {
+    async deleteFiles(paths: string | string[]) {
+        const result = await this.ctx.storage.del(paths);
+        // A successful HTTP response can still contain individual S3 failures.
+        if (result && 'Errors' in result && result.Errors?.length) throw new RecordingError('部分录像文件删除失败，请重试', 503);
+    }
+    async removeSegments(filter: Record<string, unknown>, refresh = true, continueOnFailure = false) {
         let batch: Segment[] = [];
-        const remove = async (rows: Segment[]) => {
-            const paths = rows.map((row) => row.path);
-            const result = await this.ctx.storage.del(paths);
-            // S3 can return HTTP 200 with individual object failures. Keep metadata so the selection can be retried.
-            if (result && 'Errors' in result && result.Errors?.length) throw new RecordingError('部分录像文件删除失败，请重试', 503);
-            const clipSegments = refresh ? rows.filter((row) => row.kind === 'clip') : [];
+        let deleted = 0, bytes = 0, failed = 0;
+        const remove = async (candidates: Segment[]) => {
             const token = randomUUID();
+            // Only claim the exact objects we read. A re-upload can reuse an id but never its path.
+            const exact = candidates.map(({ _id, contestKey, path, bytes }) => ({ _id, contestKey, path, bytes }));
+            const ids = candidates.map(row => row._id);
+            const claim = { _id: { $in: ids }, deleteToken: token };
+            await this.segments.updateMany({
+                $and: [{ $or: exact }, { $or: [{ deleteStarted: { $exists: false } }, { deleteStarted: { $lt: Date.now() - 300_000 } }] }],
+            }, { $set: { deleting: true, deleteToken: token, deleteStarted: Date.now() } });
+            const rows: Segment[] = await this.segments.find(claim).toArray();
+            if (!rows.length) return;
+            const paths = rows.map((row) => row.path);
+            try {
+                await this.deleteFiles(paths);
+            } catch (error) {
+                // Keep uncertain files out of clips and allow the next cleanup to retry the same paths.
+                await this.segments.updateMany(claim, { $unset: { deleteToken: '', deleteStarted: '' } });
+                if (!continueOnFailure) throw error;
+                failed += rows.length;
+                return;
+            }
+            const clipSegments = refresh ? rows.filter((row) => row.kind === 'clip') : [];
             if (clipSegments.length) {
-                await this.segments.updateMany({ path: { $in: paths } }, { $set: { deleting: true } });
                 const ids = clipSegments.map((s) => s._id);
                 await this.clips.updateMany({ contestKey: { $in: [...new Set(clipSegments.map((s) => s.contestKey))] },
                     $or: [{ 'streams.screen.segments': { $in: ids } }, { 'streams.webcam.segments': { $in: ids } }] }, { $set: { refreshToken: token } });
             }
             // A competing upload may recreate a previously deleted segment ID with a new object path.
-            await this.segments.deleteMany({ path: { $in: paths } });
+            const removed = await this.segments.deleteMany({ ...claim, path: { $in: paths } });
+            if (removed.deletedCount !== rows.length) throw new RecordingError('清理期间文件已改变，请重新预览', 409);
+            deleted += rows.length;
+            bytes += rows.reduce((sum, row) => sum + row.bytes, 0);
             if (clipSegments.length) for await (const clip of this.clips.find({ refreshToken: token })) await this.finishClip(clip, 'deleted');
         };
         for await (const row of this.segments.find(filter) as AsyncIterable<Segment>) {
@@ -271,6 +294,7 @@ export class RecordingStore {
             if (batch.length === 100) { await remove(batch); batch = []; }
         }
         if (batch.length) await remove(batch);
+        return { deleted, bytes, failed };
     }
     async deleteContest(contestKey: string | RegExp) {
         await this.removeSegments({ contestKey }, false);

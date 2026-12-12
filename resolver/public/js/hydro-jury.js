@@ -16,7 +16,7 @@ function parseClock(value) {
     return hours * 3600 + minutes * 60 + seconds;
 }
 
-const actionNames = { hold: '暂缓公布', release: '恢复公布', credit: '计时补偿', uncredit: '撤销补偿', verdict: '人工改判' };
+const actionNames = { hold: '暂缓公布', release: '解除本条暂缓', verdict: '人工改判' };
 const button = (text, onclick) => el('button', { class: 'rounded button', type: 'button', text, onclick });
 const input = (attributes = {}) => el('input', { class: 'textbox', type: 'text', required: true, ...attributes });
 const body = (...content) => el('div', { class: 'section__body' }, ...content);
@@ -82,29 +82,11 @@ function holds() {
     }, '暂缓公布');
     const rows = data.holds.map((hold) => [
         `${hold.label} 题`, hold.since ? clock(hold.since) : '整道题', hold.reason, hold.operator, formatTime(hold.at),
-        button('公布', (event) => confirmation(`恢复公布 ${hold.label} 题`, 'release', [], () => ({ id: hold.id }), '恢复公布', event.currentTarget)),
+        button('公布', (event) => confirmation(`解除 ${hold.label} 题本条暂缓`, 'release',
+            data.holds.some(other => other.pid === hold.pid && other.id !== hold.id) ? [['其他暂缓', '该题还有其他暂缓记录，相关提交仍将暂缓公布。']] : [], () => ({ id: hold.id }), '恢复公布', event.currentTarget)),
     ]);
     return [section('暂缓公布', body(data.problems.length ? form : '本场比赛尚未添加题目。')),
         section('暂缓中的题目', table(['题目', '起点', '原因', '操作人', '操作时间', '操作'], rows, '当前没有暂缓公布的题目。'))];
-}
-
-function credits() {
-    const team = el('select', { class: 'select' }, ...data.teams.map((item) => new Option([item.name, item.school].filter(Boolean).join(' · '), item.id)));
-    const from = input({ placeholder: '2:15' });
-    const minutes = input({ type: 'number', min: 1, max: Math.ceil(data.duration / 60), step: 1, value: 5 });
-    const form = actionForm('credit', [
-        ['队伍', team], ['停机开始（时:分）', from], ['停机时长（分钟）', minutes],
-    ], () => {
-        const seconds = parseClock(from.value);
-        if (!Number.isSafeInteger(seconds) || seconds >= data.duration) throw new Error('请填写比赛时间内的停机开始时间，例如 2:15');
-        return { teamId: team.value, from: seconds, minutes: Number(minutes.value) };
-    }, '登记补偿');
-    const rows = data.credits.map((credit) => [
-        credit.team, `${clock(credit.from)} 起 ${credit.minutes} 分钟`, credit.reason, credit.operator, formatTime(credit.at),
-        button('撤销', (event) => confirmation(`撤销 ${credit.team} 的计时补偿`, 'uncredit', [], () => ({ id: credit.id }), '撤销补偿', event.currentTarget)),
-    ]);
-    return [section('计时补偿', body(data.teams.length ? form : '本场比赛暂无参赛队伍。')),
-        section('已登记的补偿', table(['队伍', '停机时间', '原因', '操作人', '操作时间', '操作'], rows, '当前没有已登记的补偿。'))];
 }
 
 function verdict(run, trigger) {
@@ -129,12 +111,11 @@ function verdicts() {
     };
     search.addEventListener('input', () => { filter = search.value; refresh(); });
     refresh();
-    return [section('人工改判', body(detailTable([fieldCells('筛选提交', search)], '查询条件')), results,
-        el('footer', { class: 'section__footer' }, el('a', { class: 'button', href: runtime.reviewUrl, text: '重测复核' })))];
+    return [section('人工改判', body(detailTable([fieldCells('筛选提交', search)], '查询条件')), results)];
 }
 
 function history() {
-    const rows = data.log.map((entry) => [formatTime(entry.at), actionNames[entry.action] || entry.action, entry.text, entry.reason, entry.operator]);
+    const rows = data.log.map((entry) => [formatTime(entry.at), actionNames[entry.action] || '历史操作', entry.text, entry.reason, entry.operator]);
     return [section('操作记录', table(['时间', '操作', '内容', '原因', '操作人'], rows, '还没有裁判操作。'))];
 }
 
@@ -145,7 +126,7 @@ function render() {
         if (link === active) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
     }
-    if (data) panel.replaceChildren(...({ '#holds': holds, '#credits': credits, '#verdicts': verdicts, '#log': history }[active.hash])());
+    if (data) panel.replaceChildren(...({ '#holds': holds, '#verdicts': verdicts, '#log': history }[active.hash])());
 }
 
 async function load(message = '') {

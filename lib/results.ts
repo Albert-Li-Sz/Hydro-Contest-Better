@@ -179,15 +179,6 @@ export function compareResults(before: ResultBoard, after: ResultBoard) {
     return { rows, submissions };
 }
 
-export function restoreRejudge(source: ResultsData, at: number, results: Map<string, { status: string; score: number | null }>): ResultsData {
-    return {
-        ...source, at,
-        data: { ...source.data, submissions: source.data.submissions
-            .filter((run) => source.beginAt + run.timestamp <= at)
-            .map((run) => ({ ...run, ...results.get(run.submission_id) })) },
-    };
-}
-
 type CsvValue = string | number | boolean | null;
 export function resultsCsv(rows: CsvValue[][]) {
     // Quote cells for Excel, including commas and line breaks. Text must never become a formula.

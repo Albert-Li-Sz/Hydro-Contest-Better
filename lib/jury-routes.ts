@@ -1,12 +1,12 @@
 /**
- * 裁判操作 page: 暂缓公布, 计时补偿 and 人工改判, each recorded with its reason and operator (lib/jury.ts).
+ * 裁判操作 page: 暂缓公布 and 人工改判, each recorded with its reason and operator (lib/jury.ts).
  */
 import { randomUUID } from 'node:crypto';
 import {
     ContestModel, type Context, ForbiddenError, getAlphabeticId, Handler, NotFoundError, ObjectId, param, PERM, PRIV, RecordModel, type Tdoc, Types, UserModel, ValidationError,
 } from 'hydrooj';
 import type { BoardData } from './board';
-import { emptyJury, JuryError, readCredit, readHold, readReason, verdictChoices, type JuryState, type ProblemHold, type TimeCredit } from './jury';
+import { emptyJury, JuryError, readHold, readReason, verdictChoices, type JuryState, type ProblemHold } from './jury';
 import { resolverCodeBase } from './resolver-data';
 import { VERDICT_CHANGED, verdictChange } from './verdict-event';
 import { toScriptJson } from './settings';
@@ -17,7 +17,7 @@ export interface JuryLog {
     _id: ObjectId;
     domainId: string;
     contestId: string;
-    action: 'hold' | 'release' | 'credit' | 'uncredit' | 'verdict';
+    action: 'hold' | 'release' | 'verdict';
     text: string;
     reason: string;
     by: number;
@@ -41,36 +41,22 @@ export function juryStore(db: Context['db']) {
     const states = db.collection('xcpcio.jury');
     const logs = db.collection('xcpcio.jury.log');
     const load = async (tdoc: Pick<Tdoc, 'domainId' | 'docId'>): Promise<JuryState> => {
-        const doc = await states.findOne({ _id: idFor(scopeFor(tdoc)) });
-        return doc ? { holds: doc.holds || [], credits: doc.credits || [] } : emptyJury();
+        const doc = await states.findOne({ _id: idFor(scopeFor(tdoc)) }, { projection: { holds: 1 } });
+        return doc ? { holds: doc.holds || [] } : emptyJury();
     };
-    async function addHold(tdoc: Tdoc, hold: ProblemHold, onlyIfNew = false) {
+    async function addHold(tdoc: Tdoc, hold: ProblemHold) {
         const scope = scopeFor(tdoc);
         const _id = idFor(scope);
-        if (onlyIfNew) {
-            await states.updateOne({ _id }, { $setOnInsert: { ...scope, holds: [], credits: [] } }, { upsert: true });
-            const result = await states.updateOne({ _id, holds: { $not: { $elemMatch: { pid: hold.pid, since: 0 } } } }, { $push: { holds: hold } });
-            return result.modifiedCount === 1;
-        }
-        await states.updateOne({ _id }, { $setOnInsert: { ...scope, credits: [] }, $push: { holds: hold } }, { upsert: true });
-        return true;
-    }
-    async function addCredit(tdoc: Tdoc, credit: TimeCredit) {
-        const scope = scopeFor(tdoc);
-        await states.updateOne({ _id: idFor(scope) }, { $setOnInsert: { ...scope, holds: [] }, $push: { credits: credit } }, { upsert: true });
+        await states.updateOne({ _id }, { $setOnInsert: scope, $push: { holds: hold } }, { upsert: true });
     }
     async function removeHold(tdoc: Tdoc, id: string) {
         const before = await states.findOneAndUpdate({ _id: idFor(scopeFor(tdoc)), 'holds.id': id }, { $pull: { holds: { id } } }, { returnDocument: 'before' });
         return before?.holds.find((entry) => entry.id === id);
     }
-    async function removeCredit(tdoc: Tdoc, id: string) {
-        const before = await states.findOneAndUpdate({ _id: idFor(scopeFor(tdoc)), 'credits.id': id }, { $pull: { credits: { id } } }, { returnDocument: 'before' });
-        return before?.credits.find((entry) => entry.id === id);
-    }
     const log = async (tdoc: Pick<Tdoc, 'domainId' | 'docId'>, entry: Omit<JuryLog, '_id' | 'domainId' | 'contestId' | 'at'>) => {
         await logs.insertOne({ _id: new ObjectId(), ...scopeFor(tdoc), ...entry, at: new Date() });
     };
-    return { load, addHold, addCredit, removeHold, removeCredit, log, logs };
+    return { load, addHold, removeHold, log, logs };
 }
 
 export function applyJuryRoutes(ctx: Context, dependencies: {
@@ -100,18 +86,6 @@ export function applyJuryRoutes(ctx: Context, dependencies: {
     async function record(tdoc: Tdoc, entry: Parameters<typeof store.log>[1]) {
         await store.log(tdoc, entry);
         ctx.broadcast('xcpcio/ccs-touch', idFor(scopeFor(tdoc)));
-    }
-
-    /** 批量重测 with 暂缓公布: the problems wait for the jury's approval on this page. */
-    async function holdForRejudge(domainId: string, contestId: string, pids: number[], jobId: string, uid: number) {
-        const tdoc = await ContestModel.get(domainId, new ObjectId(contestId));
-        if (!tdoc || tdoc.rule !== 'acm') return;
-        const chosen = (pids.length ? pids : tdoc.pids).filter((pid) => tdoc.pids.includes(pid));
-        for (const pid of chosen) {
-            const added = await store.addHold(tdoc, { id: randomUUID(), pid, since: 0, reason: '批量重测，待复核后公布', by: uid, at: Date.now(), jobId }, true);
-            if (!added) continue;
-            await record(tdoc, { action: 'hold', text: `${getAlphabeticId(tdoc.pids.indexOf(pid))} 题暂缓公布（批量重测）`, reason: '批量重测，待复核后公布', by: uid });
-        }
     }
 
     abstract class JuryBase extends Handler {
@@ -151,7 +125,7 @@ export function applyJuryRoutes(ctx: Context, dependencies: {
             this.response.body = {
                 tdoc: this.tdoc, codeBase: resolverCodeBase(pkg.version), canVerdict,
                 runtimeJson: toScriptJson({ base, dataUrl: `${base}/data`, recordBase: `/d/${encodeURIComponent(this.tdoc.domainId)}/record/`,
-                    reviewUrl: `${baseFor(this.tdoc)}/rejudge-review`, verdicts: verdictChoices, canVerdict }),
+                    verdicts: verdictChoices, canVerdict }),
             };
         }
 
@@ -172,31 +146,7 @@ export function applyJuryRoutes(ctx: Context, dependencies: {
                 const reason = readReason(payload.reason);
                 const hold = await store.removeHold(this.tdoc, String(payload.id));
                 if (!hold) throw new JuryError('这条暂缓已经公布');
-                await record(this.tdoc, { action: 'release', text: `${this.label(hold.pid)} 题恢复公布`, reason, by: this.user._id });
-            });
-            this.response.body = { ok: true };
-        }
-
-        @param('payload', Types.String)
-        async postCredit(_domainId: string, input: string) {
-            await this.run(async () => {
-                const data = await dependencies.loadData(this.tdoc);
-                const credit = readCredit(this.payloadOf(input), new Set(data.teams.map((team) => team.team_id)), this.duration);
-                await store.addCredit(this.tdoc, { id: randomUUID(), ...credit, by: this.user._id, at: Date.now() });
-                const team = data.teams.find((item) => item.team_id === credit.teamId)!;
-                await record(this.tdoc, { action: 'credit', text: `${team.name} 自 ${clock(credit.from)} 起补偿 ${credit.minutes} 分钟`, reason: credit.reason, by: this.user._id });
-            });
-            this.response.body = { ok: true };
-        }
-
-        @param('payload', Types.String)
-        async postUncredit(_domainId: string, input: string) {
-            await this.run(async () => {
-                const payload = this.payloadOf(input);
-                const reason = readReason(payload.reason);
-                const credit = await store.removeCredit(this.tdoc, String(payload.id));
-                if (!credit) throw new JuryError('这条补偿已经撤销');
-                await record(this.tdoc, { action: 'uncredit', text: `撤销队伍 ${credit.teamId} 自 ${clock(credit.from)} 起的 ${credit.minutes} 分钟补偿`, reason, by: this.user._id });
+                await record(this.tdoc, { action: 'release', text: `${this.label(hold.pid)} 题解除暂缓`, reason, by: this.user._id });
             });
             this.response.body = { ok: true };
         }
@@ -204,7 +154,7 @@ export function applyJuryRoutes(ctx: Context, dependencies: {
         /** 人工改判: a result set by hand, confirmed with the operator's password and kept in the log. */
         @param('payload', Types.String)
         async postVerdict(_domainId: string, input: string) {
-            if (!this.user.hasPerm(PERM.PERM_REJUDGE)) throw new ForbiddenError('需要重测权限');
+            if (!this.user.hasPerm(PERM.PERM_REJUDGE)) throw new ForbiddenError('没有人工改判权限');
             await this.limitRate('xcpcio_jury_verdict', 300, 20);
             await this.run(async () => {
                 const payload = this.payloadOf(input);
@@ -247,16 +197,14 @@ export function applyJuryRoutes(ctx: Context, dependencies: {
             ]);
             const names = new Map(data.teams.map((team) => [team.team_id, team.name]));
             const operators = new Map<number, string>();
-            const users = await UserModel.getList(this.tdoc.domainId, [...new Set([...state.holds.map((item) => item.by), ...state.credits.map((item) => item.by), ...entries.map((item) => item.by)])]);
+            const users = await UserModel.getList(this.tdoc.domainId, [...new Set([...state.holds.map((item) => item.by), ...entries.map((item) => item.by)])]);
             for (const [uid, user] of Object.entries(users)) operators.set(Number(uid), (user as { uname?: string }).uname || uid);
             const who = (uid: number) => operators.get(uid) || String(uid);
             this.response.type = 'application/json';
             this.response.body = {
                 duration: this.duration,
                 problems: this.tdoc.pids.map((pid, index) => ({ pid, label: getAlphabeticId(index) })),
-                teams: data.teams.map((team) => ({ id: team.team_id, name: team.name, school: team.organization || '' })),
                 holds: state.holds.map((hold) => ({ ...hold, label: this.label(hold.pid), operator: who(hold.by) })),
-                credits: state.credits.map((credit) => ({ ...credit, team: names.get(credit.teamId) || credit.teamId, operator: who(credit.by) })),
                 submissions: [...data.submissions].sort((a, b) => b.timestamp - a.timestamp).slice(0, 2000).map((run) => ({
                     rid: run.submission_id, team: names.get(run.team_id) || run.team_id, teamId: run.team_id,
                     label: getAlphabeticId(run.problem_id), time: Math.floor(run.timestamp / 1000), status: run.status,
@@ -269,5 +217,4 @@ export function applyJuryRoutes(ctx: Context, dependencies: {
     ctx.Route('contest_xcpcio_jury', '/contest/:tid/jury', JuryHandler);
     ctx.Route('contest_xcpcio_jury_data', '/contest/:tid/jury/data', JuryDataHandler);
     ctx.i18n.load('zh', { contest_xcpcio_jury: '裁判操作' });
-    return { holdForRejudge };
 }

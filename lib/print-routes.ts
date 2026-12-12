@@ -56,6 +56,8 @@ interface PrintTask {
     content?: string;
     status: string;
     xcpcioServer?: string;
+    xcpcioClaim?: string;
+    xcpcioReport?: { server: string; status: string };
     xcpcioPrinter?: string;
     xcpcioAttempts?: number;
     xcpcioError?: string;
@@ -75,6 +77,10 @@ const defaultPreference = (printer: { virtual?: boolean }): PrinterPreference =>
 /** A printer's saved preference (or the default), also for preferences saved before printer types. */
 const preferenceFor = (doc: { preferences?: Record<string, PrinterPreference> }, printer: { name: string; virtual?: boolean }) =>
     preferenceOf(doc.preferences?.[printer.name], () => defaultPreference(printer));
+const printsDocuments = (doc: ServerDoc) => doc.printers?.some(printer => {
+    const pref = preferenceFor(doc, printer);
+    return pref.enabled && pref.kind === 'document' && !['offline', 'error', 'paused'].includes(printer.status);
+});
 /** Early clients without the receipt capability know no receipt printers: theirs must stay out of their rotation. */
 const printsReceipts = (doc: { client: { capabilities?: string[] } | null }) => !!doc.client?.capabilities?.includes('receipt');
 
@@ -486,14 +492,15 @@ export function applyPrintServers(ctx: Context, dependencies: { receipts?: Recei
     class NextHandler extends ClientBase {
         async post() {
             const now = Date.now();
-            await servers.updateOne({ _id: this.doc._id }, { $set: { lastSeen: new Date(now) } });
+            const poll = await servers.findOneAndUpdate({ _id: this.doc._id }, { $set: { lastSeen: new Date(now) } },
+                { projection: { scanAfter: 1, scanUntil: 1 }, returnDocument: 'after' });
             if (!this.doc.enabled) { this.response.body = { jobs: [] }; return; }
             const settings = await loadSettings();
             const jobs: (ReturnType<typeof printJob> | ReceiptJob)[] = [];
             // A client that prints tickets polls also when none of its printers takes printouts (slots 0).
             const receiptsAsked = this.body().receipts === true;
             const requested = Number(this.body().slots);
-            const slots = receiptsAsked && requested === 0 ? 0 : Math.max(1, Math.min(10, requested || 1));
+            const slots = !printsDocuments(this.doc) || (receiptsAsked && requested === 0) ? 0 : Math.max(1, Math.min(10, requested || 1));
             const testSlots = Math.max(slots, receiptsAsked ? 3 : 1);
             // Test pages first, taken atomically so two overlapping polls do not both print them.
             if (this.doc.tests?.length) {
@@ -513,8 +520,8 @@ export function applyPrintServers(ctx: Context, dependencies: { receipts?: Recei
             }
             await releaseStale(now);
             const active = await servers.find({ enabled: true, lastSeen: { $gt: new Date(now - ONLINE_MS) } })
-                .project({ contests: 1, seatPrefixes: 1 }).toArray() as { _id: ObjectId; contests: string[]; seatPrefixes: string[] }[];
-            const others = active.map((doc) => ({ id: String(doc._id), contests: doc.contests || [], seatPrefixes: doc.seatPrefixes || [] }));
+                .project({ contests: 1, seatPrefixes: 1, printers: 1, preferences: 1 }).toArray() as ServerDoc[];
+            const others = active.filter(printsDocuments).map((doc) => ({ id: String(doc._id), contests: doc.contests || [], seatPrefixes: doc.seatPrefixes || [] }));
             const me = { id: String(this.doc._id), contests: this.doc.contests || [], seatPrefixes: this.doc.seatPrefixes || [] };
             const filter: Record<string, unknown> = { docType: TYPE_CONTEST_PRINT, parentType: TYPE_CONTEST, status: 'pending' };
             if (me.contests.length) {
@@ -525,14 +532,17 @@ export function applyPrintServers(ctx: Context, dependencies: { receipts?: Recei
             }
             const infos = new Map<string, Awaited<ReturnType<typeof contestInfo>>>();
             // Page through the queue: the oldest requests may all belong to other PCs' seats.
-            let after: ObjectId | null = null;
+            // Bound each pass by its original tail so a stream of new tasks cannot starve requeued work.
+            let after: ObjectId | null = poll?.scanAfter ?? null;
+            const until: ObjectId | undefined = poll?.scanUntil;
+            let exhausted = false;
             for (let page = 0; page < SCAN_PAGES && jobs.length < slots; page++) {
-                const candidates = await documents.find(after ? { ...filter, _id: { $gt: after } } : filter)
+                const candidates = await documents.find(after ? { ...filter, _id: { $gt: after, ...(until ? { $lte: until } : {}) } } : filter)
                     .project({ _id: 1, domainId: 1, parentId: 1, owner: 1 }).sort({ _id: 1 }).limit(SCAN_PAGE).toArray() as PrintTask[];
-                if (!candidates.length) break;
-                after = candidates[candidates.length - 1]._id;
+                if (!candidates.length) { exhausted = true; break; }
                 for (const candidate of candidates) {
                     if (jobs.length >= slots) break;
+                    after = candidate._id;
                     const key = `${candidate.domainId}/${candidate.parentId}`;
                     if (!infos.has(key)) infos.set(key, await contestInfo(candidate.domainId, candidate.parentId));
                     const info = infos.get(key);
@@ -541,13 +551,21 @@ export function applyPrintServers(ctx: Context, dependencies: { receipts?: Recei
                     if (!serverTakes(me, { contest: key, seat: who.seat }, others)) continue;
                     const task = await documents.findOneAndUpdate(
                         { _id: candidate._id, status: 'pending' },
-                        { $set: { status: 'printing', xcpcioServer: me.id, xcpcioClaimedAt: new Date() } },
+                        { $set: { status: 'printing', xcpcioServer: me.id, xcpcioClaimedAt: new Date(), xcpcioClaim: String(new ObjectId()) },
+                            $unset: { xcpcioReport: '' } },
                         { returnDocument: 'after' },
                     ) as PrintTask | null;
                     if (!task) continue; // another PC took it
-                    jobs.push(printJob(sheetOf(task, who), settings, info.tdoc.title));
+                    // Existing clients echo the wire id unchanged. Keep the human-readable number on paper.
+                    const job = printJob(sheetOf(task, who), settings, info.tdoc.title);
+                    jobs.push({ ...job, id: `${job.id}.${task.xcpcioClaim}` });
                 }
-                if (candidates.length < SCAN_PAGE) break;
+                if (candidates.length < SCAN_PAGE) { exhausted = true; break; }
+            }
+            if (after && slots > 0 && (poll?.scanAfter || (!exhausted && jobs.length < slots))) {
+                const tail = exhausted ? null : until ?? (await documents.findOne(filter, { sort: { _id: -1 }, projection: { _id: 1 } }))?._id;
+                await servers.updateOne({ _id: this.doc._id, scanAfter: poll?.scanAfter ?? { $exists: false } },
+                    tail && String(after) < String(tail) ? { $set: { scanAfter: after, scanUntil: tail } } : { $unset: { scanAfter: '', scanUntil: '' } });
             }
             // Balloon tickets for this PC's receipt printers, from clients that print them.
             if (receipts && receiptsAsked && printsReceipts(this.doc)) jobs.push(...await receipts.claim(String(this.doc._id), now));
@@ -570,7 +588,9 @@ export function applyPrintServers(ctx: Context, dependencies: { receipts?: Recei
             // `released`: the PC had no printer free for it; back to the queue without using up an attempt.
             const status = body.status === 'printed' ? 'printed' : body.status === 'released' ? 'released' : 'failed';
             if (id.startsWith('balloon-')) {
-                if (!receipts || !await receipts.report(id, String(this.doc._id), status, printer, message)) throw new PrintError('气球小票不存在或已交给其他打印服务器', 404);
+                const result = await receipts?.report(id, String(this.doc._id), status, printer, message);
+                if (!result) throw new PrintError('气球小票不存在或已由其他任务领取', 404);
+                if (result === 'duplicate') { this.response.body = { ok: true }; return; }
                 await servers.updateOne({ _id: this.doc._id }, status === 'released' ? { $set: { lastSeen: new Date() } }
                     : { $set: { lastSeen: new Date() }, $inc: { [status === 'printed' ? 'stats.printed' : 'stats.failed']: 1 } });
                 this.response.body = { ok: true };
@@ -581,17 +601,24 @@ export function applyPrintServers(ctx: Context, dependencies: { receipts?: Recei
                 this.response.body = { ok: true };
                 return;
             }
-            if (!/^[a-f\d]{24}$/i.test(id)) throw new PrintError('打印请求编号无效');
-            const task = await documents.findOne({ docType: TYPE_CONTEST_PRINT, docId: new ObjectId(id), xcpcioServer: String(this.doc._id), status: 'printing' }) as PrintTask | null;
-            if (!task) throw new PrintError('打印请求不存在或已交给其他打印服务器', 404);
+            const match = /^([a-f\d]{24})(?:\.([a-f\d]{24}))?$/i.exec(id);
+            if (!match) throw new PrintError('打印请求编号无效');
+            // Only accept a bare id for jobs claimed before this upgrade.
+            const claim = match[2] ?? { $exists: false };
             const serverId = String(this.doc._id);
-            const claimFilter = { _id: task._id, status: 'printing', xcpcioServer: serverId };
+            const task = await documents.findOne({ docType: TYPE_CONTEST_PRINT, docId: new ObjectId(match[1]), xcpcioClaim: claim }) as PrintTask | null;
+            if (match[2] && task?.xcpcioReport?.server === serverId && task.xcpcioReport.status === status) {
+                this.response.body = { ok: true }; return;
+            }
+            if (!task || task.status !== 'printing' || task.xcpcioServer !== serverId) throw new PrintError('打印请求不存在或领取已过期', 404);
+            const claimFilter = { _id: task._id, status: 'printing', xcpcioServer: serverId, xcpcioClaim: claim };
+            const xcpcioReport = { server: serverId, status };
             if (status === 'released') {
-                const updated = await documents.updateOne(claimFilter, { $set: { status: 'pending' }, $unset: { xcpcioServer: '', xcpcioClaimedAt: '' } });
+                const updated = await documents.updateOne(claimFilter, { $set: { xcpcioReport, status: 'pending' }, $unset: { xcpcioServer: '', xcpcioClaimedAt: '' } });
                 if (!updated.modifiedCount) throw new PrintError('打印请求不存在或已交给其他打印服务器', 404);
             } else if (status === 'printed') {
                 const updated = await documents.updateOne(claimFilter, {
-                    $set: { status: 'printed', xcpcioPrinter: printer, xcpcioPrintedAt: new Date() }, $unset: { xcpcioClaimedAt: '', xcpcioError: '' },
+                    $set: { xcpcioReport, status: 'printed', xcpcioPrinter: printer, xcpcioPrintedAt: new Date() }, $unset: { xcpcioClaimedAt: '', xcpcioError: '' },
                 });
                 if (!updated.modifiedCount) throw new PrintError('打印请求不存在或已交给其他打印服务器', 404);
                 await servers.updateOne({ _id: this.doc._id }, { $inc: { 'stats.printed': 1 } });
@@ -599,8 +626,8 @@ export function applyPrintServers(ctx: Context, dependencies: { receipts?: Recei
                 const attempts = (task.xcpcioAttempts || 0) + 1;
                 // Back to the queue (perhaps for another PC) until it has failed a few times.
                 const updated = await documents.updateOne(claimFilter, attempts < MAX_ATTEMPTS
-                    ? { $set: { status: 'pending', xcpcioAttempts: attempts, xcpcioError: message, xcpcioPrinter: printer }, $unset: { xcpcioServer: '', xcpcioClaimedAt: '' } }
-                    : { $set: { status: 'failed', xcpcioAttempts: attempts, xcpcioError: message, xcpcioPrinter: printer }, $unset: { xcpcioClaimedAt: '' } });
+                    ? { $set: { xcpcioReport, status: 'pending', xcpcioAttempts: attempts, xcpcioError: message, xcpcioPrinter: printer }, $unset: { xcpcioServer: '', xcpcioClaimedAt: '' } }
+                    : { $set: { xcpcioReport, status: 'failed', xcpcioAttempts: attempts, xcpcioError: message, xcpcioPrinter: printer }, $unset: { xcpcioClaimedAt: '' } });
                 if (!updated.modifiedCount) throw new PrintError('打印请求不存在或已交给其他打印服务器', 404);
                 await servers.updateOne({ _id: this.doc._id }, { $inc: { 'stats.failed': 1 } });
             }
@@ -623,7 +650,7 @@ export function applyPrintServers(ctx: Context, dependencies: { receipts?: Recei
     ctx.Route('xcpcio_print_report', '/xcpcio-print/:sid/report', ReportHandler);
     ctx.Connection('manage_xcpcio_printers_ws', '/manage/xcpcio-printers/ws', PrintersSocketHandler);
     // Right below 评测机控制.
-    ctx.injectUI('ControlPanel', 'manage_xcpcio_printers', { before: 'manage_xcpcio_rejudge' }, PRIV.PRIV_EDIT_SYSTEM);
+    ctx.injectUI('ControlPanel', 'manage_xcpcio_printers', { after: 'manage_xcpcio_judges' }, PRIV.PRIV_EDIT_SYSTEM);
     ctx.i18n.load('zh', { manage_xcpcio_printers: '打印设备与队列' });
     ctx.i18n.load('en', { manage_xcpcio_printers: 'Print Servers' });
 }

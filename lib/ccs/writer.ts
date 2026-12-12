@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import type { Context, Tdoc } from 'hydrooj';
 import { endpointProperties } from './access';
 import { isPending } from './judgement-types';
-import { buildObjects, type CcsSource, contestTimes, type View } from './model';
+import { buildObjects, canFinalize, type CcsSource, contestTimes, type View } from './model';
 import type { SourceDependencies, HydroApi, createCcsSourceLoader } from './source';
 import { type CcsStore, contestKey, type EventDoc, type WebhookDoc } from './store';
 import { assertSafeWebhookTarget, type HostLookup, postWebhook, type WebhookPost } from './ssrf';
@@ -104,14 +104,21 @@ export function applyWriter(host: HydroApi, ctx: Context, store: CcsStore, depen
         await observeJudging(source);
         const times = contestTimes(source);
         // A manual confirmation or optional quiet-period auto-finalization closes an immutable dataset.
-        const canFinalize = times.ended && (!times.freezes || times.thawedAt !== null)
-            && !source.records.some(record => isPending(record.judgings.at(-1)!.status))
-            && !source.full.submissions.some(record => record.status === 'PENDING');
-        const signature = JSON.stringify([source.contest, source.full, source.settings, source.problems, source.languages, source.persons, source.accounts, source.records, source.comments, source.awardOverrides, source.clarifications, source.extraClarifications]);
-        if (quiet.get(key)?.signature !== signature) quiet.set(key, { signature, since: source.now });
-        const autoReady = boardSettings.ccsAutoFinalize && source.now - quiet.get(key)!.since >= 30_000;
-        if (!source.meta.endOfUpdatesAt && canFinalize && (source.meta.finalizeRequested || autoReady)) {
+        const signature = JSON.stringify([source.contest, source.full, source.public, source.hasHolds, source.settings, source.problems, source.languages, source.persons, source.accounts, source.records, source.comments, source.awardOverrides, source.clarifications, source.extraClarifications]);
+        const ready = !source.meta.endOfUpdatesAt && canFinalize(source);
+        const cancel = async () => {
+            quiet.delete(key);
+            if (!source.meta.endOfUpdatesAt && source.meta.finalizeRequested) {
+                await store.cancelFinalization(key, source.meta.finalizeRequested);
+            }
+        };
+        if (!ready) await cancel();
+        else if (quiet.get(key)?.signature !== signature) quiet.set(key, { signature, since: source.now });
+        const autoReady = ready && boardSettings.ccsAutoFinalize && source.now - quiet.get(key)!.since >= 30_000;
+        if (ready && (source.meta.finalizeRequested || autoReady)) {
             if (!await store.ownsLease(LEASE, owner)) { leader = false; hashes.clear(); built.clear(); return; }
+            // A hold can be registered while the multi-collection source is being assembled.
+            if ((await dependencies.loadJury(tdoc)).holds.length) { await cancel(); return; }
             source.meta.finalizedAt = Math.max(source.now, source.contest.endAt + 1);
             source.meta.endOfUpdatesAt = Math.max(source.meta.finalizedAt, times.thawedAt ?? 0) + 1;
             // All timestamps must describe changes that already happened.
@@ -124,13 +131,14 @@ export function applyWriter(host: HydroApi, ctx: Context, store: CcsStore, depen
         const feedTeams = stored.feedTeams || [];
         const seen = stored.feedTeamSeen || {};
         const staleTeams = feedTeams.filter((team) => typeof seen[team] === 'number' && now - seen[team] > FEED_TEAM_IDLE_MS);
-        if (staleTeams.length && await store.ownsLease(LEASE, owner)) {
-            await store.pruneTeamViews(key, staleTeams);
-            for (const team of staleTeams) hashes.delete(`${key}:team-${team}`);
+        let activeTeams = feedTeams;
+        if (staleTeams.length && await store.ownsLease(LEASE, owner) && await store.pruneTeamViews(key, staleTeams, seen)) {
+            const removed = new Set(staleTeams);
+            activeTeams = feedTeams.filter(team => !removed.has(team));
+            for (const team of removed) hashes.delete(`${key}:team-${team}`);
         }
-        const activeTeams = staleTeams.length ? feedTeams.filter((team) => !staleTeams.includes(team)) : feedTeams;
         const views: View[] = [...VIEWS, ...activeTeams.map(team => `team-${team}` as View)];
-        const fingerprint = JSON.stringify([signature, source.public, source.publicVisible, source.meta, contestTimes(source), views]);
+        const fingerprint = JSON.stringify([signature, source.publicVisible, source.meta, contestTimes(source), views]);
         const active = source.now >= source.contest.beginAt - 10 * 60_000 && !source.meta.endOfUpdatesAt;
         if (built.get(key) === fingerprint) {
             nextTick.set(key, Date.now() + (active ? FAST_MS : SLOW_MS));

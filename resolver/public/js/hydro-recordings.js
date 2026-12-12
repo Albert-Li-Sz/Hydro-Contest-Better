@@ -160,8 +160,11 @@ function showRecordings(panel, state, data, query, reload) {
                     ...(all ? [detailTable([fieldCells('输入比赛名称确认：' + runtime.title, title)], '清理确认')] : [])],
                 submit: async () => {
                     if (all && title.value !== runtime.title) throw new Error('比赛名称不匹配');
-                    await operate(recordings, 'delete', { ...payload, confirmation: review.confirmation, ...(all ? { title: title.value } : {}) });
+                    const result = await operate(recordings, 'delete', { ...payload, confirmation: review.confirmation, ...(all ? { title: title.value } : {}) });
                     await reload();
+                    const summary = `已删除 ${result.deleted} 个文件，跳过 ${result.skipped || 0} 个，删除未确认 ${result.failed || 0} 个。`;
+                    if (result.skipped || result.failed) throw new Error(summary + '请重新预览后重试。');
+                    notify(message, summary);
                 } });
         } catch (error) { notify(message, error.message, true); }
     }

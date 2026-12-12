@@ -97,7 +97,7 @@ async function audience(context, base, save) {
         assert.equal(await page.locator('.xp-page-actions a,.xp-page-actions button').count(), 1);
         assert.equal(await page.locator('.xp-no-submissions').count(), 1);
         const src = (await runtime(page, 'xcpcio-runtime')).dataSource;
-        assert.match(src, /view=audience/);
+        assert.match(src, /xcpcio-audience\?json=true/);
         const json = await (await context.request.get(new URL(src, base).href)).json();
         const publicData = await (await context.request.get(base + contest + '/xcpcio-public?json=true&running=1')).json();
         assert.deepEqual(json, publicData);
