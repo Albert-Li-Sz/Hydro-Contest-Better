@@ -49,6 +49,7 @@ export interface ResultRow {
     specials: string[];
 }
 export interface ResultBoard {
+    id: string;
     problems: ResultProblem[];
     rows: ResultRow[];
     awards: ResultAward[];
@@ -122,7 +123,7 @@ export function resultBoard(source: ResultsData, board: string): ResultBoard {
         }
     }
     return {
-        problems, awards: resultAwards, runs: runs.map((run) => {
+        id: board, problems, awards: resultAwards, runs: runs.map((run) => {
             const record = raw.get(run.id)!;
             return { ...record, problem_id: source.problemIds[record.problem_id] };
         }),

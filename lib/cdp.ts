@@ -34,13 +34,22 @@ export function contestPackage(id: string, source: ResultsData, board: ResultBoa
     }));
     const groups = [{ id: 'official', name: '正式参赛' }, { id: 'unofficial', name: '非正式参赛' }];
     const unofficial = new Set(data.teams.filter(team => team.group.includes('unofficial')).map(team => team.team_id));
+    const groupIds = new Map(board.rows.map(row => [row.id, [unofficial.has(row.id) ? 'unofficial' : 'official']]));
+    // Keep empty boards in the full archive, but omit unrelated boards from a filtered export.
+    for (const manual of source.settings.manualBoards) {
+        const key = `manual-${manual.id}`;
+        if (board.id !== 'all' && board.id !== key && !manual.teamIds.some(id => groupIds.has(id))) continue;
+        const groupId = stableId(key);
+        groups.push({ id: groupId, name: manual.name });
+        for (const id of new Set(manual.teamIds)) groupIds.get(id)?.push(groupId);
+    }
     const schools = new Map<string, string>();
     const teams = board.rows.map(row => {
         const organization = row.school ? schoolGroup(row.school) : null;
         if (organization) schools.set(organization, row.school);
         return {
             id: teamKey(row.id), label: teamKey(row.id), name: row.name, display_name: row.name, organization_id: organization,
-            group_ids: [unofficial.has(row.id) ? 'unofficial' : 'official'],
+            group_ids: groupIds.get(row.id)!,
         };
     });
     const organizations = [...schools].map(([key, school]) => ({ id: key, name: school, formal_name: school }));

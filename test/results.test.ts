@@ -1,4 +1,5 @@
 import { contestPackage } from '../lib/cdp';
+import { stableId } from '../lib/ccs/types';
 import { readZip } from '../lib/ccs/zip';
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
@@ -148,6 +149,58 @@ describe('pinned results and offline CDP', () => {
         expect(row.expiresAt.getTime() - Date.now()).toBeGreaterThan(29 * 60_000);
         row.expiresAt = new Date(0);
         expect(await store.read(scope, version)).toBeNull();
+    });
+    it('exports manual groups and team memberships in the full CDP and its event feed', () => {
+        const source = fixture();
+        source.settings.participationBoards = false;
+        source.settings.manualBoards = [
+            { id: 'new', name: '新生榜', teamIds: ['1', '4'] },
+            { id: 'local', name: '现场榜', teamIds: ['4'] },
+            { id: 'empty', name: '预留榜', teamIds: [] },
+        ];
+        const files = unzipPackage(contestPackage('contest', source, resultBoard(source, 'all')));
+        const groups = JSON.parse(files.get('groups.json')!);
+        const teams = JSON.parse(files.get('teams.json')!) as { id: string; group_ids: string[] }[];
+        expect(groups).toEqual([
+            { id: 'official', name: '正式参赛' }, { id: 'unofficial', name: '非正式参赛' },
+            { id: 'manual-new', name: '新生榜' }, { id: 'manual-local', name: '现场榜' }, { id: 'manual-empty', name: '预留榜' },
+        ]);
+        expect(teams.find(t => t.id === '1')?.group_ids).toEqual(['official', 'manual-new']);
+        expect(teams.find(t => t.id === '4')?.group_ids).toEqual(['unofficial', 'manual-new', 'manual-local']);
+        expect(teams.find(t => t.id === '6')?.group_ids).toEqual(['unofficial']);
+        const events = files.get('event-feed.ndjson')!.trim().split('\n').map(line => JSON.parse(line));
+        expect(events.filter(e => e.type === 'groups').map(e => e.data)).toEqual(groups);
+        expect(events.filter(e => e.type === 'teams').map(e => e.data)).toEqual(teams);
+    });
+    it('preserves the selected manual group even when it has no members', () => {
+        const source = fixture();
+        source.settings.manualBoards = [{ id: 'empty', name: '预留榜', teamIds: [] }];
+        const files = unzipPackage(contestPackage('contest', source, resultBoard(source, 'manual-empty')));
+        expect(JSON.parse(files.get('groups.json')!)).toContainEqual({ id: 'manual-empty', name: '预留榜' });
+        expect(JSON.parse(files.get('teams.json')!)).toEqual([]);
+    });
+    it('keeps only relevant manual groups on a filtered CDP using the snapshot roster and CCS ids', async () => {
+        const store = new ResultsStore(previewDatabase().db);
+        const source = fixture();
+        const longId = 'a'.repeat(48);
+        source.settings.manualBoards = [
+            { id: longId, name: '校内榜', teamIds: ['1', '4'] },
+            { id: 'new', name: '新生榜', teamIds: ['1', '2'] },
+            { id: 'away', name: '外校榜', teamIds: ['3'] },
+        ];
+        const version = await store.pin(scope, source);
+        source.settings.manualBoards = [];
+        const saved = (await store.read(scope, version))!;
+        const board = 'manual-' + longId;
+        const files = unzipPackage(contestPackage('contest', saved, resultBoard(saved, board)));
+        expect(JSON.parse(files.get('groups.json')!)).toEqual([
+            { id: 'official', name: '正式参赛' }, { id: 'unofficial', name: '非正式参赛' },
+            { id: stableId(board), name: '校内榜' }, { id: 'manual-new', name: '新生榜' },
+        ]);
+        expect(JSON.parse(files.get('teams.json')!)).toEqual([
+            expect.objectContaining({ id: '1', group_ids: ['official', stableId(board), 'manual-new'] }),
+            expect.objectContaining({ id: '4', group_ids: ['unofficial', stableId(board)] }),
+        ]);
     });
     it('produces a readable event feed for frozen, unofficial and pending runs without leaking private fields', async () => {
         const source = fixture();

@@ -118,14 +118,14 @@ v1.2.0 取消了颁奖幻灯片和诚信复核，包括幻灯片播放与 PowerP
 
 ### 手动安装
 
-已有安装请按下节「脚本安装与升级」在新目录解压 v1.5.1，运行新包中的 `install.sh upgrade`。重启后刷新比赛页面和滚榜主持端。本版沿用媒体机 v1.4.3 和原有连接码。[媒体机部署步骤](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#operate)
+已有安装请按下节「脚本安装与升级」在新目录解压 v2.0.0，运行新包中的 `install.sh upgrade`。重启后刷新比赛页面和滚榜主持端。本版沿用媒体机 v1.4.3 和原有连接码。[媒体机部署步骤](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#operate)
 
-从 v1.5.1 发布页下载 `hydro-scoreboard-xcpcio-plus-1.5.1.tgz` 和同名 `.sha256` 文件，放入同一个目录。首次安装按以下步骤校验、解压、注册 addon 并重启服务。[v1.5.1 发布页](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.5.1)
+从 v2.0.0 发布页下载 `hydro-scoreboard-xcpcio-plus-2.0.0.tgz` 和同名 `.sha256` 文件，放入同一个目录。首次安装按以下步骤校验、解压、注册 addon 并重启服务。[v2.0.0 发布页](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v2.0.0)
 
 ```bash
-sha256sum -c hydro-scoreboard-xcpcio-plus-1.5.1.tgz.sha256
+sha256sum -c hydro-scoreboard-xcpcio-plus-2.0.0.tgz.sha256
 mkdir -p "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
-tar -xzf hydro-scoreboard-xcpcio-plus-1.5.1.tgz \
+tar -xzf hydro-scoreboard-xcpcio-plus-2.0.0.tgz \
   -C "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus" --strip-components=1
 hydrooj addon add "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
 pm2 restart hydrooj
@@ -138,12 +138,12 @@ pm2 restart hydrooj
 在新的临时目录中校验并解压安装包。
 
 ```bash
-sha256sum -c hydro-scoreboard-xcpcio-plus-1.5.1.tgz.sha256
-mkdir -p xcpcio-v1.5.1
-tar -xzf hydro-scoreboard-xcpcio-plus-1.5.1.tgz -C xcpcio-v1.5.1
+sha256sum -c hydro-scoreboard-xcpcio-plus-2.0.0.tgz.sha256
+mkdir -p xcpcio-v2.0.0
+tar -xzf hydro-scoreboard-xcpcio-plus-2.0.0.tgz -C xcpcio-v2.0.0
 ```
 
-首次安装运行 `bash xcpcio-v1.5.1/package/install.sh install`。升级已有安装运行 `bash xcpcio-v1.5.1/package/install.sh upgrade`。
+首次安装运行 `bash xcpcio-v2.0.0/package/install.sh install`。升级已有安装运行 `bash xcpcio-v2.0.0/package/install.sh upgrade`。
 
 脚本先检查完整资源并准备新目录，再备份旧目录和 addon 列表、注册新路径，最后重启 Hydro。旧版通过 `yarn global add` 安装时，脚本会将包名注册迁移到目录注册；也会解除同名插件旧目录的注册。原来由包管理器安装的文件仍由该包管理器管理。
 
@@ -343,6 +343,7 @@ profileFields:
 
 - 下载全场最新成绩时，从「比赛配置与工作台 → 成绩与颁奖」点击「下载 CDP 滚榜包（ZIP）」，也可从滚榜配置页点击「下载全场 CDP（ZIP）」。两处都按点击时的全场数据导出。
 - 要导出某个分榜或历史快照，请在「成绩快照与导出 → 成绩与比较」选择成绩来源和分榜，点击「应用」，再从表格下方下载。CSV 和 CDP 使用同一份成绩。选择当前成绩时，下载链接有效期为 30 分钟，过期后需重新加载。要长期保留这一版成绩，请先拍快照，再选用该快照导出。
+- 全场 CDP 保留正式、非正式参赛组和全部手动分榜。单独导出分榜时，保留两个参赛资格组、所选手动分榜和导出队伍加入的其他手动分榜。可在 `groups.json` 查看分组，在 `teams.json` 的 `group_ids` 核对每队所属的多个组。历史快照使用拍摄时的分榜名称和成员名单。
 - 解压后在 [ICPC Resolver](https://tools.icpc.global/docs/Resolver.pdf) 打开根目录的 `event-feed.ndjson`。包内包含比赛、题目、队伍、提交、判定及奖项数据，不含选手代码和登录凭据。旧快照缺少题名或语言时使用题号或「未记录」。回放中的判定时间使用提交时间。外部播放器的同分排序和奖项展示可能与本场自定义规则有差异，颁奖前请对照成绩页核实。
 
 ### 裁判操作
@@ -747,7 +748,7 @@ Hydro 的系统管理员（`PRIV_EDIT_SYSTEM`）可在控制面板（`/manage`�
 
 ![常用命令分类中的交题、查询与打印示例](images/manual/submit-commands.jpg)
 
-管理员也可从本版发布页下载六个平台的独立交题程序和 SHA-256 清单。分发独立程序时，在 `install --server` 后填写比赛域的完整地址，例如 `https://oj.example.edu/d/contest`。从比赛题目页下载的 ZIP 已带该地址。[v1.5.1 发布附件](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.5.1)
+管理员也可从本版发布页下载六个平台的独立交题程序和 SHA-256 清单。分发独立程序时，在 `install --server` 后填写比赛域的完整地址，例如 `https://oj.example.edu/d/contest`。从比赛题目页下载的 ZIP 已带该地址。[v2.0.0 发布附件](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v2.0.0)
 
 ```sh
 submit info
@@ -768,7 +769,7 @@ submit print a.cpp
 **连接一台打印电脑**
 
 1. 在本页“添加打印服务器”，填写名称（如“打印室 A 区”），点击“添加并生成连接信息”，复制以 `hydro-print:` 开头的连接信息。连接信息包含访问密钥，只在生成时显示；忘记时点击“连接信息”重新生成，原来的连接随即失效。
-2. 在打印电脑上下载对应系统的打印客户端。可选本页「打印客户端」中的链接，或 v1.5.1 发布附件中的 `hydro-print-client-*`。随本版分发的打印客户端版本为 1.0.0。按系统运行对应的程序。
+2. 在打印电脑上下载对应系统的打印客户端。可选本页「打印客户端」中的链接，或 v2.0.0 发布附件中的 `hydro-print-client-*`。随本版分发的打印客户端版本为 1.0.0。按系统运行对应的程序。
    - Windows：双击 `hydro-print-client-windows-amd64.exe`（ARM 电脑用 `arm64`）。未签名的程序首次运行时若出现 SmartScreen 提示，点击“更多信息 → 仍要运行”；
    - macOS：在终端执行 `chmod +x hydro-print-client-darwin-arm64 && xattr -d com.apple.quarantine hydro-print-client-darwin-arm64`（Intel 电脑用 `amd64`），然后 `./hydro-print-client-darwin-arm64`；
    - Linux：`chmod +x hydro-print-client-linux-amd64 && ./hydro-print-client-linux-amd64`，需要系统已安装 CUPS（提供 `lp`、`lpstat`）。
