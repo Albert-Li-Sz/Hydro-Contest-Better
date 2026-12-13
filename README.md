@@ -1,68 +1,140 @@
-# Hydro Contest Better
+<p align="center">
+  <img src="docs/favicon.svg" width="64" height="64" alt="">
+</p>
 
-[![GitHub Release](https://img.shields.io/github/v/release/Albert-Li-Sz/Hydro-Contest-Better?label=release)](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v2.0.0)
-[自研代码与第三方许可](NOTICE)
+<h1 align="center">Hydro Contest Better</h1>
 
-Hydro OJ 的 ACM 办赛插件。工作人员可以在 Hydro 内配置赛制与奖项、运行答疑和气球配送、录制选手机位、向大屏和 OBS 播出比赛。赛后可滚榜并导出成绩。
+<p align="center">
+  面向 <a href="https://github.com/hydro-dev/Hydro">Hydro OJ</a> 的 ACM 办赛插件，集成 XCPCIO 榜单、ICPC Live 导播台和 Resolver 滚榜。
+</p>
 
-[快速安装](#快速安装) · [比赛操作手册](https://albert-li-sz.github.io/Hydro-Contest-Better/) · [STUN 部署教程](https://albert-li-sz.github.io/Hydro-Contest-Better/#stun) · [媒体机安装教程](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html) · [版本下载](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v2.0.0)
+<p align="center">
+  <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/latest"><img src="https://img.shields.io/github/v/release/Albert-Li-Sz/Hydro-Contest-Better?label=release" alt="最新版本"></a>
+  <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/actions/workflows/ci.yml"><img src="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/actions/workflows/ci.yml/badge.svg?branch=main" alt="持续集成"></a>
+</p>
 
-**v2.0.0** 修复 CDP 滚榜包遗漏手动分榜的问题。队伍可以同时属于多个分榜，导出历史快照时保留当时的分榜名称和成员。[本版更新](docs/releases/v2.0.0.md)
+<p align="center">
+  <a href="#快速安装">快速安装</a> ·
+  <a href="#校赛示例">校赛示例</a> ·
+  <a href="https://albert-li-sz.github.io/Hydro-Contest-Better/">图文手册</a> ·
+  <a href="https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases">版本下载</a>
+</p>
 
-## 办赛功能
+<p align="center">
+  <a href="docs/images/resolver-ccpcoj2.png"><img src="docs/images/resolver-ccpcoj2.png" width="720" alt="滚榜揭晓东南大学队伍的 B 题，榜上同时显示各队奖牌、过题数、罚时和首解"></a>
+  <br>
+  <sub>Resolver 观众屏 · CCPCOJ 二代样式 · 演示数据</sub>
+</p>
 
-- **名单与校徽**　系统管理员可导入 Onsite Toolkit JSON 名单、为队伍报名比赛、编辑座位与 IP，在校徽库维护学校名称、别名和图片。[Onsite 名单管理](docs/usage.md#onsite-名单管理) · [学校校徽](docs/usage.md#学校-logo)
-- **赛前准备与交题**　批量粘贴座位/IP，按比赛核对缺失机位，允许选手在指定网段自行登记。管理员可用本机 CSV/TSV 打印 A4 密码条。选手在已绑定的比赛机运行 `submit a.cpp`、`submit status` 或 `submit print a.cpp`。[座位与 IP](docs/usage.md#座位与-ip) · [选手命令行](docs/usage.md#选手命令行-submit)
-- **榜单与奖项**　在工作台直接填写金、银、铜牌和冠军、亚军、季军奖杯的数量。下方有「并列同奖」「冠亚季军奖杯」「一血奖」「打星参与一血奖」四个开关。奖牌与奖杯采用不同并列规则时，第一个开关显示半选。「榜单规则与奖项」可细调比例、打星获牌资格和各分榜奖项。[奖项规则](docs/usage.md#规则)
-- **观赛与赛制**　CCPC 题号可按队数和比例中较小的门槛公开，赛后可预约自动解封。观众可切换女队榜、用正则置顶队伍或回放指定时点。[CCPC 新榜单模式](docs/usage.md#ccpc-新榜单模式)
-- **答疑与裁判**　管理员和按题委派的答疑员可用 Markdown 编写回复及随附的公开公告。裁判台采用 Hydro 的表单和记录表格，从侧栏切换暂缓公布、人工改判和操作记录。[答疑与公告](docs/usage.md#答疑台) · [裁判操作](docs/usage.md#裁判操作)
-- **现场与直播**　气球台可按队伍和题目定位待送气球。导播可识别和刷新在线 OBS 浏览器来源，也可为每队榜单行开启提交时间轴。[直播操作](docs/usage.md#直播)
-- **滚榜与颁奖**　主持页与观众大屏可切换原版 2D、CCPCOJ 一代和 CCPCOJ 二代，共用揭晓步骤和颁奖进度。可为每场比赛设置开场照片。主持页可打印按揭晓顺序排列的颁奖台本。[赛后滚榜](docs/usage.md#resolver-滚榜)
+插件直接读取 Hydro 的参赛名单和提交记录。你可以只为一场比赛开启公开榜单，也可以在工作台分配答疑任务、安排气球配送、管理场馆大屏，赛后再用同一份成绩滚榜和颁奖。
 
 ## 快速安装
 
-v1.2.0 取消了颁奖幻灯片和诚信复核，原页面和导出入口一并移除。赛后仍可在滚榜主持端打印颁奖台本，在「成绩快照与导出」下载获奖名单。[赛后滚榜](docs/usage.md#resolver-滚榜) · [成绩与导出](docs/usage.md#成绩与导出)
+服务器需要 **Hydro 5.x** 和 **Node.js 22+**。用运行 Hydro 的系统账号登录，确认可以调用 `hydrooj`，然后下载并校验 [v2.0.0 安装包][release]。想先体验界面，可以直接[在本地运行演示比赛](#开发与贡献)。
 
-**从带获奖证书功能的早期版本升级**　升级后首次启动 Hydro 时，插件会永久清除历届比赛的证书配置、签发记录和上传素材。旧领取链接和验真二维码随之失效。需要留档时，请在升级前备份证书数据。[备份范围](docs/usage.md#升级前备份证书数据)
+```bash
+version=2.0.0
+repo=https://github.com/Albert-Li-Sz/Hydro-Contest-Better
+url="$repo/releases/download/v$version"
+pkg="hydro-scoreboard-xcpcio-plus-$version.tgz"
 
-需要 Hydro 5.x 和 Node.js 22 或更高版本。用运行 Hydro 的系统账号下载并校验 v2.0.0 安装包。使用自定义 profile、容器或其他进程管理器时，请按部署方式选择安装步骤。[安装与升级图解](https://albert-li-sz.github.io/Hydro-Contest-Better/#install)
-
-```sh
-release=https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/download/v2.0.0
-package=hydro-scoreboard-xcpcio-plus-2.0.0.tgz
-mkdir -p hydro-contest-2.0.0 && cd hydro-contest-2.0.0
-curl -fLO "$release/$package" && curl -fLO "$release/$package.sha256"
-sha256sum -c "$package.sha256" && tar -xzf "$package"
+dir=$(mktemp -d) && cd "$dir" &&
+  curl -fLO "$url/$pkg" &&
+  curl -fLO "$url/$pkg.sha256" &&
+  sha256sum -c "$pkg.sha256" &&
+  tar -xzf "$pkg"
 ```
 
-首次安装运行 `bash package/install.sh install`。升级已有插件运行 `bash package/install.sh upgrade`。默认安装在 `$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus`，脚本会备份旧版本并重启 PM2 的 `hydrooj` 服务。
+> **从带获奖证书功能的旧版升级前，请先[备份证书数据](docs/usage.md#升级前备份证书数据)。** 升级后首次启动 Hydro 时，插件会永久删除所有比赛的证书配置、签发记录和上传素材，原领取链接和验真二维码也会失效。
 
-## 配置第一场比赛
+校验显示 `OK` 且解压成功后，在同一终端选择一条命令。脚本会备份插件目录和注册信息，默认重启名为 `hydrooj` 的 PM2 进程。
 
-1. 用比赛所有者或具备「编辑比赛」权限的账号打开一场 ACM 比赛，从右侧菜单进入 **比赛配置与工作台**。
-2. 在 **赛制与计分** 选择 Hydro、ICPC 区域赛或 CCPC，核对同分规则和解封条件。在 **榜单与奖项** 分配名额，在 **公开与访问** 设置榜单、画面和视频的可见范围。
-3. 打开 **赛事总览**，按赛前、赛中、赛后检查项核对本场状态。答疑和评测在 **裁判工作**，投屏在 **大屏管理**，OBS 在 **直播与录制**。
-4. 赛后从 **成绩与颁奖** 下载 [CDP 滚榜包](docs/usage.md#cdp-滚榜包)，也可在成绩页选定快照、分榜后导出。包内含封榜后的真实判定，请仅交给滚榜工作人员。[图文操作指南](https://albert-li-sz.github.io/Hydro-Contest-Better/#configuration)
-
-| 要做的事 | 教程 |
+| 操作 | 命令 |
 | --- | --- |
-| 赛前导入座位、签到和分配答疑员 | [机位签到](https://albert-li-sz.github.io/Hydro-Contest-Better/#presence) · [答疑与公告](https://albert-li-sz.github.io/Hydro-Contest-Better/#clarifications) |
-| 送气球、打小票或打印选手代码 | [气球配送](https://albert-li-sz.github.io/Hydro-Contest-Better/#balloons) · [比赛打印](https://albert-li-sz.github.io/Hydro-Contest-Better/#print) |
-| 投屏、直播、录制屏幕和摄像头 | [大屏](https://albert-li-sz.github.io/Hydro-Contest-Better/#screens) · [导播与 OBS](https://albert-li-sz.github.io/Hydro-Contest-Better/#broadcast) · [双路留档](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#screen-archive) |
-| 连接媒体机并制作反应视频 | [Docker Compose 安装](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#install) · [首条成品](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#render) |
-| 裁判改判或暂缓公布结果 | [裁判操作](https://albert-li-sz.github.io/Hydro-Contest-Better/#jury) |
-| 制作颁奖台本 | [赛后滚榜](https://albert-li-sz.github.io/Hydro-Contest-Better/#resolver) |
-| 比较成绩快照、导出获奖名单或对接 CCS | [赛后滚榜](https://albert-li-sz.github.io/Hydro-Contest-Better/#resolver) · [成绩与导出](https://albert-li-sz.github.io/Hydro-Contest-Better/#results) · [CCS API](https://albert-li-sz.github.io/Hydro-Contest-Better/#integration) |
+| 首次安装 | `bash package/install.sh install` |
+| 升级已有插件 | `bash package/install.sh upgrade` |
 
-媒体机是可选组件。在 **直播与录制 → 媒体机连接** 创建连接，将复制的 `HYDRO_MEDIA_CONNECTION` 写入媒体机的 `.env`，再用 Docker Compose 启动。插件 v2.0.0 配用媒体机镜像 `ghcr.io/albert-li-sz/reactions-generator-hydro:1.4.3`，支持 Linux amd64 和 arm64。已运行 v1.4.3 的媒体机可继续使用原镜像和连接码。[Compose 配置](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.compose.yaml)
+使用容器或其他服务管理器时，加上 `--no-restart`，再用原有方式重启 Hydro。自定义部署请核对 `HYDRO_PROFILE`，用 `--dir` 指定安装目录，用 `--service` 指定 PM2 进程名。
 
-## 开发与许可
+重启后，用比赛所有者或有「编辑比赛」权限的账号打开一场 ACM 比赛，从侧栏进入 **比赛配置与工作台**。
 
-构建两个客户端需要 Go 1.22 或更高版本。使用项目声明的 pnpm 版本执行 `pnpm install --frozen-lockfile`、`pnpm build:print-client`、`pnpm build:submit-client` 和 `pnpm build`。`pnpm preview` 启动演示比赛，`pnpm test`、`pnpm typecheck` 和 `pnpm test:ui` 分别验证业务逻辑、Hydro API 和浏览器交互。[验证记录](docs/verification.md)
+[安装图解][install] · [脚本参数](docs/usage.md#脚本安装与升级) · [卸载与恢复](docs/usage.md#卸载与恢复) · [常见问题][troubleshoot]
 
-本项目自研代码采用 MIT 许可证。第三方集成组件、字体、标识及参考素材分别保留各自原有许可与权利归属，不适用本项目的 MIT 许可：
+## 校赛示例
 
-- **Hydro 适配与第三方开源组件**　XCPCIO、Resolver-Web、ICPC Live、reactions-generator、fix-webm-duration 均保留各自上游许可。早期源自 Hydro `scoreboard-xcpcio` 的集成代码保留其来源声明。
-- **滚榜与大屏**　源自 ICPC Tools 的滚榜引擎及移植画面适用 ICPC Software License。商业或创收用途须取得 ICPC Foundation 的书面许可，基金会可书面撤销授权。使用者须公开源码，并在分发版本中附上许可。Resolver-Web 保留 Apache-2.0 与原 MIT 声明。Contest Heros 使用 GUST 字体许可，Noto Sans SC 使用 SIL OFL 1.1。
+一场校赛要同时排出全校名次和新生名次，可以直接给总榜加一个「新生榜」。两张榜共用同一份提交记录，分别排名和评奖。
 
-[项目许可证（MIT）](LICENSE) · [第三方与合规声明](NOTICE) · [许可证目录](licenses/)
+1. 在工作台的 **赛制与计分** 选择 Hydro、ICPC 区域赛或 CCPC，确认同分规则和解封时间。
+2. 打开 **榜单与奖项 → 编辑手动分榜**，点击「添加手动分榜」，命名为「新生榜」，勾选参赛队伍并保存。
+3. 切到 **各榜奖项**，在「新生榜」一行点「配置奖项」。勾选「单独设置此榜奖项」，填写金、银、铜奖名额，按需开启榜内「一血奖」。点击「保存设置」。
+4. 返回工作台，在 **赛事总览 → 观众视角** 切换「所有队伍」和「新生榜」，核对名单。确认无误后，可在 **公开与访问** 开启「公开榜单」，让观众免登录看榜。
+5. 赛后打开 **成绩与颁奖 → 成绩比较与 CSV**，选择「新生榜」和成绩来源，点击「应用」。确认导出提示中出现「新生榜」后，下载该榜的成绩 CSV、获奖名单 CSV 或 CDP 滚榜包。
+
+直接点工作台的 **下载 CDP 滚榜包（ZIP）** 会导出全场当前成绩，保留正式参赛、非正式参赛和全部手动分榜。一支队伍可以属于多个分榜。[导出历史快照](docs/usage.md#cdp-滚榜包)时，使用当时的分榜名称和成员名单。
+
+> **CDP 含封榜后的真实判定，请仅交给滚榜工作人员。** 给观众分享比赛进度时，请使用公开榜单链接。
+
+## 办赛指南
+
+| 场景 | 操作手册 |
+| --- | --- |
+| 准备赛场 | [导入 Onsite 名单][onsite] · [维护学校校徽][logos] · [分配座位与 IP](docs/usage.md#座位与-ip) · [机位签到][presence] |
+| 配置榜单 | [排名与奖项](docs/usage.md#规则) · [CCPC 隐藏题号](docs/usage.md#ccpc-新榜单模式) · [检查观众与选手视角][audience] |
+| 选手与志愿者 | [命令行交题][submit] · [打印代码和小票][print] · [配送气球][balloons] |
+| 裁判工作 | [答疑与公告][clarifications] · [监控评测队列][judging] · [暂缓公布与人工改判][jury] |
+| 现场转播 | [配对大屏][screens] · [导播台与 OBS][broadcast] · [配置 STUN][stun] · [录制屏幕和摄像头][capture] |
+| 成绩与颁奖 | [比较快照与导出名单][results] · [滚榜与颁奖台本][resolver] · [对接 CCS Contest API][ccs] |
+
+制作选手反应视频时，可另外部署[媒体机][worker]。插件 v2.0.0 沿用媒体机 v1.4.3，已有连接码可继续使用。[Docker Compose 配置](docs/media-worker.compose.yaml) · [生成第一条视频][render]
+
+## 开发与贡献
+
+准备 Node.js 22+ 和 [pnpm 11.25.0](package.json)。演示比赛使用模拟数据和权限，无需安装 Hydro。
+
+```bash
+git clone https://github.com/Albert-Li-Sz/Hydro-Contest-Better.git
+cd Hydro-Contest-Better
+pnpm install --frozen-lockfile
+pnpm preview
+```
+
+打开[演示榜单](http://127.0.0.1:18900/)或[比赛工作台](http://127.0.0.1:18900/contest/demo/control)，即可试用上面的校赛示例。预览服务仅监听本机地址。
+
+- 修改前端资源后，用 `pnpm build` 重新构建。`pnpm typecheck` 检查 Hydro 接口类型，`pnpm test` 运行单元测试。
+- 构建打印和交题客户端需要 Go 1.22+。依次运行 `pnpm build:print-client`、`pnpm build:submit-client` 和 `pnpm build`。
+- 完成客户端构建后，安装 Chrome 和 FFmpeg，运行 `pnpm test:ui` 检查桌面和移动端交互。更多场景见[验证记录](docs/verification.md)。
+
+欢迎提交 [Issue][issues] 或 [Pull Request][pulls]。报告问题时请附上插件版本、Hydro 版本、复现步骤和预期结果。请隐去选手资料、访问令牌和未公开的比赛数据。
+
+## 致谢与许可
+
+感谢 [Hydro](https://github.com/hydro-dev/Hydro)、[XCPCIO](https://github.com/xcpcio/xcpcio)、[ICPC Live](https://github.com/icpc/live-v3) 和 [Resolver-Web](resolver/CHANGES.md) 等项目。
+
+本项目自研代码采用 [MIT 许可证](LICENSE)。第三方代码、字体和标识各自的许可与来源见 [NOTICE](NOTICE) 和 [licenses](licenses/)。
+
+滚榜与大屏中源自 ICPC Tools 的部分适用 [ICPC Software License](licenses/ICPC-Software-License.txt)。商业或创收用途需获 ICPC Foundation 书面许可，基金会可书面撤销授权。使用者须公开源码，并在分发版本中附上该许可。
+
+[release]: https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v2.0.0
+[install]: https://albert-li-sz.github.io/Hydro-Contest-Better/#install
+[troubleshoot]: https://albert-li-sz.github.io/Hydro-Contest-Better/#troubleshoot
+[onsite]: https://albert-li-sz.github.io/Hydro-Contest-Better/#onsite
+[logos]: https://albert-li-sz.github.io/Hydro-Contest-Better/#school-logos
+[presence]: https://albert-li-sz.github.io/Hydro-Contest-Better/#presence
+[audience]: https://albert-li-sz.github.io/Hydro-Contest-Better/#audience
+[submit]: https://albert-li-sz.github.io/Hydro-Contest-Better/#submit-client
+[print]: https://albert-li-sz.github.io/Hydro-Contest-Better/#print
+[balloons]: https://albert-li-sz.github.io/Hydro-Contest-Better/#balloons
+[clarifications]: https://albert-li-sz.github.io/Hydro-Contest-Better/#clarifications
+[judging]: https://albert-li-sz.github.io/Hydro-Contest-Better/#judging
+[jury]: https://albert-li-sz.github.io/Hydro-Contest-Better/#jury
+[screens]: https://albert-li-sz.github.io/Hydro-Contest-Better/#screens
+[broadcast]: https://albert-li-sz.github.io/Hydro-Contest-Better/#broadcast
+[stun]: https://albert-li-sz.github.io/Hydro-Contest-Better/#stun
+[capture]: https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#screen-archive
+[results]: https://albert-li-sz.github.io/Hydro-Contest-Better/#results
+[resolver]: https://albert-li-sz.github.io/Hydro-Contest-Better/#resolver
+[ccs]: https://albert-li-sz.github.io/Hydro-Contest-Better/#integration
+[worker]: https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#install
+[render]: https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#render
+[issues]: https://github.com/Albert-Li-Sz/Hydro-Contest-Better/issues
+[pulls]: https://github.com/Albert-Li-Sz/Hydro-Contest-Better/pulls
