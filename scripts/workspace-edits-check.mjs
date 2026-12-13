@@ -1,5 +1,59 @@
 // End-to-end safeguards in the plugin's workspaces. Run with UI_SMOKE=edits.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+async function sidebars(page, base) {
+    await page.setViewportSize({ width: 1280, height: 520 });
+    // The preview has no Hydro contest detail page. Mount the real entries with its menu CSS.
+    const detail = new URL('/contest/' + 'a'.repeat(24), base).href;
+    await page.route(detail, route => route.fulfill({ contentType: 'text/html', body:
+        '<link rel="stylesheet" href="/preview-hydro/theme.css"><div class="section side visible" style="width:270px">' +
+        '<ul class="menu"><li class="menu__item"><a href="' + detail + '/management">比赛管理</a></li></ul></div>' }));
+    await page.goto(detail);
+    const source = await readFile(new URL('../frontend/resolver-entry.js', import.meta.url), 'utf8');
+    await page.addScriptTag({ type: 'module', content: source + '\ninstallResolverEntry(location.pathname + "/resolver", { capture: true });' });
+    const groups = page.locator('summary.menu__link');
+    await groups.first().waitFor();
+    for (const group of await groups.all()) await group.click();
+    await page.locator('#xcpcio-awards-entry a').hover();
+    const overflow = await page.locator('.menu__link').evaluateAll(links => links.filter(link =>
+        link.getBoundingClientRect().right > link.closest('li').getBoundingClientRect().right + 1).map(link => link.textContent));
+    assert.deepEqual(overflow, []);
+
+    // Switch from a scrolled tall panel to a short one with the sidebar itself scrolled.
+    const side = page.locator('aside.columns');
+    const position = () => side.evaluate(node => [Math.round(node.getBoundingClientRect().top), node.scrollTop]);
+    await page.goto(base + '/control#recording');
+    await page.getByLabel('提交前 / 秒', { exact: true }).waitFor();
+    await side.evaluate(node => { node.scrollTop = node.scrollHeight; window.scrollTo(0, 330); });
+    const before = await position();
+    assert(before[0] >= 45 && before[1] > 0);
+    for (const key of ['screens', 'recording', 'history']) {
+        await page.locator('#control-nav a[href="#' + key + '"]').click();
+        await page.locator('#control-nav a[aria-current][href="#' + key + '"]').waitFor();
+        assert.deepEqual(await position(), before, key + ' moved the sidebar');
+    }
+
+    // Hydro's footer is much taller than the preview footer. Reproduce its
+    // boundary while switching categories and traversing desktop history.
+    await page.goto(base + '/resolver?theme=dark#display');
+    await page.addStyleTag({ content: '.preview-footer { min-height: 280px }' });
+    const menu = page.locator('nav[data-section-nav]');
+    await menu.locator('a[href="#sessions"]').click();
+    await page.locator('#sessions').waitFor();
+    assert(page.url().endsWith('/resolver?theme=dark#sessions'));
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForFunction(() => document.querySelector('aside.columns').getBoundingClientRect().top >= 63);
+    const top = (await position())[0];
+    await menu.locator('a[href="#display"]').click();
+    assert.equal((await position())[0], top);
+    await page.goBack();
+    await menu.locator('a[href="#sessions"][aria-current]').waitFor();
+    assert.equal((await position())[0], top);
+    await page.goForward();
+    await menu.locator('a[href="#display"][aria-current]').waitFor();
+    assert.equal((await position())[0], top);
+}
 
 async function resolver(page, base) {
     const writes = [];
@@ -7,6 +61,7 @@ async function resolver(page, base) {
         if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/resolver/sessions')) writes.push(request);
     });
     await page.goto(base + '/resolver?theme=dark');
+    assert.equal(await page.locator('footer a[href*="/licenses/"]').count(), 0);
     const minutes = page.locator('[name=freezeMinutes]');
     await page.locator('[name=freezeMode]').selectOption('custom');
     await minutes.fill('1.5');
@@ -64,8 +119,78 @@ async function resolver(page, base) {
     assert.equal(await page.locator('#session-list a.primary').count(), 1);
 }
 
+async function screenPicker(page, base) {
+    await page.setViewportSize({ width: 1272, height: 716 });
+    await page.goto(base + '/screens#screen-message');
+    const menu = page.locator('#screen-menu');
+    const select = page.locator('#screen-type');
+    await page.locator('#screen-card-message').waitFor();
+    assert.equal(await page.locator('#hydro-screens aside').count(), 0);
+    const { types, labels, categories } = await page.locator('#screens-runtime').evaluate(node => JSON.parse(node.textContent));
+    assert.equal(await menu.getByRole('group').count(), categories.length);
+    assert.equal(await menu.getByRole('link').count(), types.length);
+    const groupTops = await menu.getByRole('group').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
+    assert.equal(new Set(groupTops).size, 1, 'screen categories should start on the same row');
+    assert(await page.locator('#screen-card-message td:has(input[readonly])').getByRole('button', { name: '复制链接' }).isVisible());
+    assert.equal(await select.locator('option').count(), types.length);
+    const pickerTop = () => menu.evaluate(node => node.getBoundingClientRect().top);
+    const top = await pickerTop();
+    for (const type of types) {
+        const link = menu.getByRole('link', { name: labels[type], exact: true });
+        await link.click();
+        await page.locator('#screen-card-' + type).waitFor();
+        assert.equal(await page.locator('.screen-card:visible').count(), 1);
+        assert.equal(await link.getAttribute('aria-current'), 'page');
+        assert.equal(await select.inputValue(), type);
+        assert.equal(new URL(page.url()).hash, '#screen-' + type);
+        assert.equal(await pickerTop(), top, type + ' moved the chooser');
+    }
+    await page.setViewportSize({ width: 800, height: 790 });
+    assert(await menu.locator('a').evaluateAll(links => links.every(link =>
+        link.scrollWidth <= link.clientWidth && link.clientHeight < 2 * parseFloat(getComputedStyle(link).lineHeight))));
+    await menu.getByRole('link', { name: '文字公告' }).press('Enter');
+    await page.locator('#screen-card-message').waitFor();
+    await page.getByRole('link', { name: '大屏设备' }).click();
+    await page.waitForURL('**/screens#screen-devices');
+    await page.goBack();
+    await page.waitForURL('**/screens#screen-message');
+    assert.equal(await select.inputValue(), 'message');
+    for (const width of [320, 375]) {
+        await page.setViewportSize({ width, height: 812 });
+        assert(await menu.isHidden() && await select.isVisible());
+        assert(await page.locator('#screen-card-message').evaluate(card => {
+            const text = card.querySelector('textarea').getBoundingClientRect();
+            const link = card.querySelector('input[readonly]');
+            const label = link.labels[0].getBoundingClientRect();
+            const copy = link.closest('td').querySelector('button').getBoundingClientRect();
+            return text.bottom <= label.top && label.bottom <= copy.top && copy.bottom <= card.getBoundingClientRect().bottom
+                && copy.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth;
+        }), 'message and link controls overlap or overflow at ' + width);
+    }
+    await select.selectOption('problem-list');
+    await page.locator('#screen-card-problem-list').waitFor();
+    await page.goBack();
+    await page.locator('#screen-card-message').waitFor();
+    await page.goForward();
+    await page.locator('#screen-card-problem-list').waitFor();
+    await page.setViewportSize({ width: 1280, height: 480 });
+    assert(await menu.isHidden() && await select.isVisible());
+    assert.equal(await select.inputValue(), 'problem-list');
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await menu.locator('a[aria-current][href="#screen-problem-list"]').waitFor();
+    await page.goto(base + '/screens?theme=dark#screen-devices');
+    await page.waitForFunction(() => {
+        const box = document.querySelector('#screen-connect').getBoundingClientRect();
+        return box.top >= 0 && box.bottom <= innerHeight;
+    });
+    assert(page.url().endsWith('/screens?theme=dark#screen-devices'));
+    await menu.getByRole('link', { name: '实时榜单' }).click();
+    assert(page.url().endsWith('/screens?theme=dark#screen-scoreboard'));
+}
+
 async function screens(page, base) {
     await page.goto(base + '/screens#screen-countdown');
+    assert.equal(await page.locator('footer a[href*="/licenses/"]').count(), 0);
     await page.getByLabel('倒计时到').selectOption('custom');
     const time = page.locator('#screen-card-countdown input[type=datetime-local]');
     await time.clear();
@@ -75,6 +200,13 @@ async function screens(page, base) {
     await page.getByLabel('公告文字').fill('独立保存测试');
     await page.locator('#screen-card-message').getByRole('button', { name: '预览' }).click();
     await page.locator('#screen-preview[open]').waitFor();
+    for (const [width, height] of [[1272, 716], [320, 690], [844, 390]]) {
+        await page.setViewportSize({ width, height });
+        const frame = await page.locator('#screen-preview-frame').boundingBox();
+        assert(Math.abs(frame.height - frame.width * 9 / 16) < 1, 'distorted screen preview at ' + width);
+        assert(frame.x >= 0 && frame.y >= 0 && frame.x + frame.width <= width && frame.y + frame.height <= height);
+    }
+    await page.setViewportSize({ width: 375, height: 812 });
     const result = await (await response).json();
     assert.equal(result.config.items.message.text, '独立保存测试');
     assert.notEqual(result.config.items.countdown.target, 'custom');
@@ -136,6 +268,7 @@ async function riskActions(page, base) {
 async function settings(page, base, update) {
     await update('board', { publicAccess: false, ccsApi: false, podiumEnabled: false });
     await page.goto(base + '/xcpcio-settings#ranking');
+    assert.equal(await page.locator('#xp-reason').count(), 0);
     const field = label => page.locator('#xp-default-award-options').getByLabel(label, { exact: true });
     await field('奖杯').check();
     await field('奖杯名称').clear();
@@ -283,7 +416,7 @@ async function operations(page, base, update) {
     await page.getByText('滚榜准备', { exact: true }).waitFor();
     const category = id => page.locator('#control-nav a[href="#' + id + '"]').click();
     await category('rules');
-    await page.locator('#control-reason').fill('检查并发修改');
+    assert.equal(await page.locator('#control-reason').count(), 0);
     const field = page.getByLabel('自动解封条件', { exact: true });
     const status = page.locator('#control-status');
     const url = base + '/control?phase=before';
@@ -296,7 +429,7 @@ async function operations(page, base, update) {
     await status.filter({ hasText: '已保存' }).waitFor();
     assert.equal(await field.inputValue(), 'reviewed');
     await category('history');
-    await page.locator('.control-history summary').filter({ hasText: '检查并发修改' }).click();
+    await page.locator('.control-history summary').filter({ hasText: '工作台快捷设置' }).first().click();
     await page.locator('.control-diff b').filter({ hasText: '自动解封条件' }).waitFor();
     await category('rules');
     await update('board', { unfreezePolicy: 'scheduled' });
@@ -347,7 +480,7 @@ export async function workspaceEdits(browser, base) {
     });
     const errors = [];
     try {
-        for (const check of [resolver, screens, settings, drafts, media, results, control, operations, riskActions]) {
+        for (const check of [sidebars, resolver, screenPicker, screens, settings, drafts, media, results, control, operations, riskActions]) {
             const page = await context.newPage();
             page.on('pageerror', error => errors.push(check.name + ': ' + error.message));
             try {

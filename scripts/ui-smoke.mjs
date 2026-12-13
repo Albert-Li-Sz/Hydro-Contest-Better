@@ -20,7 +20,7 @@ import { venueOps } from './venue-ops-check.mjs';
 import { resolverCcpcoj } from './resolver-ccpcoj-check.mjs';
 import { resolverAudience } from './resolver-audience-check.mjs';
 import { workspaceEdits } from './workspace-edits-check.mjs';
-import { liveOverlays } from './live-overlays-check.mjs';
+import { liveOverlays, liveOverview, liveResync } from './live-overlays-check.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const contest = '/contest/demo';
@@ -1074,6 +1074,8 @@ try {
     if (!mode || mode === 'resolver') console.log('Resolver audience', JSON.stringify(await resolverAudience(browser, base)));
     if (!mode || mode === 'live' || mode === 'director') await directorNavigation(browser, base);
     if (!mode || mode === 'live' || mode === 'live-clock') await liveClockFit(browser, base);
+    if (!mode || mode === 'live' || mode === 'live-overview') await liveOverview(browser, base, contest);
+    if (!mode || mode === 'live' || mode === 'live-sync') await liveResync(browser, base, contest);
     if (!mode || mode === 'live') { await broadcastStyles(browser, base); await liveOverlays(browser, base, contest); }
     if (!mode || mode === 'interactions' || mode === 'recording') await interactions(browser, base);
     if (!mode || mode === 'ceremony') await closingCeremony(browser, base);

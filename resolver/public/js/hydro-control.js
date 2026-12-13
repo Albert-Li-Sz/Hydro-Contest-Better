@@ -4,12 +4,15 @@ import { checks, historyPanel, stageOf } from './hydro-control-review.js';
 import { venueClock } from './venue-time.js';
 import { listTable } from './hydro-workspace-table.js';
 import { helpTip } from './hydro-ui.js';
+import { setupSidebar } from './hydro-sidebar.js';
 import { mountRecordingSettings } from './hydro-recordings.js';
 import { $, el, formatTime, get, notify, openDialog, post, runtime } from './hydro-manage-common.js';
 
 const status = $('control-status');
 const focusLabel = node => node?.getAttribute('aria-label') || node?.closest('label')?.textContent;
 const root = $('manage-root');
+const nav = $('control-nav');
+const positionSidebar = setupSidebar(nav);
 const recording = $('control-recording');
 let recordingMounted = false;
 recording.addEventListener('xcpcio-recording-saved', event => {
@@ -18,7 +21,7 @@ recording.addEventListener('xcpcio-recording-saved', event => {
 const phases = { before: ['未开始', ''], running: ['进行中', 'manage-tag--ok'], frozen: ['封榜中', 'manage-tag--warn'], sealed: ['已结束 · 封榜中', 'manage-tag--warn'], ended: ['已结束', ''] };
 let data = null;
 
-const retry = $('control-retry'), reload = $('control-reload'), reason = $('control-reason');
+const retry = $('control-retry'), reload = $('control-reload');
 const savebar = $('control-savebar');
 let failed = null, saving = false, loading = 0;
 $('control-back').href = runtime.base.split('?')[0].replace(/\/control$/, '');
@@ -49,18 +52,16 @@ async function save(operation, payload, message = '已保存') {
     root.setAttribute('aria-busy', 'true');
     retry.hidden = reload.hidden = true;
     savebar.hidden = false;
-    reason.disabled = true;
     notify(status, '保存中…');
     try {
-        await post(operation, { ...payload, _versions: data.versions, _reason: reason.value });
-        reason.value = '';
+        await post(operation, { ...payload, _versions: data.versions });
         await load(message);
     } catch (error) {
         failed = { operation, payload, message };
         retry.hidden = reload.hidden = false;
         notify(status, '保存失败，输入已保留。' + error.message, true);
     } finally {
-        saving = reason.disabled = false;
+        saving = false;
         root.inert = !!failed;
         root.removeAttribute('aria-busy');
         if (failed) retry.focus({ preventScroll: true });
@@ -318,7 +319,7 @@ function render() {
     if (!data) return;
     const available = sections.filter(([key]) => key === 'recording' ? data.links.capture : key !== 'media' || data.links.live || data.reactions || data.links.capture);
     const [key, , content] = available.find(([id]) => '#' + id === location.hash) || available[0];
-    const nav = $('control-nav');
+    const previous = nav.querySelector('[aria-current]');
     if (!nav.childElementCount) {
         nav.replaceChildren(...available.map(([id, label]) => el('li', { class: 'menu__item' },
             el('a', { class: 'menu__link', href: '#' + id, text: label }))));
@@ -330,7 +331,7 @@ function render() {
     }
     $('control-phase').replaceChildren(contestBlock());
     const quick = ['rules', 'awards', 'access', 'venue', 'media'].includes(key);
-    $('control-reason-field').hidden = $('control-save-hint').hidden = !quick;
+    $('control-save-hint').hidden = !quick;
     savebar.hidden = !quick && status.hidden;
     root.hidden = key === 'recording';
     recording.hidden = !root.hidden;
@@ -342,11 +343,13 @@ function render() {
     } else {
         root.replaceChildren(...content(data).filter(Boolean));
     }
+    const current = nav.querySelector('[aria-current]');
+    if (previous !== current) positionSidebar(current, root.hidden ? recording : root);
 }
 
 addEventListener('hashchange', () => {
     if (failed || saving) {
-        const active = $('control-nav').querySelector('[aria-current]');
+        const active = nav.querySelector('[aria-current]');
         if (active) history.replaceState(null, '', active.href);
         if (failed) retry.focus();
         return;

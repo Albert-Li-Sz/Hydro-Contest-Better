@@ -4,6 +4,7 @@ import { balloonUnset, identityBoard, medalPool, problemColorOrNull, schoolGroup
 import type { BoardSettings } from '../settings';
 import { awardsFor, medalCounts, type MedalPool } from '../settings';
 import { resolverAssetBase } from '../resolver-data';
+import { alphabeticId } from '../submit';
 import type {
     AwardChain, ContestInfo, ContestStatus, GroupInfo, MediaType, OrganizationInfo, ProblemInfo, RunInfo, RunResult, TeamInfo, Verdict,
 } from './types';
@@ -127,7 +128,7 @@ export function buildContestInfo(source: LiveSource, { fallbackOrganizationLogo 
         ? data.hiddenFrom : undefined;
     const problems: ProblemInfo[] = Array.from({ length: data.contest.problem_quantity }, (_, index) => {
         const anonymous = hiddenFrom !== undefined && index >= hiddenFrom;
-        const letter = anonymous ? '' : (data.contest.problem_id as string[])[index];
+        const letter = anonymous ? '' : (data.contest.problem_id as string[] | undefined)?.[index] ?? alphabeticId(index);
         const balloon = anonymous ? undefined : (data.contest.balloon_color as { background_color?: string; hydro_unset?: boolean }[] | undefined)?.[index];
         const color = !balloon || balloonUnset(balloon) ? null : problemColorOrNull(balloon.background_color);
         return {

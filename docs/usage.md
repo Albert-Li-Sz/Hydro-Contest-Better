@@ -118,14 +118,14 @@ v1.2.0 取消了颁奖幻灯片和诚信复核，包括幻灯片播放与 PowerP
 
 ### 手动安装
 
-已有安装请按下节「脚本安装与升级」在新目录解压 v1.5.0，运行新包中的 `install.sh upgrade`。重启后刷新比赛页面和滚榜主持端。本版沿用媒体机 v1.4.3 和原有连接码。[媒体机部署步骤](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#operate)
+已有安装请按下节「脚本安装与升级」在新目录解压 v1.5.1，运行新包中的 `install.sh upgrade`。重启后刷新比赛页面和滚榜主持端。本版沿用媒体机 v1.4.3 和原有连接码。[媒体机部署步骤](https://albert-li-sz.github.io/Hydro-Contest-Better/media-worker.html#operate)
 
-从 v1.5.0 发布页下载 `hydro-scoreboard-xcpcio-plus-1.5.0.tgz` 和同名 `.sha256` 文件，放入同一个目录。首次安装按以下步骤校验、解压、注册 addon 并重启服务。[v1.5.0 发布页](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.5.0)
+从 v1.5.1 发布页下载 `hydro-scoreboard-xcpcio-plus-1.5.1.tgz` 和同名 `.sha256` 文件，放入同一个目录。首次安装按以下步骤校验、解压、注册 addon 并重启服务。[v1.5.1 发布页](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.5.1)
 
 ```bash
-sha256sum -c hydro-scoreboard-xcpcio-plus-1.5.0.tgz.sha256
+sha256sum -c hydro-scoreboard-xcpcio-plus-1.5.1.tgz.sha256
 mkdir -p "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
-tar -xzf hydro-scoreboard-xcpcio-plus-1.5.0.tgz \
+tar -xzf hydro-scoreboard-xcpcio-plus-1.5.1.tgz \
   -C "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus" --strip-components=1
 hydrooj addon add "$HOME/.hydro/addons/hydro-scoreboard-xcpcio-plus"
 pm2 restart hydrooj
@@ -138,12 +138,12 @@ pm2 restart hydrooj
 在新的临时目录中校验并解压安装包。
 
 ```bash
-sha256sum -c hydro-scoreboard-xcpcio-plus-1.5.0.tgz.sha256
-mkdir -p xcpcio-v1.5.0
-tar -xzf hydro-scoreboard-xcpcio-plus-1.5.0.tgz -C xcpcio-v1.5.0
+sha256sum -c hydro-scoreboard-xcpcio-plus-1.5.1.tgz.sha256
+mkdir -p xcpcio-v1.5.1
+tar -xzf hydro-scoreboard-xcpcio-plus-1.5.1.tgz -C xcpcio-v1.5.1
 ```
 
-首次安装运行 `bash xcpcio-v1.5.0/package/install.sh install`。升级已有安装运行 `bash xcpcio-v1.5.0/package/install.sh upgrade`。
+首次安装运行 `bash xcpcio-v1.5.1/package/install.sh install`。升级已有安装运行 `bash xcpcio-v1.5.1/package/install.sh upgrade`。
 
 脚本先检查完整资源并准备新目录，再备份旧目录和 addon 列表、注册新路径，最后重启 Hydro。旧版通过 `yarn global add` 安装时，脚本会将包名注册迁移到目录注册；也会解除同名插件旧目录的注册。原来由包管理器安装的文件仍由该包管理器管理。
 
@@ -254,7 +254,7 @@ profileFields:
 
 「赛制与计分」中的「结束后自动解封（分钟）」留空表示手动解封，填 0 从比赛结束时开始检查，填 30 从结束半小时后开始检查。默认到时直接解封，也可以等待全部评测完成，或同时等待解除所有暂缓公布。未满足条件时后台会再次检查。修改比赛结束时间后会重新计算预计时刻。比赛结束后，负责人仍可手动解除封榜。解封会公开最终成绩并触发成绩快照。
 
-修改设置前可填写操作原因。若保存失败，请先核对提示和保留的输入。网络恢复后可重试。若提示其他管理员已经修改设置，先记下自己的改动，再重新加载并核对冲突字段。应用赛制时，若气球规则保存失败，系统会尝试回退刚写入的榜单设置。若同时有人再次修改榜单，系统会保留后续修改并提示人工核对。
+系统会自动记录配置变更。若保存失败，请先核对提示和保留的输入。网络恢复后可重试。若提示其他管理员已经修改设置，先记下自己的改动，再重新加载并核对冲突字段。应用赛制时，若气球规则保存失败，系统会尝试回退刚写入的榜单设置。若同时有人再次修改榜单，系统会保留后续修改并提示人工核对。
 
 ## 规则
 
@@ -485,9 +485,11 @@ pnpm preview
 
 比赛所有者和有“编辑比赛”权限的管理员可在比赛侧边栏的“大屏画面与链接”进入管理页（`/contest/<比赛ID>/screens`）。
 
-管理页右侧按用途列出全部画面。点击画面后，左侧显示设置、投屏链接、“复制链接”、“预览”和“新窗口打开”。设置修改后自动保存，预览总是显示最新设置。画面语言和作废链接操作作用于全部画面；海报选择图片后直接上传。
+在页首的五组画面中点选要投屏的内容。手机和较矮的窗口使用「选择画面」下拉框。下方会显示所选画面的名称和设置。修改会自动保存，海报选好图片后直接上传。
 
-![从右侧选择「文字公告」，在左侧填写要投到现场大屏的公告文字](images/manual/screens-message-settings.jpg)
+点「预览」查看 16∶9 的投屏效果。要在另一台电脑上投屏，点地址旁的「复制链接」。要在本机打开画面，点「新窗口打开」。画面语言和作废链接操作作用于全部画面。
+
+![在「常用」中选择「文字公告」，在下方填写要投到现场大屏的公告文字](images/manual/screens-message-settings.jpg)
 
 | 画面 | 可设置项 |
 | --- | --- |
@@ -745,7 +747,7 @@ Hydro 的系统管理员（`PRIV_EDIT_SYSTEM`）可在控制面板（`/manage`�
 
 ![常用命令分类中的交题、查询与打印示例](images/manual/submit-commands.jpg)
 
-管理员也可从本版发布页下载六个平台的独立交题程序和 SHA-256 清单。分发独立程序时，在 `install --server` 后填写比赛域的完整地址，例如 `https://oj.example.edu/d/contest`。从比赛题目页下载的 ZIP 已带该地址。[v1.5.0 发布附件](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.5.0)
+管理员也可从本版发布页下载六个平台的独立交题程序和 SHA-256 清单。分发独立程序时，在 `install --server` 后填写比赛域的完整地址，例如 `https://oj.example.edu/d/contest`。从比赛题目页下载的 ZIP 已带该地址。[v1.5.1 发布附件](https://github.com/Albert-Li-Sz/Hydro-Contest-Better/releases/tag/v1.5.1)
 
 ```sh
 submit info
@@ -766,7 +768,7 @@ submit print a.cpp
 **连接一台打印电脑**
 
 1. 在本页“添加打印服务器”，填写名称（如“打印室 A 区”），点击“添加并生成连接信息”，复制以 `hydro-print:` 开头的连接信息。连接信息包含访问密钥，只在生成时显示；忘记时点击“连接信息”重新生成，原来的连接随即失效。
-2. 在打印电脑上下载对应系统的打印客户端。可选本页「打印客户端」中的链接，或 v1.5.0 发布附件中的 `hydro-print-client-*`。随本版分发的打印客户端版本为 1.0.0。按系统运行对应的程序。
+2. 在打印电脑上下载对应系统的打印客户端。可选本页「打印客户端」中的链接，或 v1.5.1 发布附件中的 `hydro-print-client-*`。随本版分发的打印客户端版本为 1.0.0。按系统运行对应的程序。
    - Windows：双击 `hydro-print-client-windows-amd64.exe`（ARM 电脑用 `arm64`）。未签名的程序首次运行时若出现 SmartScreen 提示，点击“更多信息 → 仍要运行”；
    - macOS：在终端执行 `chmod +x hydro-print-client-darwin-arm64 && xattr -d com.apple.quarantine hydro-print-client-darwin-arm64`（Intel 电脑用 `amd64`），然后 `./hydro-print-client-darwin-arm64`；
    - Linux：`chmod +x hydro-print-client-linux-amd64 && ./hydro-print-client-linux-amd64`，需要系统已安装 CUPS（提供 `lp`、`lpstat`）。
@@ -915,7 +917,10 @@ Windows 可在 Docker Desktop 中运行同一 Compose 配置。赛场无法访�
 - 排名、奖牌和一血与增强榜、滚榜、大屏、CCS API 使用同一套规则：罚时与同分比较遵循比赛配置的 Hydro（按秒）、ICPC 区域赛（按分钟 + 末题通过时间）或 CCPC（按分钟）规则，每次错误加 20 分钟，编译错误、格式错误和取消的提交不计罚时；开启 CCPC 封榜前隐藏题号模式时，未公开槽位的字母题号、气球色、首解快报与单题战况自动隐藏，待公开或封榜后恢复。打星选手显示为 `*`，不参与排名和奖牌。
 - 奖牌（金银铜）和一血使用主榜的奖项设置：开启“同分同奖”时并列队伍得到同一奖牌，否则按名次顺序发放；只有通过至少一题的正式队伍获奖。一血为各题最早通过的提交，同一时刻通过的都算，打星选手按设置决定是否计入。分榜对应 ICPC Live 的分组，可在 Scoreboard 中选择只显示某个分榜；与增强榜的分榜视图一样，这时显示的是分榜内的名次和该分榜自己的奖牌设置。
 - 乐观榜和悲观榜分别把待定提交视为通过和错误，用于封榜后的悬念展示。
-- 赛况总览是给观众看的整体情况，参照“赛况总览”页面：比赛时钟与进度、参赛队伍和学校数、提交与通过数、通过率、已过题队伍，正式队伍排名前列，各题通过队数、通过率与一血，学校情况，最近通过，累计提交与通过曲线、过题数分布和评测结果。它在导播台 Controls 的“赛况总览”中显示或隐藏，可设置画面语言（中文或 English）、标题、排名显示队数，以及排名、题目、学校、最近通过和图表各部分是否显示；画面位于榜单的位置，右侧的评测队列仍可同时显示。数据与公开榜一致：封榜后只统计封榜前的结果，并显示封榜后的提交数；赛中即可查看已公开提交的具体判题分布；比赛开始前只显示倒计时。与管理员的“赛况总览”页面不同，这里不显示系统负载。
+- 在导播台 Controls 中打开**赛况总览**，可选择中文或 English，修改标题、排名显示队数，分别开关排名、题目、学校、最近通过和图表。总览占用榜单位置，可以同时展示右侧评测队列。赛前只显示倒计时，开赛后展示比赛进度、参赛队伍和学校数、提交与通过数、通过率、已过题队伍、正式队伍排名以及评测结果。封榜后按公开榜统计，另列封榜后的提交数。
+- **题目**按画面剩余空间排布。默认 1920×1080 画面开启全部面板和一血时，14 题以内可同屏显示。题目更多时分成大小相近的几页，每 10 秒轮换一次，右上角显示页码。例如 26 题分两页，每页 13 题。预览和 OBS 按同一比赛时钟翻页，刷新、重连和新提交不会重置轮播。过题数分布会合并相邻区间，零题队伍始终单列。
+- 总览中的一血标记跟随主榜设置。CCPC 模式下只展示已经公开的题号和对应统计，最近通过中的匿名题显示为 `?`。导播台重连后会自动读取当前上屏状态。
+- 预览和 OBS 浏览器来源小于 1920×1080 时，画面等比缩小，内部布局保持一致。导播台的预览浮窗会随窗口缩小并留出顶部工具栏。窄屏可用工具栏上的预览图标关闭浮窗，用导航菜单切换页面。
 - 导播台的三个直播组件默认关闭，可分别上屏。**首解快报**自动播报新首解的题号、队名和用时，同秒并列一并展示，重测后更正或撤回。首解快报和单题战况跟随导播榜单选中的主榜或分榜。首解与打星资格取自该榜的奖项设置，切换分榜时从当前结果开始监听。**奖牌线追踪**可选主榜或分榜，显示所选奖牌线内外的队伍、解题数和罚时差。**单题战况**按题目显示尝试队数、通过队数、结果分布和最近四次提交。三个组件共用公开画面与封榜规则。
 - **统计**保留原版图表的队伍数，图例另列每种判题的提交次数。导播在解说列表中选中某次提交后，所有进程上的公开队列同步显示其机位画面，到期或手动撤下时一并消失。
 - 首解快报使用原版队列的标题、题目色和首解闪光，奖牌线使用原版榜单的名次行与奖牌色，单题战况使用原版统计标题与判题块。画面沿用 ICPC Live 的字体、颜色、位置配置及转场。与队伍机位组合时，下方两个组件会给队伍时间线留出空间。

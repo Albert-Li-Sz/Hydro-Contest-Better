@@ -129,8 +129,6 @@ if (root) {
     const autoUnfreeze = document.getElementById('xp-auto-unfreeze');
     const policy = document.getElementById('xp-unfreeze-policy');
     policy.value = settings.unfreezePolicy || 'scheduled';
-    const reason = document.getElementById('xp-reason');
-    reason.value = settings.reason || '';
     autoUnfreeze.value = settings.autoUnfreezeMinutes ?? '';
     const ignoreAfterAccept = document.getElementById('xp-ignore-after-accept');
     const boardMode = settings.ccpcBoard || { enabled: false, revealBasis: 'count', reveal: 50, revealPercent: 20 };
@@ -808,7 +806,7 @@ if (root) {
         submitting = true;
         const payload = document.getElementById('xp-payload');
         payload.value = JSON.stringify({
-            baseVersion: data.baseVersion, versions: data.versions, reason: reason.value, unfreezePolicy: policy.value,
+            baseVersion: data.baseVersion, versions: data.versions, unfreezePolicy: policy.value,
             medals: Object.fromEntries(medals.map((key) => [key, Number(root.querySelector(`[data-medal="${key}"]`).value)])),
             ...defaultMedalRule(),
             tieBreak: tieBreak.value,

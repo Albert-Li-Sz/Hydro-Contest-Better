@@ -128,7 +128,7 @@
 .xcpcio-control .control-check { display: inline-flex; gap: .4rem; align-items: center; }
 .xcpcio-control .control-check input { margin: 0; }
 .xcpcio-control #control-status { margin-inline-start: .5em; }
-@media (max-width: 639px) {
+@media (max-width: 599px) {
     .xcpcio-control { display: flex; flex-direction: column; }
     .xcpcio-control aside { order: -1; }
     .xcpcio-control .menu { display: flex; flex-wrap: wrap; }
@@ -150,13 +150,11 @@
 .xcpcio-control #control-back { margin: 0 0 0 auto; }
 .xcpcio-control #control-savebar { position: sticky; bottom: 0; z-index: 6; box-shadow: 0 -2px 9px #0001; }
 .xcpcio-control #control-savebar .control-row { align-items: center; margin-bottom: 0; padding-block: .75rem; }
-.xcpcio-control #control-savebar :is(.button, .textbox, .help-text) { margin: 0; }
-.xcpcio-control #control-reason-field:not([hidden]) { display: flex; gap: .5rem; align-items: center; max-width: 100%; white-space: nowrap; }
-.xcpcio-control #control-reason { width: 15em; min-width: 0; }
+.xcpcio-control #control-savebar :is(.button, .help-text) { margin: 0; }
 .xcpcio-control #control-status { overflow-wrap: anywhere; }
 .xcpcio-control #control-nav a[aria-current] { font-weight: 600; }
 .xcpcio-control #control-nav { margin: 0; }
-@media (max-width: 640px) {
+@media (max-width: 599px) {
     .xcpcio-control #control-nav { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); }
     .xcpcio-control #control-nav .menu__link { text-align: center; font-size: 13px; padding: .6rem .1rem; white-space: normal; line-height: 1.4; }
     .xcpcio-control .control-row > *, .xcpcio-control .control-field, .xcpcio-control .control-field select { min-width: 0; max-width: 100%; }

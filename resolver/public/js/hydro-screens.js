@@ -1,5 +1,6 @@
 import { detailTable, fieldCells } from './hydro-workspace-table.js';
-// Hydro big-screen administration page: pick a screen in the side menu, then edit its settings and link.
+import { screenIcon } from './hydro-screen-icons.js';
+// Hydro big-screen administration page. Both pickers control the same editor.
 const runtime = JSON.parse(document.getElementById('screens-runtime').textContent);
 const $ = (id) => document.getElementById(id);
 const message = $('message');
@@ -242,13 +243,17 @@ function card(type) {
     const link = el('input', { class: 'textbox', readonly: '', 'aria-label': `${runtime.labels[type]}链接` });
     link.value = linkFor(type);
     link.dataset.type = type;
-    const copy = el('button', { class: 'button', type: 'button', text: '复制链接' });
+    const copyLabel = el('span', { 'aria-live': 'polite', text: '复制链接' });
+    const copy = el('button', { class: 'button', type: 'button' }, screenIcon('copy'), copyLabel);
+    let copyTimer;
     copy.addEventListener('click', async () => {
         if (!await save(type)) return;
-        try { await navigator.clipboard.writeText(link.value); copy.textContent = '已复制'; } catch { link.select(); copy.textContent = '请手动复制'; }
-        setTimeout(() => { copy.textContent = '复制链接'; }, 2000);
+        try { await navigator.clipboard.writeText(link.value); copyLabel.textContent = '已复制'; }
+        catch { link.select(); copyLabel.textContent = '请手动复制'; }
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => { copyLabel.textContent = '复制链接'; }, 2000);
     });
-    const open = el('a', { class: 'button', target: '_blank', rel: 'noopener', text: '新窗口打开', href: link.value });
+    const open = el('a', { class: 'button', target: '_blank', rel: 'noopener', href: link.value }, screenIcon('open'), '新窗口打开');
     open.dataset.type = type;
     open.addEventListener('click', async (event) => {
         if (invalidCards.has(type)) { event.preventDefault(); focusInvalid(type); return; }
@@ -262,7 +267,7 @@ function card(type) {
         }
         else tab?.close();
     });
-    const preview = el('button', { class: 'button', type: 'button', text: '预览' });
+    const preview = el('button', { class: 'button primary', type: 'button' }, screenIcon('preview'), '预览');
     preview.addEventListener('click', async () => {
         clearTimeout(saveTimer);
         if (!await save(type)) return;
@@ -272,12 +277,13 @@ function card(type) {
     });
     const body = el('div', { class: 'section__body' });
     if (type === 'poster') fields.push(['海报', posterControls(item)]);
-    fields.push(fieldCells('画面链接', link));
+    fields.push(fieldCells('画面链接', link, el('div', { class: 'screen-link' }, link, copy)));
     body.append(detailTable(fields, runtime.labels[type]));
     // Not the hash's id: a matching id would make the browser jump to the card on every load.
     return el('section', { class: 'section visible screen-card', id: `screen-card-${type}`, 'data-type': type, hidden: '' },
-        el('div', { class: 'section__header' }, el('h2', { class: 'section__title', text: runtime.labels[type] })), body,
-        el('footer', { class: 'section__footer screen-link' }, copy, preview, open));
+        el('div', { class: 'section__header screen-heading' },
+            el('h2', { class: 'section__title' }, screenIcon(type), runtime.labels[type]),
+            el('div', { class: 'screen-actions' }, preview, open)), body);
 }
 
 async function request(body) {
@@ -295,25 +301,28 @@ function showError(error) {
 }
 
 $('contest-title').textContent = runtime.title;
+$('hydro-screens').querySelectorAll('[data-screen-icon]').forEach(node => node.prepend(screenIcon(node.dataset.screenIcon)));
 $('back-link').href = runtime.contestUrl;
 $('locale').value = config.locale;
 $('locale').addEventListener('change', () => { config.locale = $('locale').value; changed(); });
 $('screen-panel').append(...runtime.types.map(card));
 
-// Side menu: one entry per screen; the chosen screen's settings show on the left.
+// Both layouts use the same groups and fragment links, without rebuilding edited fields.
 const menuLinks = new Map();
 for (const [label, types] of runtime.categories) {
-    $('screen-menu').append(el('li', { class: 'screens-menu-category', text: label }));
+    const items = el('div', { class: 'screen-options' });
+    $('screen-menu').append(el('div', { class: 'screen-group', role: 'group', 'aria-label': label },
+        el('strong', { text: label, 'aria-hidden': 'true' }), items));
     const choices = el('optgroup', { label });
     $('screen-type').append(choices);
     for (const type of types) {
-        const link = el('a', { class: 'menu__link', href: `#screen-${type}`, text: runtime.labels[type] });
+        const link = el('a', { class: 'menu__link', href: `#screen-${type}` }, screenIcon(type), runtime.labels[type]);
         choices.append(new Option(runtime.labels[type], type));
-        $('screen-menu').append(el('li', { class: 'menu__item' }, link));
+        items.append(link);
         menuLinks.set(type, link);
     }
 }
-function choose(type, focus = false) {
+function choose(type) {
     if (!runtime.types.includes(type)) type = runtime.types[0];
     for (const section of $('screen-panel').children) section.hidden = section.dataset.type !== type;
     for (const [key, link] of menuLinks) {
@@ -321,33 +330,26 @@ function choose(type, focus = false) {
         if (key === type) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
     }
     $('screen-type').value = type;
-    $('screen-card-' + type).querySelector('footer').append($('screen-feedback'));
+    $('screen-card-' + type).querySelector('.section__body').append($('screen-feedback'));
     if (invalidCards.size) validateCards();
     if (type === 'resolver') refreshSessions();
-    if (location.hash !== `#screen-${type}`) history.replaceState(null, '', `#screen-${type}`);
-    if (focus && matchMedia('(max-width: 1024px)').matches) $('screen-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    // Keep the chosen entry visible inside the (scrolling) side menu without moving the page.
-    const menu = $('screen-menu');
-    const active = menuLinks.get(type);
-    if (active && menu.scrollHeight > menu.clientHeight) {
-        const top = active.offsetTop - menu.offsetTop;
-        if (top < menu.scrollTop || top + active.offsetHeight > menu.scrollTop + menu.clientHeight) menu.scrollTop = Math.max(0, top - menu.clientHeight / 3);
-    }
 }
-if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-function followScreenLink(focus = false) {
+function followScreenLink() {
     if (location.hash === '#screen-devices') {
-        if (![...menuLinks.values()].some(node => node.hasAttribute('aria-current'))) {
-            choose(runtime.types[0]);
-            history.replaceState(null, '', '#screen-devices');
-        }
+        if (!document.querySelector('#screen-menu [aria-current]')) choose(runtime.types[0]);
         $('screen-devices').scrollIntoView({ block: 'start' });
         return;
     }
-    choose(location.hash.replace(/^#screen-/, ''), focus);
+    const type = location.hash.replace(/^#screen-/, '');
+    choose(type);
+    const hash = '#screen-' + $('screen-type').value;
+    if (location.hash !== hash) history.replaceState(history.state, '', hash);
 }
+// Keep the query and native history when jumping to devices. Hydro otherwise
+// replaces this anchor click with a pushState that discards the query.
+$('screen-picker').querySelector('a[href="#screen-devices"]').addEventListener('click', event => event.stopPropagation());
 followScreenLink();
-addEventListener('hashchange', () => followScreenLink(true));
+addEventListener('hashchange', followScreenLink);
 $('screen-type').addEventListener('change', () => { location.hash = 'screen-' + $('screen-type').value; });
 $('reset-token').addEventListener('click', () => {
     $('reset-confirm').returnValue = '';

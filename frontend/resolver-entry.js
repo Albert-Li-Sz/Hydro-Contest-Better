@@ -7,6 +7,8 @@ function entries(url, { live = true, capture = false }) {
         li.id = 'xcpcio-' + id + '-entry';
         const link = document.createElement('a');
         link.className = 'menu__link';
+        // Hydro's nested menu padding and hover border must fit inside the sidebar.
+        link.style.boxSizing = 'border-box';
         link.href = base + '/' + path;
         link.setAttribute('data-no-instant', '');
         const icon = document.createElement('span');
@@ -22,6 +24,7 @@ function entries(url, { live = true, capture = false }) {
         const details = document.createElement('details');
         const summary = document.createElement('summary');
         summary.className = 'menu__link';
+        summary.style.boxSizing = 'border-box';
         summary.style.display = 'list-item';
         summary.style.listStylePosition = 'inside';
         summary.textContent = title;

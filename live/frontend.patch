@@ -1130,7 +1130,7 @@ index f265976..4089303 100644
          </BrowserRouter>
      );
 diff --git a/src/frontend/admin-overlay/src/AppNav.tsx b/src/frontend/admin-overlay/src/AppNav.tsx
-index cf11d90..18cac82 100644
+index cf11d90..ae55379 100644
 --- a/src/frontend/admin-overlay/src/AppNav.tsx
 +++ b/src/frontend/admin-overlay/src/AppNav.tsx
 @@ -12,10 +12,12 @@ import {
@@ -1144,10 +1144,19 @@ index cf11d90..18cac82 100644
 +import { LanguageSwitch, MenuItem as AdminMenuItem } from "admin-home-page";
  import { getAdminOverlayMenuItems } from "./navigation";
 +import { t } from "shared-code/i18n";
- 
+
  interface ResponsiveAppBarProps {
      showOrHideOverlayPreview: () => void;
-@@ -67,16 +69,16 @@ function ResponsiveAppBar({
+@@ -28,6 +30,8 @@ function ResponsiveAppBar({
+     onDrawerToggle,
+     hiddenPageNames,
+ }: ResponsiveAppBarProps): React.ReactElement {
++    // The director has ten translated tabs. Use the existing compact menu until they fit.
++    const wide = "@media (min-width: 1280px)";
+     const navigate = useNavigate();
+     const [anchorElNav, setAnchorElNav] = useState<HTMLElement | null>(null);
+     const [pages, setPages] = useState<AdminMenuItem[]>([]);
+@@ -67,16 +71,16 @@ function ResponsiveAppBar({
          <Button
              key={page.path}
              onClick={() => handleNavigate(page.path)}
@@ -1158,7 +1167,7 @@ index cf11d90..18cac82 100644
 +            {page.name === "Backend Log" ? <NotesIcon titleAccess={t("Backend Log")} /> : t(page.name)}
          </Button>
      );
- 
+
      const renderMenuItem = (page: AdminMenuItem) => (
          <MenuItem key={page.path} onClick={() => handleNavigate(page.path)}>
              <Typography textAlign="center" color="black">
@@ -1167,7 +1176,7 @@ index cf11d90..18cac82 100644
              </Typography>
          </MenuItem>
      );
-@@ -87,7 +89,7 @@ function ResponsiveAppBar({
+@@ -87,7 +91,7 @@ function ResponsiveAppBar({
                  <Toolbar disableGutters>
                      <IconButton
                          size="large"
@@ -1176,7 +1185,13 @@ index cf11d90..18cac82 100644
                          onClick={onDrawerToggle}
                          color="inherit"
                          sx={{ mr: 1 }}
-@@ -102,13 +104,14 @@ function ResponsiveAppBar({
+@@ -97,18 +101,19 @@ function ResponsiveAppBar({
+                     <Box
+                         sx={{
+                             flexGrow: 1,
+-                            display: { xs: "flex", md: "none" },
++                            display: "flex", [wide]: { display: "none" },
+                         }}
                      >
                          <IconButton
                              size="large"
@@ -1193,7 +1208,51 @@ index cf11d90..18cac82 100644
                          </IconButton>
                          <Menu
                              id="menu-appbar"
-@@ -175,11 +178,12 @@ function ResponsiveAppBar({
+@@ -124,7 +129,7 @@ function ResponsiveAppBar({
+                             }}
+                             open={Boolean(anchorElNav)}
+                             onClose={handleCloseNavMenu}
+-                            sx={{ display: { xs: "block", md: "none" } }}
++                            sx={{ display: "block", [wide]: { display: "none" } }}
+                         >
+                             {pages.map((page) => renderMenuItem(page))}
+                         </Menu>
+@@ -137,7 +142,7 @@ function ResponsiveAppBar({
+                         onClick={handleHomeNavigate}
+                         sx={{
+                             flexGrow: 1,
+-                            display: { xs: "flex", md: "none" },
++                            display: "flex", [wide]: { display: "none" },
+                             color: "text.primary",
+                             cursor: "pointer",
+                         }}
+@@ -145,14 +150,14 @@ function ResponsiveAppBar({
+                         ICPC Live 3
+                     </Typography>
+
+-                    <Box sx={{ mr: 2, display: { xs: "none", md: "flex" } }}>
++                    <Box sx={{ mr: 2, display: "none", [wide]: { display: "flex" } }}>
+                         <Typography
+                             variant="h5"
+                             noWrap
+                             onClick={handleHomeNavigate}
+                             sx={{
+                                 mr: 2,
+-                                display: { xs: "none", md: "flex" },
++                                display: "none", [wide]: { display: "flex" },
+                                 color: "text.primary",
+                                 cursor: "pointer",
+                             }}
+@@ -164,7 +169,7 @@ function ResponsiveAppBar({
+                     <Box
+                         sx={{
+                             flexGrow: 1,
+-                            display: { xs: "none", md: "flex" },
++                            display: "none", [wide]: { display: "flex" },
+                         }}
+                     >
+                         {pages.map((page) => renderPageButton(page))}
+@@ -175,11 +180,20 @@ function ResponsiveAppBar({
                                  color: "text.primary",
                                  display: "block",
                              }}
@@ -1203,6 +1262,14 @@ index cf11d90..18cac82 100644
                              <PreviewIcon />
                          </Button>
                      </Box>
++                    <IconButton
++                        sx={{ display: "inline-flex", [wide]: { display: "none" } }}
++                        onClick={showOrHideOverlayPreview}
++                        aria-label={t("Toggle overlay preview")}
++                        color="inherit"
++                    >
++                        <PreviewIcon />
++                    </IconButton>
 +                    <LanguageSwitch />
                  </Toolbar>
              </Container>
@@ -1305,6 +1372,106 @@ index fbfe7b5..18b47fd 100644
                  classes="media-files-uploader"
                  multiple
              />
+diff --git a/src/frontend/admin-overlay/src/components/Overlay.tsx b/src/frontend/admin-overlay/src/components/Overlay.tsx
+index 73a11da..596d21d 100644
+--- a/src/frontend/admin-overlay/src/components/Overlay.tsx
++++ b/src/frontend/admin-overlay/src/components/Overlay.tsx
+@@ -1,11 +1,13 @@
+ import { Paper } from "@mui/material";
+-import React, { useCallback } from "react";
++import React, { useEffect, useState } from "react";
+ import { OVERLAY_LOCATION } from "../config";
+ import { Rnd } from "react-rnd";
+ import { useLocalStorageState } from "../utils";
+
+ const FULL_WIDTH = 1920;
+ const FULL_HEIGHT = 1080;
++const EDGE = 10; // resize handles extend beyond the Paper
++const viewport = () => ({ width: document.documentElement.clientWidth, height: window.innerHeight });
+
+ type OverlayState = {
+     scaleFactor: number;
+@@ -29,40 +31,45 @@ export function Overlay({
+         },
+     );
+
+-    type RndProps = React.ComponentProps<typeof Rnd>;
+-
+-    const onResize = useCallback<NonNullable<RndProps["onResize"]>>(
+-        (_e, _direction, ref) =>
+-            setState({
+-                ...state,
+-                scaleFactor: ref.offsetWidth / FULL_WIDTH,
+-            }),
+-        [setState],
+-    );
+-
+-    const onDrag = useCallback<NonNullable<RndProps["onDrag"]>>(
+-        (_e, ref) =>
+-            setState({
+-                ...state,
+-                offsetX: ref.lastX,
+-                offsetY: ref.lastY,
+-            }),
+-        [setState],
+-    );
++    const [screen, setScreen] = useState(viewport);
++    useEffect(() => {
++        if (!isOverlayPreviewShown) return;
++        const update = () => setScreen(viewport());
++        update();
++        window.addEventListener("resize", update);
++        return () => window.removeEventListener("resize", update);
++    }, [isOverlayPreviewShown]);
+
+     if (!isOverlayPreviewShown) return null;
+
+-    const scaledWidth = FULL_WIDTH * state.scaleFactor;
+-    const scaledHeight = FULL_HEIGHT * state.scaleFactor;
++    // Fit the saved desktop rectangle without overwriting it on rotation or window resize.
++    // Keep the toolbar accessible even when the preview fills the width of the phone.
++    const top = Math.min(86, screen.height / 3);
++    const maxWidth = Math.max(1, screen.width - 2 * EDGE);
++    const maxHeight = Math.max(1, screen.height - top - EDGE);
++    const scale = Math.min(state.scaleFactor || 0.3, maxWidth / FULL_WIDTH, maxHeight / FULL_HEIGHT);
++    const scaledWidth = FULL_WIDTH * scale;
++    const scaledHeight = FULL_HEIGHT * scale;
++    const x = Math.max(EDGE, Math.min(state.offsetX, screen.width - scaledWidth - EDGE));
++    const y = Math.max(top, Math.min(state.offsetY, screen.height - scaledHeight - EDGE));
+
+     return (
+         <Rnd
+-            position={{ x: state.offsetX, y: state.offsetY }}
++            position={{ x, y }}
+             size={{ width: scaledWidth, height: scaledHeight }}
+-            onResize={onResize}
+-            onDrag={onDrag}
++            minWidth={Math.min(160, maxWidth, maxHeight * FULL_WIDTH / FULL_HEIGHT)}
++            maxWidth={maxWidth}
++            maxHeight={maxHeight}
++            onResize={(_event, _direction, ref, _delta, position) => setState({
++                scaleFactor: ref.offsetWidth / FULL_WIDTH,
++                offsetX: position.x,
++                offsetY: position.y,
++            })}
++            onDragStop={(_event, position) => setState({
++                ...state, offsetX: position.x, offsetY: position.y,
++            })}
+             lockAspectRatio
+-            bounds="body"
++            bounds="window"
+         >
+             <Paper
+                 sx={{
+@@ -76,7 +83,7 @@ export function Overlay({
+                     width={FULL_WIDTH}
+                     height={FULL_HEIGHT}
+                     style={{
+-                        transform: `scale(${state.scaleFactor})`,
++                        transform: `scale(${scale})`,
+                         transformOrigin: "top left",
+                         pointerEvents: "none",
+                         border: "none",
 diff --git a/src/frontend/admin-overlay/src/components/Picture.tsx b/src/frontend/admin-overlay/src/components/Picture.tsx
 index 1b636f5..586abe2 100644
 --- a/src/frontend/admin-overlay/src/components/Picture.tsx
@@ -1933,10 +2100,10 @@ index 481e408..4419073 100644
  type TeamMediaSwitcherProps = {
 diff --git a/src/frontend/admin-overlay/src/components/managers/ContestOverviewManager.tsx b/src/frontend/admin-overlay/src/components/managers/ContestOverviewManager.tsx
 new file mode 100644
-index 0000000..4f87208
+index 0000000..e859530
 --- /dev/null
 +++ b/src/frontend/admin-overlay/src/components/managers/ContestOverviewManager.tsx
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,126 @@
 +// Hydro: settings of 赛况总览 (the overlay's ContestOverviewWidget): language, title, panels.
 +import { SlimTableCell } from "../atoms/Table.js";
 +import {
@@ -1950,7 +2117,6 @@ index 0000000..4f87208
 +    TableRow,
 +    TextField,
 +} from "@mui/material";
-+import { Dispatch, SetStateAction, useEffect, useRef } from "react";
 +import { AbstractSingleWidgetService } from "@admin/services/abstractSingleWidget.ts";
 +import { t } from "shared-code/i18n";
 +
@@ -1989,21 +2155,13 @@ index 0000000..4f87208
 +    service: AbstractSingleWidgetService<ContestOverviewSettings>;
 +    isShown: boolean;
 +    settings: ContestOverviewSettings;
-+    setSettings: Dispatch<SetStateAction<ContestOverviewSettings>>;
++    setSettings: (next: ContestOverviewSettings) => void;
 +};
 +
 +const ContestOverviewManager = ({ service, isShown, settings, setSettings }: ContestOverviewManagerProps) => {
-+    // Edits made while it is on air go out by themselves (only edits: not the settings loaded from the server).
-+    const edited = useRef(false);
 +    const set = <K extends keyof ContestOverviewSettings>(key: K, value: ContestOverviewSettings[K]) => {
-+        edited.current = true;
-+        setSettings((current) => ({ ...current, [key]: value }));
++        setSettings({ ...settings, [key]: value });
 +    };
-+    useEffect(() => {
-+        if (!isShown || !edited.current) return;
-+        const timer = setTimeout(() => { edited.current = false; service.showWithSettings(settings); }, 400);
-+        return () => clearTimeout(timer);
-+    }, [settings, isShown, service]);
 +    return (
 +        <>
 +            <Table align="center" size="small">
@@ -2677,7 +2835,7 @@ index 0000000..8e572f1
 +
 +export default CapturePage;
 diff --git a/src/frontend/admin-overlay/src/components/pages/ControlsPage.tsx b/src/frontend/admin-overlay/src/components/pages/ControlsPage.tsx
-index c07d134..7a56f68 100644
+index c07d134..f6a57a9 100644
 --- a/src/frontend/admin-overlay/src/components/pages/ControlsPage.tsx
 +++ b/src/frontend/admin-overlay/src/components/pages/ControlsPage.tsx
 @@ -1,13 +1,17 @@
@@ -2695,7 +2853,7 @@ index c07d134..7a56f68 100644
 +import { BASE_URL_BACKEND } from "@admin/config";
 +import { createApiGet } from "@shared/utils.ts";
 +import type { ContestInfo } from "@shared/api.ts";
-+import { ReactNode, useEffect, useState } from "react";
++import { ReactNode, useEffect, useRef, useState } from "react";
  import {
      useServiceLoadStatus,
      useSingleWidgetService,
@@ -2708,11 +2866,11 @@ index c07d134..7a56f68 100644
 +    DEFAULT_CONTEST_OVERVIEW_SETTINGS,
 +} from "@admin/components/managers/ContestOverviewManager.tsx";
 +import { t } from "shared-code/i18n";
- 
+
  type WidgetGroupProp = {
      title: string;
 @@ -89,7 +98,7 @@ const ScoreboardWidgetGroup = () => {
- 
+
      return (
          <WidgetGroup
 -            title={"Scoreboard"}
@@ -2721,7 +2879,7 @@ index c07d134..7a56f68 100644
              onClickShow={(s) => (s ? service.show() : service.hide())}
          >
 @@ -113,7 +122,7 @@ const FullScreenClockWidgetGroup = () => {
- 
+
      return (
          <WidgetGroup
 -            title={"Full screen clock"}
@@ -2729,10 +2887,10 @@ index c07d134..7a56f68 100644
              isShown={isShown}
              onClickShow={(s) => (s ? service.show() : service.hide())}
          >
-@@ -127,14 +136,73 @@ const FullScreenClockWidgetGroup = () => {
+@@ -127,14 +136,82 @@ const FullScreenClockWidgetGroup = () => {
      );
  };
- 
+
 +// Hydro: 赛况总览, the contest at a glance for the audience.
 +const ContestOverviewWidgetGroup = () => {
 +    const service = useSingleWidgetService<ContestOverviewSettings>("/overview");
@@ -2740,6 +2898,15 @@ index c07d134..7a56f68 100644
 +        service,
 +        DEFAULT_CONTEST_OVERVIEW_SETTINGS,
 +    );
++    // The accordion unmounts its contents on collapse. Keep the pending on-air edit here.
++    const pending = useRef<ReturnType<typeof setTimeout>>(undefined);
++    useEffect(() => () => clearTimeout(pending.current), [isShown, service]);
++    const edit = (next: ContestOverviewSettings) => {
++        setSettings(next);
++        clearTimeout(pending.current);
++        // Settings only: a delayed edit must never bring a hidden widget back on air.
++        if (isShown) pending.current = setTimeout(() => service.setSettings(next), 400);
++    };
 +
 +    return (
 +        <WidgetGroup
@@ -2751,7 +2918,7 @@ index c07d134..7a56f68 100644
 +                service={service}
 +                isShown={isShown}
 +                settings={settings}
-+                setSettings={setSettings}
++                setSettings={edit}
 +            />
 +        </WidgetGroup>
 +    );
@@ -3301,40 +3468,45 @@ index c75bbaf..bcba000 100644
 
      return items;
 diff --git a/src/frontend/admin-overlay/src/services/abstractSingleWidget.ts b/src/frontend/admin-overlay/src/services/abstractSingleWidget.ts
-index 92f8aa2..535f33c 100644
+index 92f8aa2..d75291d 100644
 --- a/src/frontend/admin-overlay/src/services/abstractSingleWidget.ts
 +++ b/src/frontend/admin-overlay/src/services/abstractSingleWidget.ts
-@@ -5,6 +5,7 @@ import {
+@@ -1,10 +1,11 @@
+-import { useMemo, useState, useEffect, useCallback } from "react";
++import { useMemo, useState, useEffect, useCallback, useRef } from "react";
+ import { ObjectSettings } from "@shared/api.ts";
+ import {
+     AbstractWidgetWithStatus,
      useServiceSnackbarErrorHandler,
  } from "@admin/services/abstractWidgetWithStatus.ts";
  import { useReloadHandler } from "@admin/services/reloadHandler.ts";
 +import { t } from "shared-code/i18n";
- 
+
  export interface ObjectStatus<SettingsType extends ObjectSettings> {
      shown: boolean;
 @@ -20,25 +21,25 @@ export class AbstractSingleWidgetService<
- 
+
      show() {
          return this.apiPost("/show").catch(
 -            this.errorHandler("Failed to show " + this.apiPath),
 +            this.errorHandler(t("Failed to show ") + this.apiPath),
          );
      }
- 
+
      hide() {
          return this.apiPost("/hide").catch(
 -            this.errorHandler("Failed to hide " + this.apiPath),
 +            this.errorHandler(t("Failed to hide ") + this.apiPath),
          );
      }
- 
+
      showWithSettings(settings: Settings) {
          return this.apiPost("/show_with_settings", settings).catch(
 -            this.errorHandler("Failed to show " + this.apiPath),
 +            this.errorHandler(t("Failed to show ") + this.apiPath),
          );
      }
- 
+
      setSettings(settings: Settings) {
          return this.apiPost("/", settings).catch(
 -            this.errorHandler("Failed to set settings " + this.apiPath),
@@ -3342,8 +3514,29 @@ index 92f8aa2..535f33c 100644
          );
      }
  }
+@@ -62,14 +63,19 @@ export function useServiceLoadStatus<
+     const [isShown, setIsShown] = useState<boolean>(false);
+     const [settings, setSettings] = useState<Settings>(defaultSettings);
+
++    // A slow initial GET must not overwrite the state read after a newer action or reconnect.
++    const request = useRef(0);
+     const loadStatus = useCallback(() => {
++        const id = ++request.current;
+         service.loadStatus().then((s) => {
++            if (!s || id !== request.current) return;
+             setIsShown(s.shown);
+             setSettings(s.settings);
+         });
+-    }, [service, setIsShown, setSettings]);
++    }, [service]);
+     useEffect(() => {
+         loadStatus();
++        return () => { request.current++; };
+     }, [loadStatus]);
+
+     const reloadHandler = useReloadHandler();
 diff --git a/src/frontend/admin-overlay/src/services/abstractWidgetWithStatus.ts b/src/frontend/admin-overlay/src/services/abstractWidgetWithStatus.ts
-index da0300c..a8feeb0 100644
+index da0300c..e9a0504 100644
 --- a/src/frontend/admin-overlay/src/services/abstractWidgetWithStatus.ts
 +++ b/src/frontend/admin-overlay/src/services/abstractWidgetWithStatus.ts
 @@ -10,6 +10,7 @@ import {
@@ -3351,10 +3544,17 @@ index da0300c..a8feeb0 100644
  import { ErrorHandler, ReloadHandler } from "@shared/abstractWidget.ts";
  import { BASE_URL_BACKEND } from "@admin/config.ts";
 +import { t } from "shared-code/i18n";
- 
+
  export class AbstractWidgetWithStatus<StatusType> {
      apiPath: string;
-@@ -56,7 +57,7 @@ export class AbstractWidgetWithStatus<StatusType> {
+@@ -50,13 +51,13 @@ export class AbstractWidgetWithStatus<StatusType> {
+     }
+
+     isMessageRequireReload(url: string): boolean {
+-        return url.startsWith("/api/admin" + this.apiPath);
++        return url === "/api/admin" || url.startsWith("/api/admin" + this.apiPath);
+     }
+
      loadStatus() {
          return this.apiGet("/")
              .catch(
@@ -3875,7 +4075,7 @@ index 0000000..43ecb47
 +    return [isBottomBar(value) ? value : storedBottomBar(), setValue];
 +}
 diff --git a/src/frontend/admin-overlay/src/services/teamViewService.ts b/src/frontend/admin-overlay/src/services/teamViewService.ts
-index a5323d9..9c33588 100644
+index a5323d9..1392ef5 100644
 --- a/src/frontend/admin-overlay/src/services/teamViewService.ts
 +++ b/src/frontend/admin-overlay/src/services/teamViewService.ts
 @@ -11,6 +11,7 @@ import {
@@ -3883,9 +4083,9 @@ index a5323d9..9c33588 100644
  import { ObjectStatus } from "./abstractSingleWidget";
  import { useReloadHandler } from "./reloadHandler";
 +import { t } from "shared-code/i18n";
- 
+
  export type TeamViewContentType = "single" | "pvp" | "split";
- 
+
 @@ -30,13 +31,13 @@ export class TeamViewWidgetService extends AbstractWidgetWithStatus<ExternalTeam
          settings: ExternalTeamViewSettings,
      ) {
@@ -3894,14 +4094,14 @@ index a5323d9..9c33588 100644
 +            this.errorHandler(t("Failed to show ") + this.apiPath),
          );
      }
- 
+
      hide(instance: TeamViewPosition) {
          return this.apiPost(`/${instance}/hide`).catch(
 -            this.errorHandler("Failed to hide " + this.apiPath),
 +            this.errorHandler(t("Failed to hide ") + this.apiPath),
          );
      }
- 
+
 @@ -45,19 +46,19 @@ export class TeamViewWidgetService extends AbstractWidgetWithStatus<ExternalTeam
          settings: ExternalTeamViewSettings,
      ) {
@@ -3910,21 +4110,21 @@ index a5323d9..9c33588 100644
 +            this.errorHandler(t("Failed to set settings ") + this.apiPath),
          );
      }
- 
+
      showAll() {
          return this.apiPost("/show").catch(
 -            this.errorHandler("Failed to show all " + this.apiPath),
 +            this.errorHandler(t("Failed to show all ") + this.apiPath),
          );
      }
- 
+
      hideAll() {
          return this.apiPost("/hide").catch(
 -            this.errorHandler("Failed to hide all " + this.apiPath),
 +            this.errorHandler(t("Failed to hide all ") + this.apiPath),
          );
      }
- 
+
 @@ -65,7 +66,7 @@ export class TeamViewWidgetService extends AbstractWidgetWithStatus<ExternalTeam
          return this.apiGet("/teams")
              .catch(
@@ -3943,6 +4143,14 @@ index a5323d9..9c33588 100644
                  ),
              )
              .then((r) => r as WidgetUsageStatisticsEntry.per_team);
+@@ -117,6 +118,7 @@ export function useTeamViewWidgetService(
+
+ const isMessageRequireReloadAnyTeamView = (url: string) => {
+     return (
++        url === "/api/admin" ||
+         url.startsWith("/api/admin/teamView") ||
+         url.startsWith("/api/admin/teamPVP") ||
+         url.startsWith("/api/admin/splitScreen")
 diff --git a/src/frontend/admin-overlay/src/services/titleWidget.ts b/src/frontend/admin-overlay/src/services/titleWidget.ts
 index 12c4a18..f8d8716 100644
 --- a/src/frontend/admin-overlay/src/services/titleWidget.ts
@@ -3977,6 +4185,19 @@ index 7fc92b2..f6c7971 100644
 +    "./i18n": "./src/i18n.ts"
    }
  }
+diff --git a/src/frontend/common/src/abstractWidget.ts b/src/frontend/common/src/abstractWidget.ts
+index 1337722..0d8c625 100644
+--- a/src/frontend/common/src/abstractWidget.ts
++++ b/src/frontend/common/src/abstractWidget.ts
+@@ -48,7 +48,7 @@ export class AbstractWidgetService<PresetSettings> {
+     openWS() {
+         this.ws = new WebSocket(this.ADMIN_ACTIONS_WS_URL);
+         this.ws.onmessage = ({ data }) =>
+-            this.isMessageRequireReload(data) &&
++            (data === "/api/admin" || this.isMessageRequireReload(data)) &&
+             this.reloadDataHandlers.forEach((h) => h(data));
+         this.ws.onclose = function () {
+             this.ws = null;
 diff --git a/src/frontend/common/src/errors.ts b/src/frontend/common/src/errors.ts
 index 799a87c..79851ad 100644
 --- a/src/frontend/common/src/errors.ts
@@ -4494,7 +4715,7 @@ index 4fa3a57..01ebcde 100644
                      percentage={runInfo.result.testedPart}
                      className={className}
 diff --git a/src/frontend/overlay/src/components/layouts/MainLayout.tsx b/src/frontend/overlay/src/components/layouts/MainLayout.tsx
-index 739bcfa..db4414d 100644
+index 739bcfa..74d75b8 100644
 --- a/src/frontend/overlay/src/components/layouts/MainLayout.tsx
 +++ b/src/frontend/overlay/src/components/layouts/MainLayout.tsx
 @@ -1,4 +1,5 @@
@@ -4510,7 +4731,7 @@ index 739bcfa..db4414d 100644
 +import ContestOverview from "../organisms/widgets/ContestOverview";
  import { Widget } from "@shared/api";
  import { LocationRectangle } from "@/utils/location-rectangle";
- 
+
 @@ -47,19 +49,22 @@ type WidgetWrapProps = {
      top: number | string;
      width: number | string;
@@ -4520,7 +4741,7 @@ index 739bcfa..db4414d 100644
      zIndex: number;
      animation: Keyframes;
  };
- 
+
  const WidgetWrap = styled.div.attrs<WidgetWrapProps>(
 -    ({ left, top, width, height }) => {
 +    ({ left, top, width, height, scale }) => {
@@ -4542,7 +4763,7 @@ index 739bcfa..db4414d 100644
 +    ContestOverviewWidget: ContestOverview,
 +    FirstSolveWidget: FirstSolveCard, MedalCutoffWidget: MedalCard, ProblemFocusWidget: ProblemCard,
  };
- 
+
  const useWidgets = () => {
 @@ -120,14 +127,18 @@ const useWidgets = () => {
  const WidgetWithTransition: React.FC<{
@@ -4556,7 +4777,7 @@ index 739bcfa..db4414d 100644
      const location = c.WIDGET_POSITIONS[
          obj.widgetLocationId
      ] as LocationRectangle;
- 
+
 +    const scale = obj.type === "TeamViewWidget" ? teamScale : 1;
 +    const stage = c.WIDGET_POSITIONS.teamViewSingle;
      const [transition, toggle] = useTransition({
@@ -4566,7 +4787,7 @@ index 739bcfa..db4414d 100644
          unmountOnExit: true,
          enter: true,
 @@ -166,8 +177,9 @@ const WidgetWithTransition: React.FC<{
- 
+
      return (
          <WidgetWrap
 -            left={location.positionX}
@@ -4601,7 +4822,7 @@ index 739bcfa..db4414d 100644
 +    const stage = c.WIDGET_POSITIONS.teamViewSingle;
 +    // Keep the native camera grid and its timeline together above the two lower thirds.
 +    const lowerThirds = Object.values(widgets)
-+        .filter((w) => (w.type === "MedalCutoffWidget" || w.type === "ProblemFocusWidget") && (!only || only.includes(w.widgetId)))
++        .filter((w) => ["MedalCutoffWidget", "ProblemFocusWidget"].includes(w.type) && (!only || only.includes(w.widgetId)))
 +        .map((w) => c.WIDGET_POSITIONS[w.widgetLocationId] as LocationRectangle)
 +        .filter((r) => r.positionX < stage.positionX + stage.sizeX && r.positionX + r.sizeX > stage.positionX
 +            && r.positionY > stage.positionY && r.positionY < stage.positionY + stage.sizeY);
@@ -5566,13 +5787,14 @@ index 0000000..72922f9
 +FirstSolveCard.zIndex = MedalCard.zIndex = ProblemCard.zIndex = 4;
 diff --git a/src/frontend/overlay/src/components/organisms/widgets/ContestOverview.tsx b/src/frontend/overlay/src/components/organisms/widgets/ContestOverview.tsx
 new file mode 100644
-index 0000000..fe39e57
+index 0000000..2a34488
 --- /dev/null
 +++ b/src/frontend/overlay/src/components/organisms/widgets/ContestOverview.tsx
-@@ -0,0 +1,601 @@
+@@ -0,0 +1,676 @@
 +// Hydro: 赛况总览, the contest at a glance for the audience. The data is Hydro's public board
 +// with the public freeze applied and each visible verdict retained, streamed on /overview.
-+import React, { useEffect, useState } from "react";
++import React, { useEffect, useRef, useState } from "react";
++import { useResizeObserver } from "usehooks-ts";
 +import styled from "styled-components";
 +import { Settings } from "luxon";
 +import c from "../../../config";
@@ -5626,6 +5848,7 @@ index 0000000..fe39e57
 +    frozenRuns?: number;
 +    topTeams?: { rank: number; name: string; school: string; solved: number; penaltyMinutes: number }[];
 +    problemStats?: ProblemStat[];
++    firstSolveEnabled?: boolean;
 +    schoolStats?: { name: string; teams: number; solvedTeams: number; solved: number; bestRank: number | null }[];
 +    histogram?: { solved: number; teams: number }[];
 +    verdicts?: { key: string; label: string; code?: string; count: number }[];
@@ -5639,6 +5862,7 @@ index 0000000..fe39e57
 +        elapsed: "已进行", remaining: "剩余", startsIn: "距开始", teams: "参赛队伍", schools: "参赛学校", submissions: "提交",
 +        accepted: "通过", acceptRate: "提交通过率", solvedTeams: "已过题队伍", averageSolved: "平均过题", frozenRuns: "封榜后提交",
 +        ranking: "排名", rankingHint: "正式队伍", frozenHint: "封榜时", problems: "题目", firstSolve: "一血", noSolve: "暂无通过",
++        unrevealed: "其余题号未公开",
 +        schoolTable: "学校", recent: "最近通过", noRecent: "暂无通过", trend: "累计提交与通过", histogram: "过题数分布",
 +        verdicts: "评测结果", solved: "题", penalty: "罚时", minute: "分", unofficial: "打星", teamsUnit: "队",
 +        teamsWithUnofficial: "参赛队伍（打星 {n}）", schoolBest: "最佳", waiting: "正在连接…",
@@ -5649,6 +5873,7 @@ index 0000000..fe39e57
 +        elapsed: "Elapsed", remaining: "Remaining", startsIn: "Starts in", teams: "Teams", schools: "Schools", submissions: "Submissions",
 +        accepted: "Accepted", acceptRate: "Acceptance", solvedTeams: "Teams solved", averageSolved: "Avg. solved", frozenRuns: "After freeze",
 +        ranking: "Standings", rankingHint: "official teams", frozenHint: "at freeze", problems: "Problems", firstSolve: "First", noSolve: "No solve yet",
++        unrevealed: "More problems hidden",
 +        schoolTable: "Schools", recent: "Recent accepts", noRecent: "No accepts yet", trend: "Submissions and accepts", histogram: "Problems solved",
 +        verdicts: "Verdicts", solved: "", penalty: "pen.", minute: "min", unofficial: "star", teamsUnit: "teams",
 +        teamsWithUnofficial: "Teams ({n} unofficial)", schoolBest: "best", waiting: "Connecting…",
@@ -5687,8 +5912,20 @@ index 0000000..fe39e57
 +function useClock() {
 +    const [time, setTime] = useState(now());
 +    useEffect(() => {
-+        const timer = setInterval(() => setTime(now()), 1000);
-+        return () => clearInterval(timer);
++        // Align page changes to server seconds, including tabs opened partway through a page.
++        let timer: ReturnType<typeof setTimeout>;
++        const tick = () => {
++            clearTimeout(timer);
++            const time = now();
++            setTime(time);
++            timer = setTimeout(tick, 1000 - (time % 1000));
++        };
++        tick();
++        document.addEventListener("visibilitychange", tick);
++        return () => {
++            clearTimeout(timer);
++            document.removeEventListener("visibilitychange", tick);
++        };
 +    }, []);
 +    return time;
 +}
@@ -5777,6 +6014,7 @@ index 0000000..fe39e57
 +
 +const Kpi = styled.div`
 +    padding: 10px 14px;
++    white-space: nowrap;
 +    background: rgb(255 255 255 / 6%);
 +    border-radius: ${c.GLOBAL_BORDER_RADIUS};
 +
@@ -5785,6 +6023,10 @@ index 0000000..fe39e57
 +        font-size: 34px;
 +        font-variant-numeric: tabular-nums;
 +        line-height: 1.15;
++    }
++
++    small {
++        font-size: 22px;
 +    }
 +
 +    span {
@@ -5796,6 +6038,7 @@ index 0000000..fe39e57
 +const Main = styled.div<{ $columns: string }>`
 +    display: grid;
 +    flex: 1;
++    grid-template-rows: minmax(0, 1fr);
 +    grid-template-columns: ${({ $columns }) => $columns};
 +    gap: ${c.SCOREBOARD_GAP};
 +    min-height: 0;
@@ -5842,7 +6085,9 @@ index 0000000..fe39e57
 +    gap: 10px;
 +    align-items: center;
 +    min-width: 0;
-+    padding: 5px 8px;
++    min-height: 0;
++    padding: 4px 8px;
++    line-height: 1.2;
 +    font-size: 20px;
 +    background: ${c.QUEUE_ROW_BACKGROUND};
 +    border-radius: 6px;
@@ -5866,20 +6111,35 @@ index 0000000..fe39e57
 +    text-align: right;
 +`;
 +
-+const Problems = styled.div<{ $count: number }>`
++// Measure the unscaled broadcast layout. A CSS transform or OBS preview zoom must not change pages.
++const tileWidth = 224;
++const tileGap = 6;
++const pageMs = 10_000;
++const Problems = styled.div<{ $columns: number }>`
 +    display: grid;
-+    grid-template-columns: repeat(${({ $count }) => ($count > 12 ? 3 : 2)}, minmax(0, 1fr));
-+    gap: 8px;
++    flex: 1;
++    grid-template-columns: repeat(${({ $columns }) => $columns}, minmax(0, 1fr));
++    grid-auto-rows: minmax(0, 68px);
++    gap: ${tileGap}px;
 +    align-content: start;
 +    min-height: 0;
 +`;
 +
++// Keep multi-letter Hydro labels (AA, AB, …) inside the badge in both lists.
++const OverviewLabel = styled(QueueProblemLabel)`
++    ${({ letter }) => letter?.length > 1 && `
++        width: 34px;
++        font-size: ${Math.min(17, Math.floor(34 / letter.length))}px;
++    `}
++`;
++
 +const ProblemTile = styled.div`
 +    display: grid;
-+    grid-template-columns: 44px minmax(0, 1fr);
-+    gap: 10px;
++    grid-template-columns: 34px minmax(0, 1fr);
++    gap: 8px;
++    line-height: 1.2;
 +    align-items: center;
-+    padding: 6px 8px;
++    padding: 5px 8px;
 +    background: ${c.QUEUE_ROW_BACKGROUND};
 +    border-radius: 6px;
 +`;
@@ -5911,7 +6171,8 @@ index 0000000..fe39e57
 +
 +const Charts = styled.div`
 +    display: grid;
-+    grid-template-columns: 1.4fr 1fr 1fr;
++    grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
++    grid-template-rows: minmax(0, 1fr);
 +    gap: ${c.SCOREBOARD_GAP};
 +    height: 210px;
 +`;
@@ -5937,6 +6198,53 @@ index 0000000..fe39e57
 +    }
 +`;
 +
++function ProblemPanel({ overview, language, time }: { overview: Overview; language: Language; time: number }) {
++    const t = texts[language] ?? texts.zh;
++    const problems = overview.problemStats ?? [];
++    const grid = useRef<HTMLDivElement>(null);
++    const { width = 0, height = 0 } = useResizeObserver({ ref: grid });
++    const columns = Math.max(1, Math.floor((width + tileGap) / (tileWidth + tileGap)));
++    const tileHeight = overview.firstSolveEnabled === false ? 48 : 64;
++    const rows = Math.max(1, Math.floor((height + tileGap) / (tileHeight + tileGap)));
++    const pages = width && height ? Math.max(1, Math.ceil(problems.length / (columns * rows))) : 1;
++    // Advance even after the contest ends. A submission, a remount or a reconnect cannot restart the cycle.
++    const page = Math.floor(Math.max(0, time - overview.beginAt) / pageMs) % pages;
++    // Divide evenly so a single extra problem never occupies a whole page by itself.
++    const perPage = Math.floor(problems.length / pages);
++    const extra = problems.length % pages;
++    const start = page * perPage + Math.min(page, extra);
++    const onPage = width && height ? problems.slice(start, start + perPage + Number(page < extra)) : [];
++    return (
++        <Panel>
++            <PanelHead>
++                <h2>{t.problems}</h2>
++                {problems.length > 0 && <span>{overview.solvedProblems ?? 0} / {problems.length}</span>}
++                {problems.length < (overview.problems ?? 0) && <span>{t.unrevealed}</span>}
++                {pages > 1 && <span style={{ marginLeft: "auto", fontVariantNumeric: "tabular-nums" }}>
++                    {language === "zh" ? `第 ${page + 1} / ${pages} 页` : `Page ${page + 1} / ${pages}`}
++                </span>}
++            </PanelHead>
++            <Problems ref={grid} $columns={columns} data-page={page + 1} data-pages={pages}>
++                {onPage.map((problem, index) => (
++                    <ProblemTile key={start + index} data-problem={problem.label}>
++                        <OverviewLabel letter={problem.label} problemColor={problem.color} isFts={false} />
++                        <div style={{ minWidth: 0 }}>
++                            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", fontSize: 17, whiteSpace: "nowrap" }}>
++                                <b style={{ fontVariantNumeric: "tabular-nums" }}>{problem.solvedTeams} / {problem.attemptedTeams}</b>
++                                <span style={{ opacity: 0.7, fontSize: 15 }}>{problem.submissions ? percent((problem.accepted / problem.submissions) * 100) : "—"}</span>
++                            </div>
++                            <Meter $width={problem.attemptedTeams ? (problem.solvedTeams / problem.attemptedTeams) * 100 : 0} />
++                            {overview.firstSolveEnabled !== false && <Cut style={{ fontSize: 15, opacity: 0.75, marginTop: 3 }}>
++                                {problem.firstSolve ? `${t.firstSolve} ${problem.firstSolve.minute}${t.minute} · ${problem.firstSolve.team}` : t.noSolve}
++                            </Cut>}
++                        </div>
++                    </ProblemTile>
++                ))}
++            </Problems>
++        </Panel>
++    );
++}
++
 +function TrendChart({ trend }: { trend: NonNullable<Overview["trend"]> }) {
 +    const width = 600;
 +    const height = 140;
@@ -5956,14 +6264,24 @@ index 0000000..fe39e57
 +}
 +
 +function Histogram({ bins }: { bins: NonNullable<Overview["histogram"]> }) {
-+    const top = Math.max(1, ...bins.map((bin) => bin.teams));
++    // Keep the zero-solve group separate. For long contests, sum adjacent bins instead of
++    // overflowing the chart or losing the teams in its tail.
++    const groupSize = bins.length <= 15 ? 1 : Math.ceil((bins.length - 1) / (bins.length > 100 ? 5 : 8));
++    const bars: { label: string; teams: number }[] = [];
++    for (let i = 0; i < bins.length;) {
++        const group = bins.slice(i, i + (i === 0 ? 1 : groupSize));
++        const label = group.length === 1 ? String(group[0].solved) : `${group[0].solved}–${group[group.length - 1].solved}`;
++        bars.push({ label, teams: group.reduce((total, bin) => total + bin.teams, 0) });
++        i += group.length;
++    }
++    const top = Math.max(1, ...bars.map((bin) => bin.teams));
 +    return (
 +        <div style={{ display: "flex", flex: 1, gap: 4, alignItems: "flex-end", minHeight: 0 }}>
-+            {bins.map((bin) => (
-+                <div key={bin.solved} style={{ display: "flex", flex: 1, flexDirection: "column", alignItems: "center", height: "100%", justifyContent: "flex-end", fontSize: 14 }}>
++            {bars.map((bin) => (
++                <div key={bin.label} style={{ display: "flex", flex: 1, flexDirection: "column", alignItems: "center", height: "100%", justifyContent: "flex-end", fontSize: groupSize > 1 ? 13 : 14, whiteSpace: "nowrap" }}>
 +                    <span style={{ opacity: 0.8 }}>{bin.teams || ""}</span>
-+                    <div style={{ width: "100%", height: `${(bin.teams / top) * 70}%`, minHeight: bin.teams ? 3 : 0, background: c.CONTEST_COLOR, borderRadius: "3px 3px 0 0" }} />
-+                    <span style={{ opacity: 0.6 }}>{bin.solved}</span>
++                    <div style={{ width: "100%", height: `${(bin.teams / top) * 70}%`, minHeight: bin.teams ? 3 : 0, background: "currentColor", opacity: 0.55, borderRadius: "3px 3px 0 0" }} />
++                    <span style={{ opacity: 0.6 }}>{bin.label}</span>
 +                </div>
 +            ))}
 +        </div>
@@ -5980,7 +6298,7 @@ index 0000000..fe39e57
 +                    <div key={verdict.key} style={{ width: `${(verdict.count / Math.max(1, total)) * 100}%`, background: verdictColor(verdict.key) }} />
 +                ))}
 +            </div>
-+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 12px", fontSize: 16 }}>
++            <div style={{ display: "grid", gridTemplateColumns: shown.length > 10 ? "repeat(3, minmax(0, 1fr))" : "1fr 1fr", gap: "2px 12px", lineHeight: 1.15, fontSize: shown.length > 15 ? 14 : 16 }}>
 +                {shown.map((verdict) => (
 +                    <div key={verdict.key} style={{ display: "flex", gap: 6, alignItems: "center", minWidth: 0 }}>
 +                        <i style={{ width: 10, height: 10, borderRadius: 5, background: verdictColor(verdict.key), flex: "none" }} />
@@ -6050,7 +6368,7 @@ index 0000000..fe39e57
 +        [overview.submissions, t.submissions],
 +        [overview.accepted, t.accepted],
 +        [percent(overview.acceptRate), t.acceptRate],
-+        [`${overview.solvedTeams} · ${percent(overview.solvedTeamsRate)}`, t.solvedTeams],
++        [<>{overview.solvedTeams} <small>· {percent(overview.solvedTeamsRate)}</small></>, t.solvedTeams],
 +        [overview.averageSolved, t.averageSolved],
 +        ...(frozen ? [[overview.frozenRuns, t.frozenRuns] as [React.ReactNode, string]] : []),
 +    ];
@@ -6061,7 +6379,6 @@ index 0000000..fe39e57
 +        settings.showProblems ? "minmax(0, 1.2fr)" : null,
 +        showSide ? "minmax(0, 1fr)" : null,
 +    ].filter(Boolean).join(" ") || "1fr";
-+    const problems = overview.problemStats ?? [];
 +    const teams = (overview.topTeams ?? []).slice(0, settings.topTeams);
 +
 +    return (
@@ -6086,28 +6403,7 @@ index 0000000..fe39e57
 +                        </Rows>
 +                    </Panel>
 +                )}
-+                {settings.showProblems && (
-+                    <Panel>
-+                        <PanelHead><h2>{t.problems}</h2><span>{`${overview.solvedProblems ?? 0} / ${overview.problems ?? 0}`}</span></PanelHead>
-+                        <Problems $count={problems.length}>
-+                            {problems.map((problem) => (
-+                                <ProblemTile key={problem.label}>
-+                                    <QueueProblemLabel letter={problem.label} problemColor={problem.color} isFts={false} />
-+                                    <div style={{ minWidth: 0 }}>
-+                                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 19 }}>
-+                                            <b style={{ fontVariantNumeric: "tabular-nums" }}>{problem.solvedTeams} / {problem.attemptedTeams}</b>
-+                                            <span style={{ opacity: 0.7, fontSize: 16 }}>{problem.submissions ? percent((problem.accepted / problem.submissions) * 100) : "—"}</span>
-+                                        </div>
-+                                        <Meter $width={problem.attemptedTeams ? (problem.solvedTeams / problem.attemptedTeams) * 100 : 0} />
-+                                        <Cut style={{ fontSize: 15, opacity: 0.75, marginTop: 3 }}>
-+                                            {problem.firstSolve ? `${t.firstSolve} ${problem.firstSolve.minute}${t.minute} · ${problem.firstSolve.team}` : t.noSolve}
-+                                        </Cut>
-+                                    </div>
-+                                </ProblemTile>
-+                            ))}
-+                        </Problems>
-+                    </Panel>
-+                )}
++                {settings.showProblems && <ProblemPanel overview={overview} language={settings.language} time={time} />}
 +                {showSide && (
 +                    <Side>
 +                        {schools.length > 0 && (
@@ -6130,7 +6426,7 @@ index 0000000..fe39e57
 +                                <Rows>
 +                                    {(overview.recentAccepts ?? []).length ? (overview.recentAccepts ?? []).slice(0, schools.length ? 5 : 9).map((run, index) => (
 +                                        <Row key={`${run.minute}-${run.team}-${run.problem}-${index}`} $columns="34px minmax(0, 1fr) auto">
-+                                            <QueueProblemLabel letter={run.problem} problemColor={run.color} isFts={run.firstSolve} />
++                                            <OverviewLabel letter={run.problem || "?"} problemColor={run.color} isFts={run.firstSolve} />
 +                                            <Cut>
 +                                                {run.team}
 +                                                {run.firstSolve && <small style={{ color: "#ffd75e", opacity: 1 }}>{t.firstSolve}</small>}
@@ -6880,6 +7176,44 @@ index ce030a2..5e1ecbd 100644
              teamLocator: Location(0, 0, 1920, 1080),
              teamViewSingle: Location(16, 16, 1488, 984),
              teamViewPvpTop: Location(16, 16, 1488, 984 / 2 + 16),
+diff --git a/src/frontend/overlay/src/index.tsx b/src/frontend/overlay/src/index.tsx
+index d746671..6223b2e 100644
+--- a/src/frontend/overlay/src/index.tsx
++++ b/src/frontend/overlay/src/index.tsx
+@@ -11,6 +11,15 @@ import { store } from "./redux/store";
+ const container = document.getElementById("root");
+ const root = createRoot(container);
+
++// Preserve the native 1920×1080 coordinates and scale the canvas as a unit for smaller
++// preview windows and browser sources. Widget sizes and cycle lengths stay unchanged.
++function fitCanvas() {
++    const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080, 1);
++    container.style.transform = scale < 1 ? `scale(${scale})` : "";
++}
++fitCanvas();
++window.addEventListener("resize", fitCanvas);
++
+ export const GlobalStyle = createGlobalStyle`
+   body {
+     margin: 0;
+@@ -25,6 +34,17 @@ export const GlobalStyle = createGlobalStyle`
+     -moz-osx-font-smoothing: grayscale;
+   }
+
++  @media (max-width: 1919px), (max-height: 1079px) {
++    #root {
++      position: fixed;
++      top: 0;
++      left: 0;
++      width: 1920px;
++      height: 1080px;
++      transform-origin: top left;
++    }
++  }
++
+   * {
+     scrollbar-width: none;
+
 diff --git a/src/frontend/overlay/src/redux/contest/contestInfo.ts b/src/frontend/overlay/src/redux/contest/contestInfo.ts
 index 2c33193..da0db91 100644
 --- a/src/frontend/overlay/src/redux/contest/contestInfo.ts

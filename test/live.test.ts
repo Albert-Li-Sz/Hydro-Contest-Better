@@ -328,6 +328,7 @@ describe('live hub and admin api', () => {
         const actions: any[] = [];
         hub.subscribe('mainScreen', (event) => screen.push(event));
         hub.subscribe('adminActions', (event) => actions.push(event));
+        expect(actions.shift()).toBe('/api/admin'); // Controllers must fetch the current state once subscribed.
         const store = memoryStore();
         expect(screen[0]).toEqual({ type: 'MainScreenSnapshot', widgets: [] });
         expect(JSON.parse((await adminApi(hub, store, request('POST', 'scoreboard/show_with_settings', { optimismLevel: 'optimistic', group: 'official' })))!.body))
@@ -779,6 +780,7 @@ describe('live sub-boards and processes', () => {
         await hub.refresh();
         const actions: string[] = [];
         hub.subscribe('adminActions', (uri) => actions.push(uri as string));
+        expect(actions.shift()).toBe('/api/admin');
         await hub.reload(stateEntries({ controllers: { 'teamView/PVP_TOP': { settings: { teamId: '1' }, showOrder: 3 }, queue: { settings: {}, showOrder: null } }, presets: { picture: [{ id: 4, settings: { url: '/a.png', name: 'a' }, showOrder: null }] } }), 1);
         expect(actions).toEqual(['/api/admin/teamPVP/PVP_TOP', '/api/admin/picture']);
         expect(announced).toEqual([]); // applying another process's state is not announced again
@@ -822,6 +824,54 @@ describe('live sub-boards and processes', () => {
 });
 
 describe('live contest overview (赛况总览)', () => {
+    it('keeps multi-letter labels and counts all problems past Z when the source omits labels', () => {
+        const data = withSubmissions(Array.from({ length: 100 }, (_, problem_id) => ({
+            submission_id: String(problem_id), team_id: '1', problem_id, timestamp: (problem_id + 1) * minute, status: 'CORRECT',
+        })));
+        data.contest.problem_quantity = 100;
+        delete data.contest.problem_id;
+        const live = source({}, data);
+        const result = liveOverview(live);
+        if (result.hidden) throw new Error('expected the overview');
+        expect(result.problemStats).toHaveLength(100);
+        expect(result.problemStats.slice(25, 28).map(p => p.label)).toEqual(['Z', 'AA', 'AB']);
+        expect(result.problemStats[99]).toMatchObject({ label: 'CV', solvedTeams: 1 });
+        expect(result.recentAccepts[0].problem).toBe('CV');
+        expect(result.histogram[100].teams).toBe(1);
+        expect(result.histogram.reduce((sum, bin) => sum + bin.teams, 0)).toBe(data.teams.length);
+    });
+
+    it('shares the public first-solve rules, including simultaneous solves, and never invents labels for CCPC slots', () => {
+        const data = withSubmissions([
+            { submission_id: 'a', team_id: '1', problem_id: 0, timestamp: minute, status: 'CORRECT' },
+            { submission_id: 'b', team_id: '2', problem_id: 0, timestamp: minute, status: 'CORRECT' },
+            { submission_id: 'c', team_id: '2', problem_id: 1, timestamp: 2 * minute, status: 'CORRECT' },
+        ]);
+        const live = source({}, data);
+        live.settings.firstSolve = false;
+        expect(liveOverview(live)).toMatchObject({ recentAccepts: Array(3).fill({ firstSolve: false }) });
+        live.settings.firstSolve = true;
+        data.hiddenFrom = 1;
+        data.contest.problem_id = ['A', '', ''];
+        const overview = liveOverview(live);
+        expect(overview).toMatchObject({
+            problemStats: [{ label: 'A', solvedTeams: 2 }], solvedProblems: 1, accepted: 3,
+            recentAccepts: [{ problem: '', color: null, firstSolve: false }, { firstSolve: true }, { firstSolve: true }],
+        });
+        data.hiddenFrom = 0;
+        expect(liveOverview(live)).toMatchObject({ problemStats: [], solvedProblems: 0 });
+    });
+
+    it('does not send school names when the public identity setting is off, including previous accepts', () => {
+        const live = source({ identity: false });
+        const result = liveOverview(live);
+        if (result.hidden) throw new Error('expected the overview');
+        expect(result.schools).toBe(0);
+        expect(result.schoolStats).toEqual([]);
+        expect([...result.topTeams, ...result.recentAccepts].every(row => !row.school)).toBe(true);
+        expect(result.problemStats.every(problem => !problem.firstSolve?.school)).toBe(true);
+    });
+
     it('summarises the public board: public verdicts while running, frozen runs counted, nothing before the board is public', () => {
         const data = withSubmissions([
             { submission_id: 'a', team_id: '1', problem_id: 0, timestamp: 10 * minute, status: 'CORRECT' },

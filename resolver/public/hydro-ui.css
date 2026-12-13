@@ -16,6 +16,7 @@
 .xcpcio-workspace aside .menu { padding: .5rem; }
 .xcpcio-workspace aside .menu__item { padding: .15rem; }
 .xcpcio-workspace aside .menu__link { display: block; width: 100%; padding: .45rem .7rem; text-align: left; line-height: 1.4; }
+:is(.xcpcio-workspace, .xcpcio-control) aside .menu__link { box-sizing: border-box; overflow-wrap: anywhere; }
 :is(.xcpcio-workspace, .xcpcio-actions-scope, .xcpcio-manage) :is(.xcpcio-detail-table, .xp-form-table) {
   width: 100%; table-layout: auto;
 }
@@ -34,20 +35,21 @@
   .row.xcpcio-workspace > aside.columns { order: -1; }
   .xcpcio-workspace > aside .menu { display: flex; flex-wrap: wrap; }
   .xcpcio-workspace > aside .menu__item { max-width: 100%; }
-  .xcpcio-workspace > aside .menu__link { overflow-wrap: anywhere; }
   .xcpcio-workspace > aside .menu__seperator { flex-basis: 100%; }
 }
 
-/* Keep category links below Hydro's fixed header after a jump to a long section. */
-@media (min-width: 640px) {
-  .row.xcpcio-workspace > aside.columns:has(> nav[data-section-nav]),
-  .row.xcpcio-control > aside.columns {
+/* One scroll area per sidebar, including its heading and return links. */
+@media (min-width: 600px) {
+  /* Shrinking the menu near the footer must not shrink the row itself. */
+  .row.xcpcio-with-sidebar { min-height: calc(100vh - 5rem); }
+  .row.xcpcio-with-sidebar > aside.columns {
     position: sticky;
     top: 4rem;
     align-self: flex-start;
-    max-height: calc(100vh - 5rem);
+    max-height: min(100vh - 5rem, var(--xc-sidebar-bottom, 100vh) - 4rem);
     overflow-y: auto;
     overscroll-behavior: contain;
+    scrollbar-width: thin;
   }
 }
 

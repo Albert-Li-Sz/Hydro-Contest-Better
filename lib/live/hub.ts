@@ -485,7 +485,10 @@ export class LiveHub {
         else if (name === 'analytics') unsubscribe = this.analytics.subscribe(listener);
         else {
             if (name === 'backendLog') for (const line of this.logLines) listener(line);
-            else if (!['adminActions', 'social'].includes(name)) {
+            // A console can miss changes between its initial GET and subscription, or while offline.
+            // Invalidate all mounted controls once, then send only the changed resource paths.
+            else if (name === 'adminActions') listener('/api/admin');
+            else if (name !== 'social') {
                 const value = this.current(channel);
                 if (value !== null) listener(value);
             }
@@ -663,16 +666,16 @@ export class LiveHub {
 
     /** Apply one snapshot of the contest (exposed for tests). */
     apply(source: LiveSource) {
+        const info = buildContestInfo(source);
+        const runs = buildRuns(source, info);
         // 赛况总览 moves with the clock (elapsed time, recent runs), so it is rebuilt every refresh.
-        const overview = liveOverview(source);
+        const overview = liveOverview(source, info, runs);
         const overviewJson = overviewKey(overview);
         this.overview = overview;
         if (overviewJson !== this.overviewJson) {
             this.overviewJson = overviewJson;
             this.publish('overview', overview);
         }
-        const info = buildContestInfo(source);
-        const runs = buildRuns(source, info);
         const infoJson = JSON.stringify(info);
         const infoChanged = infoJson !== this.infoJson;
         if (infoChanged) {

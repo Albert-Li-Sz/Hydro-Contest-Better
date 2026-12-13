@@ -3,6 +3,7 @@
  * contest's real-time data (managers only, see overview-routes.ts). Pure, so it is tested without Hydro.
  */
 import type { BoardData } from './board';
+import { alphabeticId } from './submit';
 
 export interface OverviewInput {
     title: string;
@@ -13,6 +14,8 @@ export interface OverviewInput {
     data: BoardData;
     /** The board's first-solve eligibility: starred (打星) teams count only when allowed. */
     unofficialFirstSolve?: boolean;
+    /** Live has already applied its public first-solve policy, including ties and hidden slots. */
+    firstSolveIds?: ReadonlySet<string>;
     /**
      * Public data while the contest runs: Hydro shows rejected runs only as REJECTED, so the
      * verdict breakdown is 通过 / 未通过 / 编译错误 / 评测中 rather than WA, TLE and so on.
@@ -123,15 +126,17 @@ export function contestOverview(input: OverviewInput) {
     // First solves, following the board's eligibility for starred teams.
     const firstSolve = new Map<number, (typeof submissions)[number]>();
     for (const record of accepted) {
-        if (firstSolve.has(record.problem_id) || (unofficial(record.team_id) && !input.unofficialFirstSolve)) continue;
+        if (firstSolve.has(record.problem_id)) continue;
+        if (input.firstSolveIds ? !input.firstSolveIds.has(record.submission_id) : unofficial(record.team_id) && !input.unofficialFirstSolve) continue;
         firstSolve.set(record.problem_id, record);
     }
-    const problems = Array.from({ length: problemCount }, (_, index) => {
-        const runs = submissions.filter((record) => record.problem_id === index);
+    const byProblem = Array.from({ length: problemCount }, (): typeof submissions => []);
+    for (const run of submissions) byProblem[run.problem_id].push(run);
+    const problems = byProblem.map((runs, index) => {
         const solvedBy = new Set(runs.filter((record) => record.status === 'CORRECT').map((record) => record.team_id));
         const first = firstSolve.get(index);
         return {
-            label: labels[index] || String.fromCharCode(65 + index),
+            label: labels[index] ?? alphabeticId(index),
             color: colors[index]?.background_color || null,
             solvedTeams: solvedBy.size,
             attemptedTeams: new Set(runs.map((record) => record.team_id)).size,
@@ -173,8 +178,8 @@ export function contestOverview(input: OverviewInput) {
 
     const recentAccepts = accepted.filter((record) => record.timestamp <= elapsed).slice(-RECENT).reverse().map((record) => ({
         minute: Math.floor(record.timestamp / 60_000), team: teamById.get(record.team_id)!.name, school: schoolOf(record.team_id),
-        problem: labels[record.problem_id] || String.fromCharCode(65 + record.problem_id), color: colors[record.problem_id]?.background_color || null,
-        firstSolve: firstSolve.get(record.problem_id) === record, unofficial: unofficial(record.team_id),
+        problem: problems[record.problem_id].label, color: problems[record.problem_id].color,
+        firstSolve: input.firstSolveIds?.has(record.submission_id) ?? (firstSolve.get(record.problem_id) === record), unofficial: unofficial(record.team_id),
     }));
     const recentFrom = elapsed - RECENT_WINDOW;
     const recent = submissions.filter((record) => record.timestamp >= recentFrom && record.timestamp <= elapsed);
