@@ -21,9 +21,18 @@
       <footer class="section__footer"><a class="button" href="/xcpcio-screen" target="_blank" rel="noopener">打开配对页</a><button class="button primary" type="button" id="screen-connect">连接大屏</button></footer>
     </section>
     <div id="screen-panel"></div>
-    <section class="section visible">
-      <div class="section__header"><h2 class="section__title">固定链接</h2></div>
-      <footer class="section__footer"><button type="button" class="button" id="reset-token">作废并重新生成全部链接</button><span class="resolver-muted" id="save-status" role="status"></span></footer>
+    <div class="screen-feedback" id="screen-feedback">
+      <span class="resolver-muted" id="save-status" role="status"></span>
+      <button class="button" type="button" id="retry-screen" hidden>重试保存</button>
+      <button class="button" type="button" id="reload-screen" hidden>重新加载</button>
+      <button class="button" type="button" id="fix-screen" hidden></button>
+    </div>
+    <section class="section visible xc-danger-zone">
+      <div class="section__header"><h2 class="section__title">全部大屏链接管理</h2></div>
+      <div class="section__body"><p>重新生成后，所有使用固定链接的大屏都需要更换地址。</p>
+        <button type="button" class="button xc-danger" id="reset-token">作废并重新生成全部链接</button>
+        <span id="reset-status" role="status"></span>
+      </div>
     </section>
     <div class="section visible"><footer class="section__footer xcpcio-actions">ICPC Tools 画面组件经 Resolver-Web v1.4.0 移植 <a class="button" href="/hydro-resolver/licenses/ICPC-Software-License.txt">查看 ICPC 许可</a><a class="button" href="/hydro-resolver/licenses/Resolver-Web-Apache-2.0.txt">查看 Apache 许可</a></footer></div>
   </div>
@@ -36,7 +45,7 @@
     <nav class="section side visible" aria-label="比赛导航">
       <div class="section__header"><h2 class="section__title">比赛导航</h2></div>
       <ul class="menu">
-        <li class="menu__item"><a class="menu__link" href="control#media">比赛配置</a></li>
+        <li class="menu__item"><a class="menu__link" href="control#screens">返回工作台</a></li>
         <li class="menu__item"><a class="menu__link" id="back-link">返回比赛</a></li>
       </ul>
     </nav>

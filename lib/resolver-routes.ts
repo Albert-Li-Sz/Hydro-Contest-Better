@@ -10,7 +10,7 @@ import { type BoardData, enhanceBoard } from './board';
 import { specialAwardResults } from './special-awards';
 import type { BoardSettings } from './settings';
 import { toScriptJson } from './settings';
-import { defaultResolverConfig, parseResolverConfig, prepareResolver, ResolverError, resolverAssetBase, resolverBoards, resolverCodeBase } from './resolver-data';
+import { defaultResolverConfig, parseResolverConfig, prepareResolver, verifyPreview, ResolverError, resolverAssetBase, resolverBoards, resolverCodeBase } from './resolver-data';
 import { ResolverSessions, ResolverSession, ResolverScope, ResolverRecreateRequired } from './resolver-sessions';
 import { ceremonyScript } from './ceremony';
 
@@ -22,7 +22,7 @@ export function applyResolver(ctx: Context, dependencies: {
     sessionDays: number;
     links: ContestLinks<Tdoc>;
     loadSettings: (tdoc: Tdoc) => Promise<BoardSettings>;
-    loadData: (tdoc: Tdoc, realtime: boolean, identity: boolean, staffResults: boolean) => Promise<BoardData>;
+    loadData: (tdoc: Tdoc, realtime: boolean, identity: boolean, staffResults: boolean, saved?: BoardSettings) => Promise<BoardData>;
 }) {
     const photos = new ResolverPhotos(ctx.db);
     const openings = new ResolverOpenings(ctx.db);
@@ -44,7 +44,7 @@ export function applyResolver(ctx: Context, dependencies: {
     async function sourceFor(tdoc: Tdoc, privateInfo: boolean) {
         const settings = await dependencies.loadSettings(tdoc);
         const identity = settings.showIdentity || privateInfo;
-        const data = await dependencies.loadData(tdoc, true, identity, true);
+        const data = await dependencies.loadData(tdoc, true, identity, true, settings);
         const boards = resolverBoards(data, settings, identity);
         return { settings, data, boards, ended: ContestModel.isDone(tdoc) };
     }
@@ -208,7 +208,7 @@ export function applyResolver(ctx: Context, dependencies: {
         @param('config', Types.String)
         async post(_domainId: string, config: string) {
             const payload = await this.payload(config);
-            this.response.body = { game: payload.game, overview: payload.overview, config: payload.config };
+            this.response.body = { version: payload.version, game: payload.game, overview: payload.overview, config: payload.config };
         }
     }
 
@@ -218,8 +218,10 @@ export function applyResolver(ctx: Context, dependencies: {
         }
 
         @param('config', Types.String)
-        async post(_domainId: string, config: string) {
+        @param('version', Types.String, true)
+        async post(_domainId: string, config: string, version?: string) {
             const payload = await this.payload(config);
+            verifyPreview(payload, version);
             await sessions.prune(sessionTtl);
             const session = await sessions.create(this.scope, payload);
             this.response.body = { id: session._id, url: `${this.base}/sessions/${session._id}`, overview: session.overview };

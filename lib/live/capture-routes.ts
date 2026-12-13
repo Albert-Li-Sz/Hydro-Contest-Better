@@ -2,6 +2,7 @@
  * 画面采集 in Hydro: the management page, the capture page each contestant computer opens, and
  * the websockets that carry the WebRTC handshake (lib/live/capture.ts) for devices and viewers.
  */
+import { checkRevision, contestHistory, editReason, RevisionConflict, revisions } from '../contest-ops';
 import { randomUUID } from 'node:crypto';
 import {
     ConnectionHandler, ContestModel, Context, Handler, NotFoundError, ObjectId, param, PERM, Tdoc, Types, UserModel,
@@ -43,6 +44,7 @@ export interface CaptureHelpers {
 const MAX_DEVICES = 1000;
 
 export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
+    const history = contestHistory(ctx);
     const raw = (name: string): any => ctx.db.collection(name as never);
     const devices = raw('xcpcio.live.capture');
     const configs = raw('xcpcio.live.capture.config');
@@ -120,10 +122,12 @@ export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
 
     // Both configuration screens patch this document. Retry a racing update against the latest
     // stored fields, including pre-upgrade documents that have no revision or only partial settings.
-    async function updateSettings(contestKey: string, input: unknown, uid: number) {
+    async function updateSettings(contestKey: string, input: unknown, uid: number, base?: unknown) {
         for (let attempt = 0; attempt < 6; attempt++) {
             const doc: CaptureConfigDoc | null = await configs.findOne({ _id: contestKey });
             const previous = savedSettings(doc);
+            const edited = input && typeof input === 'object' ? Object.keys(input) : [];
+            checkRevision(Object.fromEntries(Object.entries(previous).filter(([key]) => edited.includes(key))), base);
             const settings = normalizeCaptureSettings(input, previous);
             const fields = { settings, updatedAt: new Date(), updatedBy: uid };
             if (doc) {
@@ -141,9 +145,10 @@ export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
         throw new CaptureError('其他管理员正在修改采集设置，请重新保存', 409);
     }
 
-    async function saveSettings(tdoc: Tdoc, input: unknown, uid: number) {
+    async function saveSettings(tdoc: Tdoc, input: unknown, uid: number, base?: unknown, reason = '采集与录制设置') {
         const contestKey = helpers.key(tdoc);
-        const { previous, settings } = await updateSettings(contestKey, input, uid);
+        const { previous, settings } = await updateSettings(contestKey, input, uid, base);
+        await history.write(tdoc, uid, '直播与录制', reason, previous, settings);
         const now = Date.now();
         if (!settings.enabled) {
             for (const doc of await devices.find({ contestKey }).project({ _id: 1 }).toArray()) relay.kickDevice(doc._id, '本场比赛已停用画面采集，重新启用后会自动连接', 4005, contestKey);
@@ -193,7 +198,7 @@ export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
         }
 
         async onerror(error: Parameters<Handler['onerror']>[0] | CaptureError) {
-            if (error instanceof CaptureError) {
+            if (error instanceof CaptureError || error instanceof RevisionConflict) {
                 this.response.status = error.status;
                 this.response.body = { error: error.message };
                 return;
@@ -286,7 +291,9 @@ export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
 
         @param('payload', Types.String)
         async postSettings(_domainId: string, input: string) {
-            this.response.body = { settings: await saveSettings(this.tdoc, this.payload(input).settings, this.user._id) };
+            const payload = this.payload(input);
+            const settings = await saveSettings(this.tdoc, payload.settings, this.user._id, payload.versions, editReason(payload.reason, '采集与录制设置'));
+            this.response.body = { settings, versions: revisions(settings) };
         }
     }
 
@@ -308,7 +315,7 @@ export function applyCapture(ctx: Context, helpers: CaptureHelpers) {
                 .sort((a, b) => a.seat.localeCompare(b.seat, 'zh-CN', { numeric: true }) || a.name.localeCompare(b.name, 'zh-CN'));
             const bySeat = new Map(teams.filter((team) => team.seat).map((team) => [team.seat.toLowerCase(), team]));
             this.response.body = {
-                settings, screenNow: streamAllowed('screen', 'overlay', settings, this.tdoc, now),
+                settings, versions: revisions(settings), screenNow: streamAllowed('screen', 'overlay', settings, this.tdoc, now),
                 contest: { beginAt: this.tdoc.beginAt, endAt: this.tdoc.endAt },
                 teams,
                 devices: list.sort((a, b) => a.seat.localeCompare(b.seat, 'zh-CN', { numeric: true }) || a.name.localeCompare(b.name, 'zh-CN')).map((doc) => {

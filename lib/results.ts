@@ -9,6 +9,8 @@ export interface ResultsData {
     settings: BoardSettings;
     /** Use Hydro problem ids to follow a problem when the contest's problem order is edited. */
     problemIds: number[];
+    /** Absent on older snapshots. Attachments and source files are never needed for replay. */
+    problems?: { title: string; testCount: number; timeLimitMs: number | null; memoryMb: number | null; colorName: string | null }[];
     beginAt: number;
     endAt: number;
     lockAt: number | null;

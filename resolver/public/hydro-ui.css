@@ -38,6 +38,19 @@
   .xcpcio-workspace > aside .menu__seperator { flex-basis: 100%; }
 }
 
+/* Keep category links below Hydro's fixed header after a jump to a long section. */
+@media (min-width: 640px) {
+  .row.xcpcio-workspace > aside.columns:has(> nav[data-section-nav]),
+  .row.xcpcio-control > aside.columns {
+    position: sticky;
+    top: 4rem;
+    align-self: flex-start;
+    max-height: calc(100vh - 5rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
 /* Keep column names readable when the workbench is narrower than the table. */
 @media (max-width: 960px) {
   :is(.xcpcio-workspace, .xcpcio-manage:not(.xcpcio-control)) :is(.section__table-container, .manage-scroll, .results-table, .ceremony-table) {
@@ -48,3 +61,20 @@
     table-layout: auto;
   }
 }
+
+:is(.xcpcio-workspace, .xcpcio-control) .xc-savebar {
+  position: sticky; bottom: 0; z-index: 3; background: #fff; border-top: 1px solid #8884;
+  box-shadow: 0 -3px 10px #0000000a;
+}
+.theme--dark :is(.xcpcio-workspace, .xcpcio-control) .xc-savebar { background: #323334; }
+:is(.xcpcio-workspace, .xcpcio-control) .xc-savebar .button { margin: 0; flex-shrink: 0; }
+:is(#record-panel, #control-recording) .xc-savebar { padding: .75rem .5rem; }
+:is(#xp-form, #team-photos, #resolver-form, #record-panel, #control-recording) :is(input, select, textarea, button, summary) { scroll-margin-block: 4rem 6rem; }
+:is(.xcpcio-workspace, .xcpcio-manage) .button.xc-danger {
+  color: #b83232; background: transparent; border: 1px solid currentColor;
+}
+.theme--dark :is(.xcpcio-workspace, .xcpcio-manage) .button.xc-danger { color: #ff9999; }
+:is(.xcpcio-workspace, .xcpcio-manage) .button.xc-danger:is(:hover,:focus-visible) { background: #bb30301a; }
+.xcpcio-workspace .xc-danger-zone { border-inline-start: 3px solid #c94343; }
+.xcpcio-workspace .xc-danger-zone .button { margin: .5rem .75rem .5rem 0; white-space: normal; }
+.xcpcio-workspace .button[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }

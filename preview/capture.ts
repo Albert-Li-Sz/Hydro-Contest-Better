@@ -10,6 +10,7 @@ import {
     CaptureError, type CaptureDevice, captureMedias, captureProfile, CaptureRelay, captureSecretMatches, type CaptureSettings, type CaptureStream,
     captureStreams, defaultCaptureSettings, isCaptureOnline, newCaptureSecret, normalizeCaptureSettings, normalizeDeviceInput, participantDeviceId, streamAllowed,
 } from '../lib/live/capture';
+import { checkRevision, revisions } from '../lib/contest-ops';
 import { toScriptJson } from '../lib/settings';
 import { startStunServer } from '../lib/live/stun';
 
@@ -71,7 +72,7 @@ export function createCapturePreview(env: Environment, options: {
         const teams = options.teams();
         const bySeat = new Map(teams.filter((team) => team.seat).map((team) => [team.seat.toLowerCase(), team]));
         return {
-            settings, screenNow: streamAllowed('screen', 'overlay', settings, contest, now), contest, teams,
+            settings, versions: revisions(settings), screenNow: streamAllowed('screen', 'overlay', settings, contest, now), contest, teams,
             devices: [...devices.values()].sort((a, b) => a.seat.localeCompare(b.seat, 'zh-CN', { numeric: true })).map((device) => ({
                 id: device._id, name: device.name, seat: device.seat, teamUid: device.teamUid,
                 team: device.teamUid !== null ? teams.find((team) => team.uid === device.teamUid) ?? null : bySeat.get(device.seat.toLowerCase()) ?? null,
@@ -117,6 +118,7 @@ export function createCapturePreview(env: Environment, options: {
         }
         case 'settings': {
             const previous = settings;
+            checkRevision(Object.fromEntries(Object.entries(previous).filter(([key]) => Object.hasOwn(payload.settings || {}, key))), payload.versions);
             settings = normalizeCaptureSettings(payload.settings, settings);
             const now = Date.now();
             if (!settings.enabled) for (const id of devices.keys()) relay.kickDevice(id, '本场比赛已停用画面采集，重新启用后会自动连接', 4005);
@@ -124,7 +126,7 @@ export function createCapturePreview(env: Environment, options: {
                 if (JSON.stringify(captureProfile(settings)) !== JSON.stringify(captureProfile(previous))) relay.configureDevices(contestKey, { ...captureProfile(settings), stunPort });
                 if (streamAllowed('screen', 'overlay', previous, contest, now) && !streamAllowed('screen', 'overlay', settings, contest, now)) relay.endOverlayScreens(contestKey);
             }
-            return { settings };
+            return { settings, versions: revisions(settings) };
         }
         default: throw new CaptureError('未知操作');
         }

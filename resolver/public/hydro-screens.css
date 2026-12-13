@@ -52,3 +52,9 @@
   #hydro-screens .screen-mobile-choice { display: block; }
   #hydro-screens .screen-mobile-choice .select { width: 100%; margin-bottom: 0; }
 }
+
+#hydro-screens .screen-feedback { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+#hydro-screens .screen-feedback:has(#fix-screen:not([hidden])) { flex-basis: 100%; padding-block-start: .25rem; }
+#hydro-screens .screen-feedback:has(#fix-screen[hidden]):has(#save-status:empty) { display: none; }
+#hydro-screens #fix-screen { margin: 0; white-space: normal; }
+#hydro-screens #save-status[data-state="error"] { opacity: 1; }

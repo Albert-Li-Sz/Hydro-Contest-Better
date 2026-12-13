@@ -10,7 +10,8 @@
     <footer class="section__footer xp-page-actions">
       <a class="button" href="{{ boardUrl }}">查看榜单</a>
       <a class="button" href="{{ audienceUrl }}">观众视角</a>
-      <a class="button" href="{{ controlUrl }}#rules">比赛配置</a>
+      <a class="button" href="{{ controlUrl }}#rules">返回工作台</a>
+      <a class="button" href="{{ contestUrl }}">返回比赛</a>
       {% if resolverUrl %}<a class="button" href="{{ resolverUrl }}">滚榜预演与播放</a>{% endif %}
       {% if screensUrl %}<a class="button" href="{{ screensUrl }}">大屏</a>{% endif %}
     </footer>
@@ -41,10 +42,17 @@
         </div></td></tr>
       </tbody><tbody id="xp-default-award-options"></tbody></table></div>
     </section>
+    <section class="section visible" id="freeze" data-section-view="freeze">
+      <div class="section__header"><h2 class="section__title">封榜与解封</h2></div>
+      <div class="section__table-container"><table class="data-table xp-form-table"><tbody>
+        <tr><th scope="row"><label for="xp-auto-unfreeze">结束后自动解封（分钟）</label></th><td><input class="textbox" id="xp-auto-unfreeze" type="number" min="0" step="1" placeholder="留空关闭" aria-describedby="xp-unfreeze-hint"><span id="xp-unfreeze-hint" class="xp-muted"></span></td></tr>
+        <tr><th scope="row"><label for="xp-unfreeze-policy">自动解封条件</label></th><td><select class="select" id="xp-unfreeze-policy" aria-describedby="xp-policy-hint"></select><span class="xp-muted" id="xp-policy-hint"></span></td></tr>
+      </tbody></table></div>
+      <footer class="section__footer xp-page-actions"><a class="button" href="{{ controlUrl }}#rules">查看封榜状态与手动解封</a></footer>
+    </section>
     <section class="section visible" id="board-mode" data-section-view="board-mode">
       <div class="section__header"><h2 class="section__title">CCPC 新榜单模式</h2></div>
       <div class="section__table-container"><table class="data-table xp-form-table"><tbody>
-        <tr><th scope="row"><label for="xp-auto-unfreeze">结束后自动解封（分钟）</label></th><td><input class="textbox" id="xp-auto-unfreeze" type="number" min="0" step="1" placeholder="留空关闭，0 表示立即解封"></td></tr>
         <tr><th scope="row">题目显示</th><td><label class="checkbox"><input type="checkbox" id="xp-ccpc-board"><span>封榜前隐藏题号</span></label></td></tr>
         <tr id="xp-ccpc-reveal"><th scope="row">题号公开门槛</th><td><div class="xp-inline-fields">
           <label class="xp-field">过题达到<input class="textbox" id="xp-ccpc-reveal-value" type="number" min="1" step="1" required></label>
@@ -61,10 +69,10 @@
           {% if not replacementEnabled %}<span class="supplementary">需启用插件配置 asDefault。</span>{% endif %}</td></tr>
         <tr><th scope="row">观众权限</th><td><label class="checkbox"><input type="checkbox" id="xp-public-access"><span>公开榜单</span></label>
           <label class="checkbox"><input type="checkbox" id="xp-show-identity"><span>向所有观众显示学校</span></label></td></tr>
-        <tr id="xp-public-url-wrap"><th scope="row">公开地址</th><td><a class="button" id="xp-public-url" href="{{ publicUrl }}" target="_blank" rel="noopener">打开公开榜单</a> <button class="button" type="button" id="xp-copy-url">复制链接</button></td></tr>
-        <tr id="xp-public-disabled" hidden><th scope="row">公开地址</th><td>保存后公开链接将失效。</td></tr>
+        <tr id="xp-public-url-wrap" hidden><th scope="row">公开地址</th><td><a class="button" id="xp-public-url" href="{{ publicUrl }}" target="_blank" rel="noopener">打开公开榜单</a> <button class="button" type="button" id="xp-copy-url">复制链接</button></td></tr>
+        <tr id="xp-public-disabled" hidden><th scope="row">公开地址</th><td>尚未公开。</td></tr>
         <tr><th scope="row">CCS API</th><td><label class="checkbox"><input type="checkbox" id="xp-ccs-api"><span>开放 CCS API</span></label></td></tr>
-        <tr id="xp-ccs-url-wrap"><th scope="row">接口地址</th><td><a class="button" id="xp-ccs-url" href="{{ ccsUrl }}" target="_blank" rel="noopener">打开 CCS API</a> <button class="button" type="button" id="xp-copy-ccs-url">复制链接</button></td></tr>
+        <tr id="xp-ccs-url-wrap" hidden><th scope="row">接口地址</th><td><a class="button" id="xp-ccs-url" href="{{ ccsUrl }}" target="_blank" rel="noopener">打开 CCS API</a> <button class="button" type="button" id="xp-copy-ccs-url">复制链接</button></td></tr>
         <tr id="xp-ccs-controls" hidden><th scope="row">最终结果</th><td><label class="checkbox"><input type="checkbox" id="xp-ccs-auto-finalize"><span>自动确认 CCS 最终结果</span></label>
           <button class="button" type="button" id="xp-ccs-finalize">确认 CCS 最终结果</button><span id="xp-ccs-status" class="supplementary" role="status" aria-live="polite"></span></td></tr>
       </tbody></table></div>
@@ -92,12 +100,16 @@
       <div id="xp-boards"></div>
       <footer class="section__footer xp-page-actions"><button class="button" type="button" id="xp-add">＋ 添加手动分榜</button><span class="xp-muted" id="xp-add-limit" hidden>最多 50 个手动分榜</span></footer>
     </section>
-    <div class="section visible"><div class="section__body xp-savebar"><button class="button primary" type="submit">保存设置</button><span class="xp-muted" id="xp-save-hint" aria-live="polite"></span></div></div>
+    <section class="section visible"><div class="section__body">
+      <label for="xp-reason">修改原因（选填，保存在操作记录中）</label>
+      <input class="textbox" id="xp-reason" maxlength="160" autocomplete="off">
+    </div></section>
+    <div class="section visible xc-savebar"><div class="section__body xp-savebar"><button class="button primary" type="submit">保存设置</button><span class="xp-muted" id="xp-save-hint" aria-live="polite">将保存全部分类的修改</span><button hidden class="button" type="button" id="xp-reload">重新加载</button></div></div>
   </form>
 </div>
 <aside class="medium-3 columns">
   <nav class="section side visible" aria-label="榜单配置分类" data-section-nav><ul class="menu">
-    {% for key, label in [['ranking', '奖项与排名规则'], ['board-awards', '各榜奖项'], ['special-awards', '特别奖'], ['manual-boards', '分榜管理'], ['board-mode', 'CCPC 榜单模式'], ['board-access', '公开与访问']] %}
+    {% for key, label in [['ranking', '奖项与排名规则'], ['board-awards', '各榜奖项'], ['special-awards', '特别奖'], ['manual-boards', '分榜管理'], ['freeze', '封榜与解封'], ['board-mode', 'CCPC 榜单模式'], ['board-access', '公开与访问']] %}
     <li class="menu__item"><a class="menu__link" href="#{{ key }}">{{ label }}</a></li>
     {% endfor %}
   </ul></nav>

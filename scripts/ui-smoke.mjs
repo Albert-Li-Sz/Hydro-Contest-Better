@@ -19,6 +19,7 @@ import { closingCeremony } from './closing-ceremony-check.mjs';
 import { venueOps } from './venue-ops-check.mjs';
 import { resolverCcpcoj } from './resolver-ccpcoj-check.mjs';
 import { resolverAudience } from './resolver-audience-check.mjs';
+import { workspaceEdits } from './workspace-edits-check.mjs';
 import { liveOverlays } from './live-overlays-check.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,7 +31,7 @@ const themed = [
     `${contest}/clarification-desk`, ...['recordings', 'settings', 'tests'].map((tab) => `${contest}/live/capture#${tab}`),
     `${contest}/reactions/manage`, `${contest}/reactions/manage/layouts`, `${contest}/reactions`,
     `${contest}/jury`,
-    `${contest}/results`, `${contest}/control`, ...['access', 'venue', 'media', 'recording', 'work'].map(key => `${contest}/control#${key}`),
+    `${contest}/results`, `${contest}/control`, ...['rules', 'awards', 'access', 'venue', 'jury', 'media', 'recording', 'screens', 'results', 'history'].map(key => `${contest}/control#${key}`),
     `${contest}/live/admin`, ...['controls', 'capture', 'scoreboard', 'ticker', 'teamSpotlight', 'contestInfo'].map(page => `${contest}/live/admin/${page}`),
 ];
 const plain = ['/xcpcio-screen', `${contest}/live-capture/me?as=1`, `${contest}/problems?as=1`, `${contest}/presence?phase=before`];
@@ -249,6 +250,37 @@ async function workspaceNavigation(browser, base) {
             const entries = menu.locator('a[href^="#"]');
             const hashes = await entries.evaluateAll(links => links.map(link => link.hash));
             check(route, hashes.length > 1, 'missing category navigation');
+            if (route === 'resolver') {
+                // The preview may be ready while hidden. Exercise every shortcut with valid data.
+                await page.locator('[name=freezeMode]').selectOption('custom');
+                await page.locator('[name=freezeMinutes]').fill('60');
+                for (const [section, label] of [['contest', '前往滚榜预览'], ['display', '预览当前设置'], ['playback', '预览当前设置'], ['awards', '预览当前设置'], ['team-photos', '预览当前设置']]) {
+                    await menu.locator('a[href="#' + section + '"]').click();
+                    const shortcut = page.getByRole('link', { name: label, exact: true });
+                    await shortcut.waitFor({ state: 'visible', timeout: 3000 });
+                    if (section === 'display') await shortcut.press('Enter');
+                    else await shortcut.click();
+                    await page.locator('#preview-screen').waitFor({ state: 'visible', timeout: 3000 });
+                    await menu.locator('a[href="#preview"][aria-current="page"]').waitFor({ timeout: 3000 });
+                    check(label, page.url() === pageUrl + '#preview', 'preview lost the page query or hash');
+                    check(label, await page.evaluate(() => performance.timeOrigin) === timeOrigin, 'preview reloaded the page');
+                    await page.goBack();
+                    await shortcut.waitFor({ state: 'visible', timeout: 3000 });
+                    await page.goForward();
+                    await page.locator('#preview-screen').waitFor({ state: 'visible', timeout: 3000 });
+                }
+                // A scrolled preview used to put several categories behind Hydro's fixed top bar.
+                await page.setViewportSize({ width: 1280, height: 720 });
+                await page.locator('#preview').evaluate(node => node.scrollIntoView({ block: 'start' }));
+                const unavailable = await entries.evaluateAll(links => links.filter(link => {
+                    const box = link.getBoundingClientRect();
+                    return box.top < 45 || !link.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+                }).map(link => link.textContent));
+                check(route, !unavailable.length, 'unreachable after preview scroll: ' + unavailable.join(', '));
+                await menu.locator('a[href="#display"]').click();
+                await page.locator('#display').waitFor();
+                await page.setViewportSize({ width: 375, height: 812 });
+            }
             for (const [index, hash] of hashes.entries()) {
                 const item = menu.locator(`a[href="${hash}"]`);
                 if (index === 1 && route !== 'submit-client') await item.press('Enter');
@@ -295,7 +327,7 @@ async function sweep(browser, base) {
             const page = await open(context, base, target.pathname + target.search + target.hash, where);
             if (target.pathname.endsWith('/submit-client')) await checkNativeBorders(page, where);
             if (target.pathname.endsWith('/control')) {
-                const key = target.hash || '#rules';
+                const key = target.hash || '#work';
                 await page.locator('#control-nav a[aria-current="page"][href="' + key + '"]').waitFor();
                 check(where, await page.locator('html').evaluate(e => e.classList.contains('theme--dark')) === (theme === 'dark'), 'wrong theme');
             }
@@ -479,7 +511,7 @@ async function resolverOpeningPng(browser, base) {
         const page = await open(context, base, contest + '/resolver#contest', where);
         await page.getByLabel('封榜', { exact: true }).selectOption('custom');
         await page.getByLabel('比赛最后多少分钟封榜').fill('60');
-        await page.getByRole('link', { name: '显示与节奏' }).click();
+        await page.getByRole('link', { name: '画面设置' }).click();
         const opening = page.locator('#opening-file');
         const status = page.locator('#opening-status');
         const makeImage = (type, transparent) => page.evaluate(({ type, transparent }) => {
@@ -532,7 +564,7 @@ async function resolverOpeningPng(browser, base) {
         await page.getByLabel('起始画面').selectOption('splash');
         await page.getByRole('link', { name: '预览当前设置' }).click();
         await page.waitForFunction((path) => window.openingPaint['preview-screen'] === path, url);
-        await page.getByRole('button', { name: '开始滚榜' }).click();
+        await page.getByRole('button', { name: '开始正式滚榜' }).click();
         await page.waitForURL((url) => url.pathname.startsWith(contest + '/resolver/sessions/'));
         await page.waitForFunction((path) => window.openingPaint.screen === path, url);
         check(where, await page.evaluate(() => window.ICPCResolver.game.contest.banner) === url, 'session lost its selected opening');
@@ -545,7 +577,7 @@ async function resolverOpeningPng(browser, base) {
 // The settings and specialist workspaces share one contest and the same save endpoints.
 async function configuration(context, base) {
     const where = 'control';
-    const control = await open(context, base, `${contest}/control?phase=sealed`, where);
+    const control = await open(context, base, `${contest}/control?phase=sealed#awards`, where);
     const category = (label) => control.getByRole('navigation', { name: '比赛配置分类' }).getByRole('link', { name: label });
     const controlUrl = base + contest + '/control';
     const tie = control.getByRole('checkbox', { name: '并列同奖', exact: true });
@@ -612,11 +644,11 @@ async function configuration(context, base) {
     await captureSettings.close();
     await bandwidth.fill(previous);
     await control.getByRole('button', { name: '保存录制设置' }).click();
-    await category('采集与播出').click();
+    await category('直播与录制').click();
     await control.getByRole('link', { name: '媒体机连接' }).click();
     await control.getByRole('button', { name: '创建连接', exact: true }).waitFor();
     await control.goBack();
-    await category('赛制与奖项').click();
+    await category('赛制与计分').click();
     await control.getByRole('radiogroup', { name: '赛制', exact: true }).getByRole('radio', { name: 'CCPC', exact: true }).click();
     await control.getByRole('button', { name: '改用', exact: true }).click();
     await control.getByRole('status').filter({ hasText: '已改用 CCPC 赛制' }).waitFor();
@@ -725,9 +757,10 @@ async function interactions(browser, base) {
         await resolver.fill('[name=freezeMinutes]', '60');
         await resolver.waitForTimeout(3000);
         await resolver.getByRole('link', { name: '前往滚榜预览' }).click();
+        await resolver.locator('#preview-screen').waitFor({ state: 'visible', timeout: 3000 });
         check(where, (await resolver.locator('#preview-status').innerText()) === '预览已更新', 'preview did not update');
         check(where, await resolver.locator('#start-btn').isEnabled(), 'start button stays disabled');
-        await resolver.getByRole('link', { name: '显示与节奏' }).click();
+        await resolver.getByRole('link', { name: '播放设置' }).click();
         check(where, await resolver.locator('#autoplay-fields').isHidden(), 'autoplay options shown without autoplay');
         // Users are searched as typed.
         where = 'users';
@@ -972,6 +1005,9 @@ async function concurrentSettings(browser, base) {
             stale.waitForResponse(r => r.url() === url && r.request().method() === 'POST'), submit(stale),
         ]);
         check('settings conflict', response.status() === 409, 'stale form was accepted');
+        await stale.getByRole('button', { name: '重试保存' }).waitFor();
+        check('settings conflict', await stale.locator('#xp-tie-break').inputValue() === 'ccpc', 'stale input was discarded');
+        stale.once('dialog', dialog => dialog.accept());
         await stale.goto(url);
         await stale.locator('#xp-restored').waitFor();
         check('settings conflict', await stale.locator('#xp-tie-break').inputValue() === 'icpc', 'stale draft replaced the saved rule');
@@ -1042,6 +1078,13 @@ try {
     if (!mode || mode === 'interactions' || mode === 'recording') await interactions(browser, base);
     if (!mode || mode === 'ceremony') await closingCeremony(browser, base);
     if (!mode || mode === 'settings') await concurrentSettings(browser, base);
+    if (!mode || mode === 'edits') {
+        // Use a fresh contest for destructive test fixtures and keep the rest of the suite independent.
+        const isolated = mode ? port : await freePort();
+        const child = mode ? null : await startPreview(isolated, path.join(path.dirname(statePath), 'edits.json'));
+        try { await workspaceEdits(browser, 'http://127.0.0.1:' + isolated + contest); }
+        finally { child?.kill(); }
+    }
     if (process.env.BASELINE_PREVIEW) console.log('Resolver v1.18.0', JSON.stringify(await resolverAudience(browser, process.env.BASELINE_PREVIEW, true)));
 } finally {
     await browser?.close();

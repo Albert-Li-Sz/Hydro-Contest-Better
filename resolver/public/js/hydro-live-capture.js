@@ -110,7 +110,7 @@ function renderSwitch() {
     const toggle = el('button', { class: `button${enabled ? ' manage-danger' : ' primary'}`, type: 'button', text: enabled ? '停用' : '启用' });
     toggle.addEventListener('click', () => {
         const apply = async () => {
-            await post('settings', { settings: { enabled: !enabled } });
+            await post('settings', { settings: { enabled: !enabled }, versions: state.versions });
             notify(status, enabled ? '已停用，采集页已断开' : '已启用，打开的采集页将在半分钟内连接');
             await load();
         };
@@ -126,17 +126,40 @@ function renderSwitch() {
 }
 
 /** Settings apply as they change; the text box of servers when it loses focus. */
+let unsavedCapture = false;
+window.addEventListener('beforeunload', event => { if (unsavedCapture) event.preventDefault(); });
 function renderSettings() {
+    let versions = state.versions;
+    let failed;
+    const retry = el('button', { type: 'button', class: 'button', text: '重试保存', hidden: true, onclick: () => save(failed) });
+    const reload = el('button', { type: 'button', class: 'button', text: '重新加载', hidden: true, onclick: async () => {
+        if (!confirm('放弃本次未保存的采集设置并重新加载？')) return;
+        await load();
+        if (!state.loadFailed) { unsavedCapture = false; renderSettings(); }
+    } });
     const saved = el('span', { class: 'resolver-muted manage-small', role: 'status' });
     const save = async (patch) => {
+        unsavedCapture = true;
+        settingsBox.inert = true;
+        retry.hidden = reload.hidden = true;
         saved.textContent = '正在保存…';
         saved.classList.remove('manage-error');
         try {
-            const result = await post('settings', { settings: patch });
+            const result = await post('settings', { settings: patch, versions });
+            versions = result.versions;
+            unsavedCapture = false;
             state.settings = result.settings;
             saved.textContent = '已保存';
             await load();
-        } catch (error) { saved.textContent = error.message; saved.classList.add('manage-error'); }
+        } catch (error) {
+            failed = patch;
+            saved.textContent = '保存失败，输入已保留。' + error.message;
+            saved.classList.add('manage-error');
+            retry.hidden = reload.hidden = false;
+        } finally {
+            settingsBox.inert = false;
+            for (const input of settingsBox.querySelectorAll('input,select,textarea')) input.disabled = unsavedCapture && !(input === ice && failed?.iceServers !== undefined);
+        }
     };
     const box = (key, label) => {
         const node = el('input', { type: 'checkbox', checked: state.settings[key] });
@@ -162,7 +185,7 @@ function renderSettings() {
             fieldCells('STUN / TURN（每行一个）', ice),
         ], '采集设置'),
         el('a', { class: 'button', href: 'https://albert-li-sz.github.io/Hydro-Contest-Better/#stun', target: '_blank', rel: 'noopener noreferrer', text: 'STUN 部署教程' }),
-        saved,
+        saved, retry, reload,
     );
 }
 
@@ -217,6 +240,7 @@ async function load() {
         Object.assign(state, { devices: data.devices, teams: data.teams, screenNow: data.screenNow, contest: data.contest });
         const fresh = !state.settings;
         state.settings = data.settings;
+        state.versions = data.versions;
         for (const id of [...state.selected]) if (!state.devices.some((device) => device.id === id)) state.selected.delete(id);
         if (state.loadFailed) { notify(status, ''); state.loadFailed = false; }
         renderSwitch();

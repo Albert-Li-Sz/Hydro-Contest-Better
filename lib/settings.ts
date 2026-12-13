@@ -164,6 +164,7 @@ export interface BoardSettings extends BoardAwards {
     ccsApi: boolean;
     ccsAutoFinalize: boolean;
     autoUnfreezeMinutes: number | null;
+    unfreezePolicy: 'scheduled' | 'judged' | 'reviewed';
     ccpcBoard: CcpcBoard;
     /** Submissions to a problem the team already solved are left out everywhere (CCPC 新榜单模式). */
     ignoreAfterAccept: boolean;
@@ -188,7 +189,7 @@ export const defaultSettings: BoardSettings = {
     showIdentity: false,
     ccsApi: false,
     ccsAutoFinalize: false,
-    autoUnfreezeMinutes: null,
+    autoUnfreezeMinutes: null, unfreezePolicy: 'scheduled',
     ccpcBoard: defaultCcpcBoard(),
     ignoreAfterAccept: false,
 };
@@ -422,6 +423,8 @@ export function normalizeSettings(value: unknown): BoardSettings {
     if (!Array.isArray(input.manualBoards) || input.manualBoards.length > 50) {
         throw new Error('手动分榜必须是数组，最多 50 个');
     }
+    const policy = input.unfreezePolicy ?? 'scheduled';
+    if (policy !== 'scheduled' && policy !== 'judged' && policy !== 'reviewed') throw new Error('自动解封条件无效');
     const minutes = input.autoUnfreezeMinutes;
     if (minutes != null && (typeof minutes !== 'number' || !Number.isSafeInteger(minutes) || minutes < 0 || !Number.isFinite(new Date(Date.now() + minutes * 60000).getTime()))) {
         throw new Error('请填写有效的非负整数分钟，留空表示关闭');
@@ -468,7 +471,7 @@ export function normalizeSettings(value: unknown): BoardSettings {
         publicAccess: input.publicAccess === true,
         replaceNative: input.replaceNative === undefined ? true : input.replaceNative as boolean,
         showIdentity: input.showIdentity === true,
-        autoUnfreezeMinutes: minutes ?? null,
+        autoUnfreezeMinutes: minutes ?? null, unfreezePolicy: policy,
         ccsApi: input.ccsApi === true,
         ccsAutoFinalize: input.ccsAutoFinalize === true,
         ccpcBoard: normalizeCcpcBoard(input.ccpcBoard),

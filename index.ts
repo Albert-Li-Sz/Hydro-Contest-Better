@@ -19,6 +19,8 @@ import { applyScreens } from './lib/screens-routes';
 import { applyLive } from './lib/live/routes';
 import { applyMonitor } from './lib/monitor-routes';
 import { applyOverview } from './lib/overview-routes';
+import * as Hydro from 'hydrooj';
+import { createCcsSourceLoader } from './lib/ccs/source';
 import { applyResults } from './lib/results-routes';
 import { removeRetiredCertificates } from './lib/retired-certificates';
 import { applyJury } from './lib/jury';
@@ -32,6 +34,8 @@ import { ContestLinks } from './lib/links';
 import { applyPresence } from './lib/presence-routes';
 import { applyClarificationDesk } from './lib/clarification-desk-routes';
 import { unfreezeAt } from './lib/auto-unfreeze';
+import { checkRevision, contestFields, contestHistory, editReason, RevisionConflict, revisions } from './lib/contest-ops';
+import { inspectContest } from './lib/contest-health';
 import { applyControl } from './lib/control-routes';
 import { displaySpecialAwards } from './lib/special-awards';
 import { applyBoardRules, beforeContestBoard, labelsHidden } from './lib/ccpc-board';
@@ -138,6 +142,7 @@ export async function loadContestData(tdoc: Tdoc, realtime: boolean, identity = 
             submissions.push({
                 submission_id: `${record.rid}`, team_id: `${entry.uid}`, problem_id: problemId,
                 timestamp, status: result,
+                ...results === true && 'lang' in record && typeof record.lang === 'string' ? { language: record.lang } : {},
                 ...results === true && typeof record.score === 'number' ? { score: record.score } : {},
             });
         }
@@ -310,16 +315,17 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
     };
 
     /** Atomically updates checked settings with optimistic revision CAS so concurrent edits never drop fields. */
-    const updateSettings = async (tdoc: Tdoc, mutate: (current: BoardSettings) => BoardSettings, uid: number, expectedVersion?: string) => {
+    const updateSettings = async (tdoc: Tdoc, mutate: (current: BoardSettings) => BoardSettings, uid: number, expectedVersion?: string, reason = '工作台快捷设置', base?: unknown) => {
         const key = settingsKey(tdoc.domainId, `${tdoc.docId}`);
         const teams = await loadRoster(tdoc, profileFields);
         const teamIds = new Set(teams.map((team) => team.team_id));
         for (let attempt = 0; attempt < 6; attempt++) {
             const doc = await collection.findOne({ _id: key });
+            const current = normalizeSettings(doc?.settings || { ...defaultSettings, publicAccess: !!config.publicByDefault });
+            checkRevision(current, base);
             if (expectedVersion !== undefined && expectedVersion !== versionOf(doc)) {
                 throw new ValidationError('config', '设置已由其他页面修改，请重新加载后核对再保存。此前编辑已保留在当前浏览器。');
             }
-            const current = normalizeSettings(doc?.settings || { ...defaultSettings, publicAccess: !!config.publicByDefault });
             let settings: BoardSettings;
             try {
                 // Participants can leave between page load and save; drop them instead of rejecting the form.
@@ -330,21 +336,25 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
             }
             const nextRevision = typeof doc?.revision === 'number' ? doc.revision + 1 : 1;
             const set = { settings, revision: nextRevision, updatedBy: uid, updatedAt: new Date(), unlockCheckAt: unfreezeAt(tdoc, settings.autoUnfreezeMinutes) };
+            const committed = async () => {
+                settingsVersion.set(settings, versionOf({ _id: key, ...set }));
+                ctx.broadcast('xcpcio/ccs-touch', key);
+                await history.write(tdoc, uid, '榜单与计分', reason, current, settings);
+                return settings;
+            };
             try {
                 if (!doc) {
                     const insertOne = (collection as { insertOne?: (value: unknown) => Promise<unknown> }).insertOne;
                     if (typeof insertOne === 'function') await insertOne.call(collection, { _id: key, ...set });
                     else await collection.updateOne({ _id: key }, { $set: set }, { upsert: true });
-                    ctx.broadcast('xcpcio/ccs-touch', key);
-                    return settings;
+                    return committed();
                 }
                 const filter: Record<string, unknown> = typeof doc.revision === 'number'
                     ? { _id: key, revision: doc.revision }
                     : { _id: key, revision: { $exists: false }, updatedAt: doc.updatedAt !== undefined ? doc.updatedAt : { $exists: false } };
                 const result = await collection.updateOne(filter, { $set: set }) as { matchedCount?: number } | undefined;
                 if (!result || (result.matchedCount ?? 0) > 0) {
-                    ctx.broadcast('xcpcio/ccs-touch', key);
-                    return settings;
+                    return committed();
                 }
             } catch (error) {
                 if ((error as { code?: number })?.code !== 11000) throw error;
@@ -352,9 +362,6 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
         }
         throw new ValidationError('config', '配置正在被其他操作同时修改，请重试');
     };
-    /** Saves checked settings (the settings page and 赛事中控); every process sees them on its next read. */
-    const saveSettings = (tdoc: Tdoc, input: BoardSettings, uid: number) => updateSettings(tdoc, () => input, uid);
-
     class SettingsHandler extends Handler {
         tdoc!: Tdoc;
 
@@ -375,7 +382,7 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
             this.response.template = 'xcpcio_plus_settings.html';
             this.response.body = {
                 tdoc: this.tdoc,
-                controlUrl: `${contestBase(this.tdoc)}/control`,
+                contestUrl: contestBase(this.tdoc), controlUrl: `${contestBase(this.tdoc)}/control`,
                 audienceUrl: audiencePath(this.tdoc),
                 boardUrl: `${contestBase(this.tdoc)}/scoreboard/xcpcio-plus`,
                 resolverUrl: `${contestBase(this.tdoc)}/resolver`,
@@ -385,7 +392,7 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
                 replacementEnabled: config.asDefault,
                 codeBase: resolverCodeBase(manifest.base),
                 assetBase: manifest.base,
-                settingsJson: toScriptJson({ settings, baseVersion: settingsVersion.get(settings), teams, automaticBoards: automaticBoards(teams), filterFields: rosterFields(teams, profileFields) }),
+                settingsJson: toScriptJson({ settings, fields: contestFields, versions: revisions(settings), baseVersion: settingsVersion.get(settings), teams, automaticBoards: automaticBoards(teams), filterFields: rosterFields(teams, profileFields) }),
             };
         }
 
@@ -393,16 +400,27 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
         async post(_domainId: string, raw: string) {
             let settings: BoardSettings;
             let baseVersion: string;
+            let reason: string;
+            let versions: unknown;
             try {
                 if (raw.length > 1000000) throw new Error('设置内容过大');
                 const input = JSON.parse(raw);
+                versions = input?.versions;
+                reason = editReason(input?.reason, '榜单详细设置');
                 baseVersion = input?.baseVersion ?? '0:0';
                 if (typeof baseVersion !== 'string') throw new Error('设置版本无效');
                 settings = normalizeSettings(input);
             } catch (error) {
                 throw new ValidationError('config', error instanceof Error ? error.message : '无效设置');
             }
-            await updateSettings(this.tdoc, () => settings, this.user._id, baseVersion);
+            try {
+                await updateSettings(this.tdoc, () => settings, this.user._id, baseVersion, reason, versions);
+            } catch (error) {
+                if (!(error instanceof RevisionConflict)) throw error;
+                this.response.status = error.status;
+                this.response.body = { error: error.message };
+                return;
+            }
             this.response.redirect = `${contestBase(this.tdoc)}/xcpcio-settings?saved=1`;
         }
     }
@@ -444,6 +462,7 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
     ctx.Route('contest_xcpcio_plus_settings', '/contest/:tid/xcpcio-settings', SettingsHandler);
     const links = new ContestLinks<Tdoc>();
     applyResolver(ctx, { links, loadSettings, loadData, sessionDays: config.resolverSessionDays ?? 0 });
+    const history = contestHistory(ctx);
     const monitor = applyMonitor(ctx);
     // 气球配送: its balloons feed the 气球配送图 screen, its tickets the print servers' receipt printers.
     // Links that work without a Hydro login register here, so they can be revoked after the contest.
@@ -454,7 +473,10 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
     applyScreens(ctx, { loadSettings, loadData, machines: monitor.machines, balloons: balloons.screen, balloonColors: balloons.screenColors, links,
         screenVideos: reactions?.screenVideos, playScreenVideo: reactions?.playScreenVideo, screenLayouts: reactions?.screenLayouts });
     applyOverview(ctx, { loadSettings, loadData });
-    const results = applyResults(ctx, { loadSettings, loadData });
+    const { contestProblems } = createCcsSourceLoader(Hydro);
+    const results = applyResults(ctx, { loadSettings, loadData, loadProblems: async tdoc =>
+        (await contestProblems(tdoc)).map(({ title, testCount, timeLimitMs, memoryMb, colorName }) => ({ title, testCount, timeLimitMs, memoryMb, colorName })),
+    });
     ctx.on('app/started', () => removeRetiredCertificates(ctx.db));
     // 选手视角: Hydro's contest pages as one team sees them (team names as on the board, identities shown).
     applyPerspective(ctx, { teams: async (tdoc) => (await loadData(tdoc, true, true)).teams
@@ -464,14 +486,21 @@ export async function apply(ctx: Context, config: ReturnType<typeof Config>) {
     applyManage(ctx, { machines: monitor.machines, links });
     applyPresence(ctx, links);
     applySubmit(ctx, jury.load);
-    applyPrintServers(ctx, { receipts: balloons.receipts });
+    const printers = applyPrintServers(ctx, { receipts: balloons.receipts });
     const live = config.live !== false
         ? applyLive(ctx, { loadSettings, loadData: (tdoc, identity) => loadData(tdoc, false, identity, 'live'), capture: config.liveCapture !== false, publicVideos: reactions?.publicVideos, staffReplay: reactions?.staffReplay, captureStunPort: config.liveCaptureStunPort ?? 3478, links })
         : null;
     applyClarificationDesk(ctx, { links, liveTicker: live?.announceOnTicker });
+    const inspect = async (tdoc: Tdoc) => {
+        const [data, state] = await Promise.all([rawData(tdoc, true, false, true), jury.load(tdoc)]);
+        return { pending: data.submissions.filter(r => r.status === 'PENDING' || r.status === 'FROZEN').length,
+            holds: state.holds.filter(hold => tdoc.pids.includes(hold.pid)).length };
+    };
     applyControl(ctx, {
         loadAwardData: (tdoc, settings) => loadData(tdoc, true, false, false, settings),
-        loadSettings, saveSettings, updateSettings, reactions, balloons: balloons.control, capture: live?.capture ?? null, live: !!live,
+        version: (settings) => settingsVersion.get(settings), loadSettings, updateSettings, reactions,
+        inspect, health: tdoc => inspectContest(ctx, tdoc, { machines: monitor.machines, printers, snapshots: results.list, review: inspect, capture: live?.capture || undefined }),
+        balloons: balloons.control, capture: live?.capture ?? null, live: !!live,
     });
     ctx.Route('contest_xcpcio_plus_audience', '/contest/:tid/xcpcio-audience', AudienceBoardHandler, PERM.PERM_VIEW_CONTEST_SCOREBOARD);
     ctx.Route('contest_xcpcio_plus_public', '/contest/:tid/xcpcio-public', PublicBoardHandler);

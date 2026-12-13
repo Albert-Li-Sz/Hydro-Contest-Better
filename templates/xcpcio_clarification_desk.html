@@ -49,6 +49,7 @@
                 <tr id="desk-public-live-label" hidden><th scope="row">直播</th><td><label><input type="checkbox" id="desk-public-live"> 同时推送至直播滚动条（5 分钟）</label></td></tr>
               </tbody></table></div>
               <button class="rounded primary button" type="submit" id="desk-send">发送回复</button>
+              <span class="supplementary" id="desk-draft" hidden>本页已保留此提问的草稿</span>
             </form>
           </div>
         </div>
@@ -113,7 +114,7 @@
         {% if manager %}<li class="menu__item"><button class="menu__link" type="button" data-desk-tab="settings" aria-pressed="false">设置</button></li>{% endif %}
         <li class="menu__seperator"></li>
         {% if manager %}
-        <li class="menu__item"><a class="menu__link" href="control#venue">比赛配置</a></li>
+        <li class="menu__item"><a class="menu__link" href="control#jury">返回工作台</a></li>
         <li class="menu__item"><a class="menu__link" id="desk-native">原生答疑</a></li>
         {% endif %}
         <li class="menu__item"><a class="menu__link" id="desk-back">返回比赛</a></li>

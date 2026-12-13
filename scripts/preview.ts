@@ -28,6 +28,7 @@ import { createBalloonsPreview } from '../preview/balloons';
 import { createClarificationPreview } from '../preview/clarification-desk';
 import { previewDatabase } from '../preview/resolver-memory-db';
 import { createReactionsPreview } from '../preview/reactions';
+import { contestFields, revisions } from '../lib/contest-ops';
 import { createControlPreview } from '../preview/control';
 import { beforeContestBoard, dropAfterAccept, hideProblemLabels } from '../lib/ccpc-board';
 
@@ -169,9 +170,9 @@ const server = http.createServer(async (request, response) => {
         if (url.pathname === settingsUrl) {
             response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(env.render('xcpcio_plus_settings.html', {
                 codeBase: resolverCodeBase(pluginVersion),
-                ...defaults, boardUrl, publicUrl, audienceUrl, controlUrl: `${base}/control`, ccsUrl: `/d/system/ccsapi/contests/${previewCcsId}`, replacementEnabled: true,
+                ...defaults, contestUrl: base, boardUrl, publicUrl, audienceUrl, controlUrl: `${base}/control`, ccsUrl: `/d/system/ccsapi/contests/${previewCcsId}`, replacementEnabled: true,
                 resolverUrl: `${base}/resolver`, screensUrl: `${base}/screens`,
-                settingsJson: toScriptJson({ settings, baseVersion: String(settingsRevision), teams, automaticBoards: automaticBoards(teams), filterFields: rosterFields(teams, defaultProfileFields) }),
+                settingsJson: toScriptJson({ settings, fields: contestFields, versions: revisions(settings), baseVersion: String(settingsRevision), teams, automaticBoards: automaticBoards(teams), filterFields: rosterFields(teams, defaultProfileFields) }),
             })); return;
         }
         if (url.pathname === `${base}/scoreboard` && settings.replaceNative) {

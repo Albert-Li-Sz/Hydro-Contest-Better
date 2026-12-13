@@ -11,7 +11,8 @@ const verdictNames: Record<number, string> = { 1: 'CORRECT', 2: 'WRONG_ANSWER', 
 
 /** 裁判操作 in the preview: the demo contest's problems are 100, 101 and 102; the demo password is `preview`. */
 export function createJuryPreview(env: Environment, version: string, data: BoardData) {
-    const base = '/contest/demo/jury';
+    const contestUrl = '/contest/demo';
+    const base = contestUrl + '/jury';
     const pids = Array.from({ length: data.contest.problem_quantity }, (_, index) => 100 + index);
     const duration = data.contest.end_time - data.contest.start_time;
     const state: JuryState = emptyJury();
@@ -55,7 +56,7 @@ export function createJuryPreview(env: Environment, version: string, data: Board
             }
             if (url.pathname === base) {
                 response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(env.render('xcpcio_jury.html', {
-                    tdoc: { title: data.contest.contest_name }, codeBase: resolverCodeBase(version), canVerdict: true,
+                    tdoc: { title: data.contest.contest_name }, contestUrl, codeBase: resolverCodeBase(version), canVerdict: true,
                     runtimeJson: toScriptJson({ base, dataUrl: `${base}/data`, recordBase: '/record/', verdicts: verdictChoices, canVerdict: true }),
                 }));
                 return true;

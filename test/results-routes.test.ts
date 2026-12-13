@@ -40,7 +40,7 @@ describe('automatic results snapshots', () => {
         applyResults(ctx, { loadData, loadSettings: async () => defaultSettings });
         await hooks.get('app/started')!();
 
-        expect(loadData).toHaveBeenCalledExactlyOnceWith(tdoc, true, true, true);
+        expect(loadData).toHaveBeenCalledExactlyOnceWith(tdoc, true, true, true, defaultSettings);
         const store = new ResultsStore(db);
         const saved = await store.list(scope);
         expect(saved).toHaveLength(1);

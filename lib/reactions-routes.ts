@@ -15,6 +15,7 @@ import { proxyReactionMedia } from './reaction-media';
 import { VERDICT_CHANGED } from './verdict-event';
 import { issueWorkerCode, workerApiPath, workerAuthorized, workerLeaseHash, workerLeaseMs, workerName, workerOrigin } from './reactions-connection';
 import { hashToken } from './print';
+import { contestHistory } from './contest-ops';
 
 const maxVideo = 200 * 1024 ** 2;
 const safeEqual = (a: string, b: string) =>
@@ -33,8 +34,10 @@ async function readHeader(file: string, size: number) {
         await fd.close();
     }
 }
+
 export function applyReactions(ctx: Context, deps: ReactionDependencies & { links?: ContestLinks<Tdoc> }) {
     const store = createReactionStore(ctx, deps);
+    const history = contestHistory(ctx);
     const releaseLeases = (key: string, owner?: string | RegExp) => store.videos.updateMany(
         { contestKey: key, state: 'rendering', ...(owner ? { workerOwner: owner } : {}) },
         { $set: { state: 'waiting' }, $unset: { leaseHash: '', leaseAt: '' } },
@@ -181,11 +184,13 @@ export function applyReactions(ctx: Context, deps: ReactionDependencies & { link
             const b = this.input(),
                 action = b.action;
             if (action === 'public') {
-                const policy = publicSettings(b.settings, store.policy(await store.cfg(this.key)));
+                const before = store.policy(await store.cfg(this.key));
+                const policy = publicSettings(b.settings, before);
                 if (!(await store.versions(this.key)).some((v) => v.layout.id === policy.layoutId)) throw new ReactionError('版式不存在');
                 if (policy.enabled && policy.timing === 'live' && (await deps.loadSettings(this.tdoc)).ccpcBoard.enabled)
                     throw new ReactionError('CCPC 隐藏题号模式不能开启赛中公开');
                 await store.configs.updateOne({ _id: this.key }, { $set: { public: policy } }, { upsert: true });
+                await history.write(this.tdoc, this.user._id, '反应视频', '公开与下载权限设置', before, policy);
             } else if (action === 'createConnection' || action === 'rotateConnection') {
                 const create = action === 'createConnection';
                 const id = create ? new ObjectId().toHexString() : b.id;

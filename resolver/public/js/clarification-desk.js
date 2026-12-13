@@ -129,6 +129,23 @@ function showMarkdown(node, text) {
     });
 }
 
+// Private drafts live only in this page, keyed by question, never by the current row index.
+const drafts = new Map();
+function rememberReply() {
+    if (!state.draftId) return;
+    const draft = {
+        text: byId('reply-text').value, preset: byId('preset').value,
+        share: byId('public').checked, announcement: byId('public-text').value, live: byId('public-live').checked,
+    };
+    if (draft.text || draft.announcement || draft.share || draft.live) drafts.set(state.draftId, draft);
+    else drafts.delete(state.draftId);
+    byId('draft').hidden = !drafts.has(state.draftId);
+}
+byId('reply').addEventListener('input', rememberReply);
+window.addEventListener('beforeunload', (event) => {
+    if (drafts.size || state.settingsDirty || byId('announcement-text')?.value.trim()) event.preventDefault();
+});
+
 function showQuestion(row) {
     byId('question-detail').hidden = !row;
     byId('no-selection').hidden = !!row;
@@ -153,6 +170,15 @@ function showQuestion(row) {
     if (state.draftId !== row.id) {
         state.draftId = row.id;
         byId('reply').reset();
+        const draft = drafts.get(row.id);
+        byId('draft').hidden = !draft;
+        if (draft) {
+            byId('reply-text').value = draft.text;
+            byId('preset').value = draft.preset;
+            byId('public').checked = draft.share;
+            byId('public-text').value = draft.announcement;
+            byId('public-live').checked = draft.live;
+        }
         setPublicFields();
     }
 }
@@ -299,6 +325,7 @@ async function refresh({ sound = true } = {}) {
         if (read !== state.reads || !root.isConnected) return;
         const previous = state.data && new Set(state.data.pending.map(({ id }) => id));
         if (sound && previous && next.pending.some(({ id }) => !previous.has(id))) beep();
+        for (const row of next.answered) drafts.delete(row.id);
         state.data = next;
         if (!state.busy) status(`已更新 ${links.format(next.now)}`);
         render();
@@ -345,6 +372,7 @@ byId('queue').addEventListener('click', (event) => {
 });
 byId('preset').addEventListener('change', (event) => {
     if (event.target.value) byId('reply-text').value = event.target.value;
+    rememberReply();
 });
 byId('public').addEventListener('change', setPublicFields);
 byId('claim').addEventListener('click', () => send({ action: 'claim', id: state.selected }, '已标记处理中。'));
@@ -352,12 +380,15 @@ byId('release').addEventListener('click', () => send({ action: 'release', id: st
 byId('reply').addEventListener('submit', (event) => {
     event.preventDefault();
     const share = byId('public').checked;
+    const id = state.selected;
+    if (!id || state.draftId !== id) return;
     void send({
-        action: 'reply', id: state.selected, text: byId('reply-text').value, public: share,
+        action: 'reply', id, text: byId('reply-text').value, public: share,
         publicText: byId('public-text').value, live: share && runtime.live && byId('public-live').checked,
     }, share ? '已发送回复并发布公告。' : '已发送回复。', () => {
-        state.draftId = null;
-        state.selected = null;
+        drafts.delete(id);
+        if (state.draftId === id) state.draftId = null;
+        if (state.selected === id) state.selected = null;
     });
 });
 if (runtime.manager) {

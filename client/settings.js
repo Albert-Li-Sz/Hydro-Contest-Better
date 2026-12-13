@@ -3,7 +3,26 @@ import { bulkSelection, fieldValues, filterMembers, normalize } from './member-f
 const root = document.getElementById('xp-settings');
 if (root) {
     const data = JSON.parse(document.getElementById('xp-data').textContent);
-    const { teams, filterFields } = data;
+    const { teams, filterFields, fields } = data;
+    for (const [id, key] of Object.entries({ 'tie-break': 'tieBreak', 'unfreeze-policy': 'unfreezePolicy', 'auto-unfreeze': 'autoUnfreezeMinutes',
+        'public-access': 'publicAccess', 'show-identity': 'showIdentity', 'ccs-api': 'ccsApi', 'ignore-after-accept': 'ignoreAfterAccept',
+        schools: 'schoolBoards', participation: 'participationBoards' })) {
+        const input = document.getElementById('xp-' + id);
+        const field = fields[key];
+        const label = input.closest('label')?.querySelector('span') || input.labels?.[0];
+        if (label) label.textContent = field.label;
+        if (field.options) input.replaceChildren(...field.options.map(([value, text]) => new Option(text, value)));
+        const hint = document.getElementById(input.getAttribute('aria-describedby'));
+        if (hint) hint.textContent = field.hint;
+        else {
+            const help = document.createElement('small');
+            help.className = 'xp-muted';
+            help.id = input.id + '-help';
+            help.textContent = field.hint;
+            input.setAttribute('aria-describedby', help.id);
+            (input.closest('label') || input).after(help);
+        }
+    }
     let { settings } = data;
     // A submission the server rejects leaves this page; keep what was sent so going back does not lose the edits.
     const draftKey = `xp-settings-draft:${location.pathname}`;
@@ -108,6 +127,10 @@ if (root) {
     const revealPercent = document.getElementById('xp-ccpc-reveal-percent');
     const revealPercentField = document.getElementById('xp-ccpc-reveal-percent-field');
     const autoUnfreeze = document.getElementById('xp-auto-unfreeze');
+    const policy = document.getElementById('xp-unfreeze-policy');
+    policy.value = settings.unfreezePolicy || 'scheduled';
+    const reason = document.getElementById('xp-reason');
+    reason.value = settings.reason || '';
     autoUnfreeze.value = settings.autoUnfreezeMinutes ?? '';
     const ignoreAfterAccept = document.getElementById('xp-ignore-after-accept');
     const boardMode = settings.ccpcBoard || { enabled: false, revealBasis: 'count', reveal: 50, revealPercent: 20 };
@@ -140,11 +163,12 @@ if (root) {
     autoFinalize.checked = !!settings.ccsAutoFinalize;
     const finalize = document.getElementById('xp-ccs-finalize');
     const ccsStatus = document.getElementById('xp-ccs-status');
+    let confirmingCcs = false;
     const updateCcsLink = () => {
-        document.getElementById('xp-ccs-url-wrap').hidden = !ccsApi.checked;
+        document.getElementById('xp-ccs-url-wrap').hidden = !ccsApi.checked || !data.settings.ccsApi;
         document.getElementById('xp-ccs-controls').hidden = !ccsApi.checked;
-        finalize.disabled = !settings.ccsApi;
-        if (!settings.ccsApi) ccsStatus.textContent = '请先保存“开放 CCS API”设置。';
+        finalize.disabled = confirmingCcs || !data.settings.ccsApi || !ccsApi.checked;
+        if (!data.settings.ccsApi) ccsStatus.textContent = '请先保存“开放 CCS API”设置。';
     };
     ccsApi.addEventListener('change', updateCcsLink); updateCcsLink();
     const copyCcs = document.getElementById('xp-copy-ccs-url');
@@ -154,6 +178,7 @@ if (root) {
     });
     finalize.addEventListener('click', async () => {
         if (!confirm('确认后 CCS 结果固定，之后的成绩变更不再同步。继续？')) return;
+        confirmingCcs = true;
         finalize.disabled = true;
         try {
             const response = await fetch(`${ccsLink.href.replace(/\/$/, '')}/finalize`, {
@@ -163,12 +188,18 @@ if (root) {
             if (!response.ok) throw new Error(result.message || '确认失败');
             ccsStatus.textContent = result.message;
         } catch (error) {
-            ccsStatus.textContent = error.message || '确认失败'; finalize.disabled = false;
+            confirmingCcs = false;
+            ccsStatus.textContent = error.message || '确认失败';
+            updateCcsLink();
         }
     });
     function updatePublicLink() {
-        document.getElementById('xp-public-url-wrap').hidden = !publicAccess.checked;
-        document.getElementById('xp-public-disabled').hidden = publicAccess.checked;
+        const ready = publicAccess.checked && data.settings.publicAccess;
+        document.getElementById('xp-public-url-wrap').hidden = !ready;
+        const unavailable = document.getElementById('xp-public-disabled');
+        unavailable.hidden = ready;
+        unavailable.querySelector('td').textContent = publicAccess.checked ? '请先保存“公开榜单”设置。'
+            : data.settings.publicAccess ? '保存后公开链接将失效。' : '尚未公开。';
     }
     publicAccess.addEventListener('change', updatePublicLink); updatePublicLink();
     const publicLink = document.getElementById('xp-public-url');
@@ -188,15 +219,19 @@ if (root) {
     let dirty = false;
     const saveHint = document.getElementById('xp-save-hint');
     const markDirty = () => {
-        if (dirty) return;
         dirty = true; savedNotice.hidden = true; saveHint.textContent = '有未保存的更改';
     };
     form.addEventListener('input', (event) => { if (!event.target.closest('.xp-search, .xp-value-search, .xp-filter-panel')) markDirty(); });
     form.addEventListener('change', (event) => { if (!event.target.closest('.xp-search, .xp-filter-panel')) markDirty(); });
+    form.addEventListener('invalid', (event) => {
+        if (event.target !== form.querySelector('input:invalid, select:invalid, textarea:invalid')) return;
+        const label = event.target.getAttribute('aria-label') || event.target.labels?.[0]?.textContent.trim() || '表单';
+        saveHint.textContent = label + ' · ' + event.target.validationMessage;
+    }, true);
     let submitting = false;
     addEventListener('beforeunload', (event) => { if (dirty && !submitting) event.preventDefault(); });
     // Returning from a failed save through the back/forward cache: the edits are still unsaved.
-    addEventListener('pageshow', () => { submitting = false; });
+    addEventListener('pageshow', () => { submitting = false; updatePublicLink(); updateCcsLink(); syncReveal(); });
     if (restored || outdated) {
         const notice = document.getElementById('xp-restored'); notice.hidden = false;
         if (outdated) {
@@ -347,10 +382,22 @@ if (root) {
             wrapper.append(input); honorsRow.append(wrapper); honorsPlaces[key] = { wrapper, input };
         }
         parent.append(settingsRow('荣誉奖', honorsRow));
-        const syncHonors = () => { for (const { wrapper } of Object.values(honorsPlaces)) wrapper.hidden = !honorsEnabled.checked; };
+        const syncHonors = () => {
+            for (const { wrapper, input } of Object.values(honorsPlaces)) {
+                wrapper.hidden = !honorsEnabled.checked;
+                input.disabled = wrapper.hidden || honorsEnabled.disabled;
+            }
+        };
         honorsEnabled.addEventListener('change', syncHonors); syncHonors();
-        const readHonors = () => ({ enabled: honorsEnabled.checked, ...Object.fromEntries(Object.entries(honorsPlaces).map(([key, { input }]) => [key, Number(input.value) || 1])) });
-        const syncTrophies = () => { for (const wrapper of trophyFields) wrapper.hidden = !fields.podiumEnabled.checked; };
+        const readHonors = () => ({ enabled: honorsEnabled.checked, ...Object.fromEntries(Object.entries(honorsPlaces).map(([key, { input }]) => [key, input.disabled ? honors[key] : Number(input.value)])) });
+        const syncTrophies = () => {
+            for (const wrapper of trophyFields) {
+                wrapper.hidden = !fields.podiumEnabled.checked;
+                for (const input of wrapper.querySelectorAll('input, select')) {
+                    input.disabled = wrapper.hidden || fields.podiumEnabled.disabled;
+                }
+            }
+        };
         fields.podiumEnabled.addEventListener('change', syncTrophies); syncTrophies();
         if (basis) {
             const counts = Object.fromEntries(medals.map((key) => [key, fields[key]]));
@@ -367,7 +414,9 @@ if (root) {
                 medalFixed: readFixed(Object.fromEntries(medals.map((key) => [key, fields[key]]))) } : {}),
                 ...Object.fromEntries(Object.entries(fields).filter(([key]) => !medals.includes(key)).map(([key, input]) => [key,
                     input.type === 'checkbox' ? input.checked : input.dataset.list ? input.value.split(/[、,，;；\s]+/).filter(Boolean) : input.value.trim()])),
-                podiumCounts: readQuotas(),
+                ...(fields.podiumEnabled.checked ? { podiumCounts: readQuotas() } : {
+                    podiumNames: initial.podiumNames || ['冠军', '亚军', '季军'], podiumCounts: initial.podiumCounts || [1, 1, 1],
+                }),
                 honors: readHonors() }),
             set: (values) => {
                 for (const [key, input] of Object.entries(fields)) {
@@ -390,6 +439,7 @@ if (root) {
             disable: (disabled) => {
                 for (const input of [...Object.values(fields), ...quotaInputs, ...basis ? [basis, base, rounding] : [], honorsEnabled, ...Object.values(honorsPlaces).map(({ input }) => input),
                     ...medals.map((key) => fields[key]?.fixedSelect).filter(Boolean)]) input.disabled = disabled;
+                syncHonors(); syncTrophies();
             },
         };
     }
@@ -701,7 +751,7 @@ if (root) {
         card.append(settingsTable(settingsRow('奖项', head), ruleRow, conditionsRow, pickRow));
         const counted = () => ['lastAccept', 'lastSolver'].includes(kind.value);
         const editor = { award, card, board, read: () => ({
-            id: award.id, name: name.value.trim(), kind: kind.value, board: kind.value === 'manual' ? 'all' : board.value || 'all', rank: Number(rank.value) || 1,
+            id: award.id, name: name.value.trim(), kind: kind.value, board: kind.value === 'manual' ? 'all' : board.value || 'all', rank: kind.value === 'rank' ? Number(rank.value) : 1,
             teamIds: kind.value === 'manual' ? [...picked] : [], unofficial: kind.value !== 'manual' && unofficial.checked, ties: ties.checked,
             count: counted() ? Math.min(10, Math.max(1, Number(count.value) || 1)) : 1, minTeams: kind.value === 'manual' ? 0 : Math.max(0, Number(minTeams.value) || 0),
             minSolved: kind.value === 'manual' ? 1 : Math.min(1000, Math.max(1, Number(minSolved.value) || 1)),
@@ -713,6 +763,9 @@ if (root) {
             rankLabel.hidden = kind.value !== 'rank';
             countLabel.hidden = !counted();
             excludeLabel.hidden = kind.value === 'honorable';
+            rank.disabled = rankLabel.hidden;
+            count.disabled = countLabel.hidden;
+            for (const field of [minSolved, minTeams, board, floor]) field.disabled = manual;
             rank.required = kind.value === 'rank';
             validate();
         };
@@ -741,16 +794,26 @@ if (root) {
     });
     for (const id of ['xp-participation', 'xp-schools', 'xp-show-identity']) document.getElementById(id).addEventListener('change', refreshSpecialBoards);
     specialList.closest('form').addEventListener('input', (event) => { if (event.target.classList.contains('xp-board-title') && !event.target.closest('.xp-special-card')) refreshSpecialBoards(); });
-    form.addEventListener('submit', () => {
+    const submit = form.querySelector('button[type=submit]');
+    const reload = document.getElementById('xp-reload');
+    reload.addEventListener('click', () => {
+        if (!confirm('重新加载会丢弃本页未保存的输入，确认继续？')) return;
+        dirty = false;
+        store.clear();
+        location.reload();
+    });
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (submitting) return;
         submitting = true;
         const payload = document.getElementById('xp-payload');
         payload.value = JSON.stringify({
-            baseVersion: data.baseVersion,
+            baseVersion: data.baseVersion, versions: data.versions, reason: reason.value, unfreezePolicy: policy.value,
             medals: Object.fromEntries(medals.map((key) => [key, Number(root.querySelector(`[data-medal="${key}"]`).value)])),
             ...defaultMedalRule(),
             tieBreak: tieBreak.value,
-            ccpcBoard: { enabled: ccpcBoard.checked, revealBasis: revealBasis.value, reveal: Number(revealValue.value) || 1,
-                revealPercent: Number(revealPercent.value) || 20 },
+            ccpcBoard: ccpcBoard.checked ? { enabled: true, revealBasis: revealBasis.value, reveal: Number(revealValue.value),
+                revealPercent: revealPercent.disabled ? boardMode.revealPercent ?? 20 : Number(revealPercent.value) } : { ...boardMode, enabled: false },
             ignoreAfterAccept: ignoreAfterAccept.checked,
             autoUnfreezeMinutes: autoUnfreeze.value === '' ? null : Number(autoUnfreeze.value),
             schoolBoards: document.getElementById('xp-schools').checked,
@@ -766,5 +829,28 @@ if (root) {
             specialAwards: specialEditors.map((editor) => editor.read()),
         });
         store.set(payload.value);
+        submit.disabled = true;
+        form.inert = true;
+        saveHint.textContent = '保存中…';
+        try {
+            const response = await fetch(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)), headers: { Accept: 'application/json' } });
+            const result = await response.clone().json().catch(() => null);
+            const target = result?.url || response.url;
+            const saved = new URL(target, location.href);
+            if (!response.ok || result?.error || saved.origin !== location.origin || saved.pathname !== location.pathname || saved.searchParams.get('saved') !== '1') {
+                const message = result?.error?.message || result?.error;
+                throw new Error(typeof message === 'string' ? message : response.status === 409 ? '其他管理员已修改设置，请重新加载后核对。' : '请检查登录状态或配置后重试。');
+            }
+            store.clear();
+            dirty = false;
+            location.assign(saved.href + location.hash);
+        } catch (error) {
+            form.inert = false;
+            submitting = false;
+            submit.disabled = false;
+            submit.textContent = '重试保存';
+            saveHint.textContent = '保存失败，输入已保留。' + error.message;
+            reload.hidden = false;
+        }
     });
 }

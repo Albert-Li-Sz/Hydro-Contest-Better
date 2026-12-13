@@ -195,6 +195,7 @@ export async function mountRecordingSettings(panel, captureBase) {
 function showSettings(panel, state, data, captureBase = runtime.base, settingsGroup = group) {
     const recording = structuredClone(state.settings.recording);
     let savedRecording = structuredClone(recording);
+    let versions = state.versions;
     const message = status(), estimate = el('div', { role: 'status' });
     let pending = 0, revision = 0;
     function displayPlan(info, measured = data.measured, measuredPeak = data.measuredPeak) {
@@ -210,7 +211,16 @@ function showSettings(panel, state, data, captureBase = runtime.base, settingsGr
             table(['来源', '预计用量', '占比', '码率'], Object.entries(info.sources).map(([key, n]) => [names[key], bytes(n), ratioMeter(names[key] + '存储占比', total ? n / total * 100 : null),
                 measured?.[key] ? num(measured[key]) + ' kbps · 按实测' : '按设置']), ''));
     }
+    const warnOnLeave = (event) => event.preventDefault();
+    function trackDraft() {
+        const dirty = JSON.stringify(recording) !== JSON.stringify(savedRecording);
+        form.toggleAttribute('data-dirty', dirty);
+        if (dirty) window.addEventListener('beforeunload', warnOnLeave);
+        else window.removeEventListener('beforeunload', warnOnLeave);
+        return dirty;
+    }
     function changed() {
+        notify(message, trackDraft() ? '有未保存的录制设置' : '');
         const index = ++revision;
         clearTimeout(pending);
         pending = setTimeout(async () => {
@@ -279,7 +289,13 @@ function showSettings(panel, state, data, captureBase = runtime.base, settingsGr
             numberField('每队通过数', recording.planning, 'acceptedPerTeam', 0, 10000),
             numberField('峰值系数', recording.planning, 'peakFactor', 1, 100, 'any'))],
     ], estimate),
-    el('button', { type: 'submit', class: 'button primary', text: '保存录制设置' }), message);
+    el('div', { class: 'xc-savebar resolver-actions' },
+        el('button', { type: 'submit', class: 'button primary', text: '保存录制设置' }), message,
+        el('button', { type: 'button', class: 'button', text: '重新加载', 'data-recording-reload': '', hidden: true, onclick: () => {
+            if (!confirm('重新加载会放弃未保存的录制设置，确认继续？')) return;
+            window.removeEventListener('beforeunload', warnOnLeave);
+            mountRecordingSettings(panel, captureBase);
+        } })));
     displayPlan(data.estimate);
     form.onsubmit = async (event) => {
         event.preventDefault();
@@ -296,15 +312,23 @@ function showSettings(panel, state, data, captureBase = runtime.base, settingsGr
         submit.disabled = true;
         try {
             if (Object.keys(patch).length) {
-                const result = await post('settings', { settings: { recording: patch } }, captureBase);
+                const result = await post('settings', { settings: { recording: patch }, versions }, captureBase);
+                versions = result.versions;
+                form.dispatchEvent(new CustomEvent('xcpcio-recording-saved', { bubbles: true, detail: versions?.recording }));
                 state.settings = result.settings;
             }
+            form.querySelector('[data-recording-reload]').hidden = true;
+            submit.textContent = '保存录制设置';
             savedRecording = submitted;
-            notify(message, '录制设置已保存');
-        } catch (error) { notify(message, error.message, true); }
-        finally { submit.disabled = false; }
+            notify(message, trackDraft() ? '仍有未保存的录制设置' : '录制设置已保存');
+        } catch (error) {
+            notify(message, '保存失败，输入已保留。' + error.message, true);
+            submit.textContent = '重试保存';
+            form.querySelector('[data-recording-reload]').hidden = false;
+        } finally { submit.disabled = false; }
     };
     panel.replaceChildren(form);
+    return form;
 }
 
 function reportView(state, test) {
@@ -373,7 +397,7 @@ export function installRecordingTabs(state, loadCapture) {
     const root = $('manage-root');
     const extra = $('record-panel');
     const nav = $('record-tabs');
-    let generation = 0, timer;
+    let generation = 0, timer, settingsForm;
     const buttons = new Map();
     const query = { teamPage: 1, teamLimit: 12, teamUid: '' };
     async function open(key) {
@@ -390,6 +414,10 @@ export function installRecordingTabs(state, loadCapture) {
         extra.hidden = key === 'capture';
         extra.setAttribute('aria-labelledby', 'record-tab-' + key);
         if (extra.hidden) return;
+        if (key === 'settings' && settingsForm?.hasAttribute('data-dirty')) {
+            extra.replaceChildren(settingsForm);
+            return;
+        }
         extra.replaceChildren(el('p', { class: 'resolver-muted', text: '加载中…' }));
         try {
             if (!state.settings) await loadCapture();
@@ -397,7 +425,7 @@ export function installRecordingTabs(state, loadCapture) {
             const values = await get(params, key === 'tests' ? tests : recordings + '/data');
             if (generation !== current) return;
             if (key === 'recordings') showRecordings(extra, state, values, query, (filters) => { Object.assign(query, filters); return open(key); });
-            else if (key === 'settings') showSettings(extra, state, values);
+            else if (key === 'settings') settingsForm = showSettings(extra, state, values);
             else {
                 const refresh = showTests(extra, state, values);
                 timer = setInterval(() => { if (!document.hidden && !document.querySelector('dialog[open]')) refresh(); }, 5000);

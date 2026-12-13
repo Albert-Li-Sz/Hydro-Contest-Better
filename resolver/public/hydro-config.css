@@ -85,3 +85,18 @@
 #hydro-resolver-config .resolver-perspective { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr)); gap:0 1rem; margin-top:12px; }
 #hydro-resolver-config .resolver-perspective button[hidden] { display:none; }
 #hydro-resolver-config #perspective-search { width:100%; max-width:24rem; }
+
+#hydro-resolver-config .resolver-stats-table td { padding: .5rem; text-align: center; white-space: normal; }
+#hydro-resolver-config .resolver-stats-table strong { padding-inline-start: .5em; font-size: 1.1rem; }
+#hydro-resolver-config .resolver-photo-filter {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-block-end: .8rem;
+}
+#hydro-resolver-config .resolver-photo-filter :is(input, label) { margin: 0; }
+#hydro-resolver-config #photo-search { width: min(100%, 21rem); }
+#hydro-resolver-config #preview-summary { flex: 1 1 12rem; overflow-wrap: anywhere; }
+#hydro-resolver-config #preview-status:not(:empty) { margin-bottom: .7rem; }
+@media (max-width: 760px) {
+  #hydro-resolver-config .resolver-stats-table tr { display: grid; grid-template-columns: 1fr 1fr; }
+  #hydro-resolver-config .resolver-stats-table td { font-size: .85rem; padding: .2rem; }
+  #hydro-resolver-config .resolver-stats-table tbody { display: block; }
+}

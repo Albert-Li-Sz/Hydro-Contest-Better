@@ -8,7 +8,7 @@ import { applyBoardRules, beforeContestBoard, dropAfterAccept, hideProblemLabels
 import { buildContestInfo, buildRuns } from '../lib/live/model';
 import { computeScoreboard, runsByTeam, statistics } from '../lib/live/scoreboard';
 import { FirstSolveBulletin, medalCutoff, problemFocus } from '../lib/live/broadcast';
-import { contestPhase, patchBoard, presetOf, presets } from '../lib/control';
+import { contestPhase, patchBoard, presetChanges, presetOf, presets } from '../lib/control';
 import { boardSealed, defaultCaptureSettings, streamAllowed } from '../lib/live/capture';
 import { defaultSettings, normalizeSettings } from '../lib/settings';
 import { defaultResolverConfig, prepareResolver, resolverBoards } from '../lib/resolver-data';
@@ -252,6 +252,17 @@ describe('public screens after the end', () => {
 });
 
 describe('赛事中控', () => {
+    it('previews only applied preset changes including normalized trophy tiers and balloon settings', () => {
+        const board = normalizeSettings({ ...defaultSettings, podiumNames: ['金杯'], podiumCounts: [2], podiumEnabled: false });
+        const balloons = normalizeBalloonSettings({ afterFreeze: 'continue' }, []);
+        const changes = presetChanges('ccpc', board, balloons);
+        expect(changes).toContainEqual({ label: '奖杯数量', before: '2', after: '2、1、1' });
+        expect(changes).toContainEqual({ label: '封榜后的气球', before: '继续发放', after: '解封后发放' });
+        expect(changes).toContainEqual({ label: '冠亚季军奖杯', before: '关闭', after: '开启' });
+        expect(presetChanges('hydro', board, balloons)).toEqual([]);
+        expect(board.podiumNames).toEqual(['金杯']);
+    });
+
     it('applies a 赛制 and recognises it again', () => {
         const ccpc = patchBoard(normalizeSettings({ ...defaultSettings, medals: { gold: 4, silver: 6, bronze: 9 } }), presets.ccpc.board as Record<string, unknown>);
         expect(ccpc).toMatchObject({ tieBreak: 'ccpc', ignoreAfterAccept: true, podiumBasis: 'school', medals: { gold: 4, silver: 6, bronze: 9 } });

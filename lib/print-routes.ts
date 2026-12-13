@@ -653,4 +653,9 @@ export function applyPrintServers(ctx: Context, dependencies: { receipts?: Recei
     ctx.injectUI('ControlPanel', 'manage_xcpcio_printers', { after: 'manage_xcpcio_judges' }, PRIV.PRIV_EDIT_SYSTEM);
     ctx.i18n.load('zh', { manage_xcpcio_printers: '打印设备与队列' });
     ctx.i18n.load('en', { manage_xcpcio_printers: 'Print Servers' });
+    return async (key: string, now: number) => {
+        const active: ServerDoc[] = await servers.find({ enabled: true, lastSeen: { $gt: new Date(now - ONLINE_MS) } })
+            .project({ contests: 1, printers: 1, preferences: 1 }).toArray();
+        return active.filter(server => (!server.contests?.length || server.contests.includes(key)) && printsDocuments(server)).length;
+    };
 }

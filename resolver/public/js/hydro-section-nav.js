@@ -7,10 +7,12 @@ for (const menu of document.querySelectorAll('[data-section-nav]')) {
     const links = [...menu.querySelectorAll('a[href^="#"]')].filter(link => keys.has(link.hash.slice(1)));
     if (!links.length) continue;
 
-    // Let the browser emit hashchange. Hydro's body-level smooth-scroll handler uses pushState instead.
-    menu.addEventListener('click', event => {
+    // Section shortcuts (such as Resolver's preview links) also live outside the menu.
+    // Keep native hashchange for these links before Hydro's body handler replaces it with pushState.
+    workspace.addEventListener('click', event => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        if (links.includes(event.target.closest('a'))) event.stopPropagation();
+        const anchor = event.target.closest('a[href^="#"]');
+        if (anchor && links.some(link => link.hash === anchor.hash)) event.stopPropagation();
     });
 
     function show(key) {
@@ -31,10 +33,17 @@ for (const menu of document.querySelectorAll('[data-section-nav]')) {
     // One form submission can report several invalid fields; keep the first one's view on screen.
     let validating = false;
     workspace.addEventListener('invalid', event => {
-        if (validating) return;
+        if (validating) {
+            // Keep focus on the first invalid field when several hidden sections are unfinished.
+            if (event.target.closest('[hidden], details:not([open])')) event.preventDefault();
+            return;
+        }
         validating = true;
         setTimeout(() => { validating = false; }, 0);
         const view = event.target.closest('[data-section-view]');
+        for (let parent = event.target.parentElement; parent && parent !== workspace; parent = parent.parentElement) {
+            if (parent.tagName === 'DETAILS') parent.open = true;
+        }
         if (!view?.hidden) return;
         const key = view.dataset.sectionView;
         history.replaceState(history.state, '', '#' + key);

@@ -41,7 +41,7 @@ async function resolver(context, base, image) {
     await page.getByRole('link', { name: '滚法与分榜' }).click();
     await page.locator('[name=freezeMode]').selectOption('custom');
     await page.locator('[name=freezeMinutes]').fill('250');
-    await page.getByRole('link', { name: '显示与节奏' }).click();
+    await page.getByRole('link', { name: '播放设置' }).click();
     await page.locator('[name=autoplay]').uncheck();
     await page.getByRole('link', { name: '预览当前设置' }).click();
     await page.locator('#start-btn').click();

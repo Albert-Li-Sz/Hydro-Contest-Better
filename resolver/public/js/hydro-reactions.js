@@ -24,6 +24,7 @@ const tabs = [
     ['workers', '媒体机'],
     ['public', '公开设置'],
 ];
+document.getElementById('rx-contest').href = runtime.base.replace(/\/reactions$/, '');
 document.getElementById('rx-config').href = runtime.base.replace(/\/reactions$/, '/control#media');
 const states = { waiting: '等待', rendering: '渲染中', ready: '已完成', failed: '失败', stale: '已过期', removed: '已清理' };
 const filters = {};
@@ -256,15 +257,25 @@ function workers() {
     });
     heartbeats.append(listTable(['媒体机', '分区', '状态', '上次心跳', '队列'], reports, '尚未收到媒体机心跳'));
 }
+let publicDraft = null;
+window.addEventListener('beforeunload', event => { if (publicDraft) event.preventDefault(); });
 function publication() {
-    const c = { ...data.config },
-        fields = [];
+    const c = { ...data.config, ...publicDraft };
+    const fields = [];
+    const note = el('span', { role: 'status', class: 'supplementary' });
+    function changed() {
+        const diff = Object.entries(c).filter(([key, value]) => data.config[key] !== value);
+        publicDraft = diff.length ? Object.fromEntries(diff) : null;
+        note.textContent = publicDraft ? '有未保存的公开设置' : '';
+    }
+    changed();
     function flag(k, title) {
         const input = el('input', {
             type: 'checkbox',
             checked: c[k],
             onchange: (e) => {
                 c[k] = e.target.checked;
+                changed();
             },
         });
         fields.push(fieldCells(title, input));
@@ -275,6 +286,7 @@ function publication() {
                 title,
                 select(title, options, c[k], (v) => {
                     c[k] = v;
+                    changed();
                 }),
             ),
         );
@@ -305,12 +317,34 @@ function publication() {
         ['hide', '隐藏'],
     ]);
     flag('download', '允许下载');
-    root.append(mediaSection('观众访问', [detailTable(fields, '公开与下载权限'),
+    const section = mediaSection('观众访问', [detailTable(fields, '公开与下载权限'),
         helpTip('学校隐私', '隐藏学校时，含学校名称或 Logo 的成品也会从公开页隐藏。'),
     ], [
-        button('保存公开设置', () => save('public', { settings: c })),
+        button('保存公开设置', async () => {
+            if (section.inert) return;
+            section.inert = true;
+            note.textContent = '正在保存…';
+            const submitted = publicDraft;
+            try {
+                await action('public', { settings: c });
+                if (publicDraft === submitted) publicDraft = null;
+                note.textContent = '已保存';
+                await load();
+                notify('已保存');
+            } catch (error) {
+                note.textContent = '保存失败，输入已保留。' + error.message;
+                section.querySelector('[data-reload-public]').hidden = false;
+                throw error;
+            } finally { section.inert = false; }
+        }), note,
+        el('button', { type: 'button', class: 'button', hidden: true, 'data-reload-public': '', text: '重新加载', onclick: () => {
+            if (!confirm('放弃未保存的公开设置并重新加载？')) return;
+            publicDraft = null;
+            refresh();
+        } }),
         data.config.enabled ? el('a', { class: 'button', href: runtime.base, text: '打开公开页', target: '_blank', rel: 'noopener' }) : null,
-    ]));
+    ]);
+    root.append(section);
 }
 load().catch((e) => notify(e.message, true));
 setInterval(() => {

@@ -112,7 +112,7 @@ function renderTable() {
                 el('td', {}, ...ruleSummary(judge.rule)),
                 el('td', { class: 'manage-nowrap manage-small', text: formatTime(judge.loginat) }),
                 el('td', { class: 'col-actions' },
-                    el('button', { class: 'button', type: 'button', text: '复制配置', onclick: () => copyConfig(judge) }),
+                    el('button', { class: 'button xc-danger', type: 'button', text: '重置密码并复制配置', onclick: () => copyConfig(judge) }),
                     el('button', { class: 'button', type: 'button', text: '设置', onclick: () => editRule(judge) }),
                     el('button', { class: 'button', type: 'button', text: judge.rule.enabled ? '暂停' : '恢复', onclick: () => saveRule(judge, { ...judge.rule, enabled: !judge.rule.enabled }) })),
             );
@@ -159,7 +159,8 @@ async function create() {
 }
 
 async function copyConfig(judge) {
-    if (judge.connections.length && !confirm(`${judge.uname} 当前在线。复制配置会更换它的密码：已连接的评测机继续工作，但重启后需使用新配置。继续？`)) return;
+    const impact = judge.connections.length ? '现有连接不受影响，重新连接时必须使用新配置。' : '旧配置将无法用于连接。';
+    if (!confirm('确定重置 ' + judge.uname + ' 的密码并复制新配置？' + impact)) return;
     try {
         const result = await post('copy', { uid: judge._id, origin: location.origin });
         showConfig(`评测机 ${judge.uname} 的配置（新密码）`, result.config, await copyText(result.config));

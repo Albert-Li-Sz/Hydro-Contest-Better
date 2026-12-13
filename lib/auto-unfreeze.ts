@@ -8,7 +8,8 @@ export function unfreezeAt(contest: ScheduleContest, minutes: number | null | un
 }
 
 /** Claim due schedules in Mongo so the native unlock and its results snapshot run in the same worker. */
-export function applyAutoUnfreeze(ctx: Context) {
+export function applyAutoUnfreeze(ctx: Context, inspect?: (contest: Tdoc) => Promise<{ pending: number; holds: number }>,
+    onUnlock?: (tdoc: Tdoc) => Promise<void>) {
     const settings = ctx.db.collection('xcpcio.enhanced.settings');
     const leaseMs = 60_000;
     async function check(now = new Date()) {
@@ -17,7 +18,7 @@ export function applyAutoUnfreeze(ctx: Context) {
             .sort({ unlockCheckAt: 1 }).limit(50).toArray();
         for (const doc of due) {
             const minutes = doc.settings.autoUnfreezeMinutes;
-            const filter = { _id: doc._id, unlockCheckAt: doc.unlockCheckAt, 'settings.autoUnfreezeMinutes': minutes };
+            const filter = { _id: doc._id, revision: doc.revision ?? { $exists: false }, unlockCheckAt: doc.unlockCheckAt, 'settings.autoUnfreezeMinutes': minutes };
             const unlockLeaseUntil = new Date(Date.now() + leaseMs);
             const owned = { ...filter, unlockLeaseUntil };
             const claim = await settings.findOneAndUpdate({ ...filter, ...available }, { $set: { unlockLeaseUntil } }, { returnDocument: 'after' });
@@ -27,11 +28,25 @@ export function applyAutoUnfreeze(ctx: Context) {
                 const domain = doc._id.slice(0, slash);
                 const tid = new ObjectId(doc._id.slice(slash + 1));
                 const contest = await ContestModel.get(domain, tid);
-                const at = contest && unfreezeAt(contest, minutes);
-                if (at && at <= now && await settings.findOne(owned)) {
-                    await ContestModel.unlockScoreboard(domain, tid);
+                let at = contest && unfreezeAt(contest, minutes);
+                let blocked = false;
+                const policy = doc.settings.unfreezePolicy || 'scheduled';
+                if (contest && at && at <= now && policy !== 'scheduled') {
+                    if (!inspect) throw new Error('无法检查自动解封条件');
+                    const state = await inspect(contest);
+                    blocked = state.pending > 0 || (policy === 'reviewed' && state.holds > 0);
+                    // The contest may have been extended while reading the jury and submission journal.
+                    const latest = await ContestModel.get(domain, tid);
+                    at = latest && unfreezeAt(latest, minutes);
                 }
-                await settings.updateOne(owned, { $set: { unlockCheckAt: at && at > now ? at : null } });
+                if (contest && at && at <= now && !blocked && await settings.findOne(owned)) {
+                    // A slow inspection can outlive its claim. Leave the due schedule for a fresh worker.
+                    if (unlockLeaseUntil.getTime() <= Date.now()) continue;
+                    await ContestModel.unlockScoreboard(domain, tid);
+                    await onUnlock?.(contest);
+                }
+                const next = at && at > now ? at : at && blocked ? new Date(now.getTime() + 30000) : null;
+                await settings.updateOne(owned, { $set: { unlockCheckAt: next } });
                 await settings.updateOne({ _id: doc._id, unlockLeaseUntil }, { $unset: { unlockLeaseUntil: '' } });
             } catch {
                 // A failed worker or transient database error is retried after the lease expires.

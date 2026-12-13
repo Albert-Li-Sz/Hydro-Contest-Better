@@ -542,3 +542,8 @@
 #xp-board-filter :is(.button,.textbox,.select) { margin-bottom: 0; }
 #xp-filter-transfer { width: 100%; margin-top: .5rem; }
 #xp-filter-message { display: block; font-size: .9em; }
+
+.xp-settings .xp-savebar { flex-wrap: wrap; gap: .5rem 1rem; }
+.xp-settings .xp-savebar #xp-save-hint { min-width: 0; flex: 1 1 10rem; overflow-wrap: anywhere; }
+.xp-settings small.xp-muted { display: block; line-height: 1.5; margin-block: .25rem .65rem; }
+.xp-settings #xp-unfreeze-policy { max-width: 100%; }

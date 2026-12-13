@@ -19,7 +19,7 @@
     <div class="section__body"><p>{{ tdoc.title }} · {% if isFinal %}定榜{% else %}暂定{% endif %}</p>
       {% if saved %}<p role="status" class="note">快照已保存</p>{% endif %}
     </div>
-    <footer class="section__footer results-actions"><a class="button" href="control#work">比赛配置</a><a class="button" href="{{ contestUrl }}">返回比赛</a></footer>
+    <footer class="section__footer results-actions"><a class="button" href="control#results">返回工作台</a><a class="button" href="{{ contestUrl }}">返回比赛</a></footer>
   </section>
   <section class="section visible" id="snapshot" data-section-view="snapshot">
     <div class="section__header"><h2 class="section__title">新建快照</h2></div>
@@ -35,7 +35,7 @@
   <section class="section visible" id="standings" data-section-view="standings">
     <div class="section__header"><h2 class="section__title">查看与比较</h2></div>
     <div class="section__body">
-      <form class="results-form" method="get" action="{{ base }}">
+      <form class="results-form" id="results-filters" method="get" action="{{ base }}">
 <div class="section__table-container"><table class="data-table xcpcio-detail-table" aria-label="成绩筛选"><tbody>
         <tr><th scope="row"><label for="results-board">分榜</label></th><td><select id="results-board" class="select" name="board">
           {% for board in boards %}<option value="{{ board.id }}"{% if board.id == selectedBoard %} selected{% endif %}>{{ board.name }}</option>{% endfor %}
@@ -55,6 +55,16 @@
 <button class="button primary" type="submit">应用</button>
       </form>
     </div>
+    <footer class="section__footer results-actions">
+      {% if exportable %}
+      <span id="results-export-source" role="status"></span>
+      <a class="button" data-results-export href="{{ base }}/export/standings?{{ exportQuery }}">下载成绩 CSV</a>
+      <a class="button" data-results-export href="{{ base }}/export/awards?{{ exportQuery }}">下载获奖名单 CSV</a>
+      <a class="button" data-results-export href="{{ base }}/export/cdp?{{ exportQuery }}">下载 CDP 滚榜包（ZIP）</a>
+      <small class="supplementary">CDP 含封榜后的真实判定，仅供后台滚榜。解压后打开 event-feed.ndjson。{% if afterId == 'current' %}本页下载链接有效期 30 分钟。{% endif %}</small>
+      {% else %}<span class="supplementary">此版本没有该分榜</span>{% endif %}
+      <a class="button" href="{{ nativeCode }}">下载全部代码</a>
+    </footer>
   </section>
   <section class="section visible" data-section-view="standings">
     <div class="section__header"><h2 class="section__title">{% if comparison %}成绩对比{% else %}成绩表{% endif %}</h2></div>
@@ -93,13 +103,6 @@
         {% else %}<p class="results-empty">所选分榜暂无队伍。</p>{% endif %}
       {% endif %}
     </div>
-    <footer class="section__footer results-actions">
-      {% if exportable %}
-      <a class="button" href="{{ base }}/export/standings?{{ exportQuery }}">下载成绩 CSV</a>
-      <a class="button" href="{{ base }}/export/awards?{{ exportQuery }}">下载获奖名单 CSV</a>
-      {% else %}<span class="supplementary">此版本没有该分榜</span>{% endif %}
-      <a class="button" href="{{ nativeCode }}">下载全部代码</a>
-    </footer>
   </section>
   {% if comparison %}
   <section class="section visible" data-section-view="standings">
@@ -130,4 +133,5 @@
 </aside>
 </div>
 <script type="module" src="{{ codeBase }}/js/hydro-section-nav.js"></script>
+<script type="module" src="{{ codeBase }}/js/hydro-results.js"></script>
 {% endblock %}

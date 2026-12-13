@@ -24,20 +24,30 @@ $('copy-overlay').addEventListener('click', async () => {
     setTimeout(() => { button.textContent = '复制链接'; }, 2000);
 });
 
-$('reset-token').addEventListener('click', () => $('reset-confirm').showModal());
+$('reset-token').addEventListener('click', () => {
+    $('reset-confirm').returnValue = '';
+    $('reset-confirm').showModal();
+});
 $('reset-confirm').addEventListener('close', async () => {
-    if ($('reset-confirm').returnValue !== 'confirm') return;
-    $('message').hidden = true;
+    const reset = $('reset-token');
+    if ($('reset-confirm').returnValue !== 'confirm' || reset.disabled) return;
+    const result = $('save-status');
+    reset.disabled = true;
+    result.textContent = '正在重新生成…';
+    result.removeAttribute('data-state');
     try {
         const response = await fetch(runtime.base, {
             method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ operation: 'reset_token' }),
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error((typeof data.error === 'string' ? data.error : data.error?.message) || `请求失败（${response.status}），请检查登录状态`);
+        if (!response.ok || !data.overlay) throw new Error((typeof data.error === 'string' ? data.error : data.error?.message) || `请求失败（${response.status}），请检查登录状态`);
         showOverlay(data.overlay);
         await refreshClients();
-        $('save-status').textContent = '已生成新链接，旧链接已失效';
-    } catch (error) { showError(error); }
+        result.textContent = '已生成新链接，旧链接已失效';
+    } catch (error) {
+        result.dataset.state = 'error';
+        result.textContent = '重新生成失败，' + error.message;
+    } finally { reset.disabled = false; }
 });
 
 const clientList = $('overlay-clients');

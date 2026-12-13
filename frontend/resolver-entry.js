@@ -1,32 +1,62 @@
 
-const entryIds = ['xcpcio-resolver-entry', 'xcpcio-screens-entry', 'xcpcio-live-entry', 'xcpcio-capture-entry', 'xcpcio-monitor-entry', 'xcpcio-overview-entry', 'xcpcio-awards-entry', 'xcpcio-balloons-entry', 'xcpcio-presence-entry', 'xcpcio-clarification-desk-entry'];
-const resultsEntryId = 'xcpcio-results-entry';
-const reactionsEntryId = 'xcpcio-reactions-entry';
-const controlEntryId = 'xcpcio-control-entry';
-const entries = (url, { live = true, capture = false } = {}) => [
-    // 赛事中控: the settings of every page below that a contest day needs, in one place.
-    [controlEntryId, url.replace(/\/resolver$/, '/control'), 'icon-settings', '比赛配置与工作台'],
-    // One place for the boards and every award the board, the resolver, the screens and the broadcast use.
-    [entryIds[6], url.replace(/\/resolver$/, '/xcpcio-settings'), 'icon-award', '榜单规则与奖项'],
-    [resultsEntryId, url.replace(/\/resolver$/, '/results'), 'icon-download', '成绩快照与导出'],
-    [entryIds[0], url, 'icon-statistics', '滚榜预演与播放'],
-    [entryIds[1], url.replace(/\/resolver$/, '/screens'), 'icon-preview', '大屏画面与链接'],
-    // Which teams are owed which balloons, by room and problem; receipt tickets for the runners.
-    [entryIds[7], url.replace(/\/resolver$/, '/balloons'), 'icon-balloon', '气球配送与小票'],
-    ...live ? [[entryIds[2], url.replace(/\/resolver$/, '/live'), 'icon-play', '直播导播与 OBS']] : [],
-    // 画面采集: contestants' screens and webcams (with the live module and its plugin setting).
-    ...live && capture ? [[entryIds[3], url.replace(/\/resolver$/, '/live/capture'), 'icon-security', '采集设备与录像']] : [],
-    ...live && capture ? [[reactionsEntryId, url.replace(/\/resolver$/, '/reactions/manage'), 'icon-play', '反应视频与渲染']] : [],
-    // Which contestant computers are on, and which look wrong (check-in before the start).
-    [entryIds[8], url.replace(/\/resolver$/, '/presence'), 'icon-user--multiple', '机位签到与监控'],
-    [entryIds[4], url.replace(/\/resolver$/, '/monitor'), 'icon-stopwatch', '评测队列与监控'],
-    [entryIds[5], url.replace(/\/resolver$/, '/overview'), 'icon-pie-chart', '赛况总览'],
-    [entryIds[9], url.replace(/\/resolver$/, '/clarification-desk'), 'icon-comment--text', '答疑与公告'],
-];
-const removeEntries = () => { for (const id of [...entryIds, resultsEntryId, controlEntryId, reactionsEntryId]) document.getElementById(id)?.remove(); };
+function entries(url, { live = true, capture = false }) {
+    const base = url.replace(/\/resolver$/, '');
+    function item(id, path, iconName, label) {
+        const li = document.createElement('li');
+        li.className = 'menu__item';
+        li.id = 'xcpcio-' + id + '-entry';
+        const link = document.createElement('a');
+        link.className = 'menu__link';
+        link.href = base + '/' + path;
+        link.setAttribute('data-no-instant', '');
+        const icon = document.createElement('span');
+        icon.setAttribute('aria-hidden', 'true');
+        icon.className = 'icon icon-' + iconName;
+        link.append(icon, ' ' + label);
+        li.append(link);
+        return li;
+    }
+    function group(title, ...items) {
+        const li = document.createElement('li');
+        li.className = 'menu__item';
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.className = 'menu__link';
+        summary.style.display = 'list-item';
+        summary.style.listStylePosition = 'inside';
+        summary.textContent = title;
+        const list = document.createElement('ul');
+        list.className = 'menu';
+        list.append(...items.filter(Boolean));
+        details.append(summary, list);
+        li.append(details);
+        return li;
+    }
+    return [
+        item('control', 'control', 'settings', '比赛配置与工作台'),
+        item('clarification-desk', 'clarification-desk', 'comment--text', '答疑与公告'),
+        group('赛场运行',
+            item('overview', 'overview', 'pie-chart', '赛况总览'),
+            item('presence', 'presence', 'user--multiple', '机位签到与监控'),
+            item('monitor', 'monitor', 'stopwatch', '评测队列与监控'),
+            item('jury', 'jury', 'edit', '裁判操作'),
+            item('balloons', 'balloons', 'balloon', '气球配送与小票')),
+        group('成绩与颁奖',
+            item('awards', 'xcpcio-settings', 'award', '榜单规则与奖项'),
+            item('results', 'results', 'download', '成绩快照与导出'),
+            item('resolver', 'resolver', 'statistics', '滚榜预演与播放')),
+        group('直播与大屏',
+            item('screens', 'screens', 'preview', '大屏画面与链接'),
+            live && item('live', 'live', 'play', '直播导播与 OBS'),
+            live && capture && item('capture', 'live/capture', 'security', '采集设备与录像'),
+            live && capture && item('reactions', 'reactions/manage', 'play', '反应视频与渲染')),
+    ];
+}
 
 /** Add the entries after CCS, including when CCS finishes loading later. */
 export function installResolverEntry(url, options = {}) {
+    const items = entries(url, options);
+    const removeEntries = () => items.forEach(item => item.remove());
     let stopped = false;
     let scheduled = false;
     const update = () => {
@@ -44,24 +74,8 @@ export function installResolverEntry(url, options = {}) {
         const management = document.querySelector(`a[href$="/contest/${currentContest}/management"]`);
         const anchor = (ccs || management)?.closest('li');
         if (!anchor) return;
-        // 榜单与奖项, 滚榜, 大屏, 气球配送, 直播, 机位监控, 评测监控 and 赛况总览 (same permission), right after CCS / management.
         let previous = anchor;
-        for (const [id, href, iconName, label] of entries(url, options)) {
-            let entry = document.getElementById(id);
-            if (!entry) {
-                entry = document.createElement('li');
-                entry.id = id;
-                entry.className = 'menu__item';
-                const link = document.createElement('a');
-                link.className = 'menu__link';
-                link.href = href;
-                link.setAttribute('data-no-instant', '');
-                const icon = document.createElement('span');
-                icon.setAttribute('aria-hidden', 'true');
-                icon.className = `icon ${iconName}`;
-                link.append(icon, document.createTextNode(` ${label}`));
-                entry.append(link);
-            }
+        for (const entry of items) {
             if (previous.nextElementSibling !== entry) previous.after(entry);
             previous = entry;
         }

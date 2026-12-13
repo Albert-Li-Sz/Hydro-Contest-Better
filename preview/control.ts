@@ -1,9 +1,10 @@
+import { changesBetween, checkRevision, contestFields, editReason, revisions } from '../lib/contest-ops';
 import { timeZone } from '../lib/time-zone';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Environment } from 'nunjucks';
 import type { BoardData } from '../lib/board';
 import type { BalloonSettings } from '../lib/balloons';
-import { contestPhase, controlMedalCounts, patchBoard, presetIds, presetOf, presets, type PresetId } from '../lib/control';
+import { contestPhase, controlMedalCounts, patchBoard, presetChanges, presetIds, presetOf, presets, type PresetId } from '../lib/control';
 import type { CaptureSettings } from '../lib/live/capture';
 import { resolverCodeBase } from '../lib/resolver-data';
 import { type BoardSettings, toScriptJson } from '../lib/settings';
@@ -21,6 +22,11 @@ export function createControlPreview(env: Environment, version: string, demo: ()
     const base = '/contest/demo';
     let allowPrint = true;
     let unlocked = false;
+    const entries: object[] = [];
+    const values = () => ({
+        board: board.get(), balloons: modules.balloons.get(), capture: modules.capture.get(), print: { allowPrint },
+        reactions: { publicEnabled: !!reactions?.summary().publicEnabled }, unlock: { unlocked },
+    });
 
     function times(phase: string) {
         const now = Date.now();
@@ -34,10 +40,12 @@ export function createControlPreview(env: Environment, version: string, demo: ()
         const balloons = modules.balloons.get(), capture = modules.capture.get();
         const contest = times(phase);
         return {
+            fields: contestFields, canVerdict: true, systemAdmin: true,
+            versions: Object.fromEntries(Object.entries(values()).map(([key, value]) => [key, revisions(value)])),
             contest: { title: demo().contest.contest_name, ...contest, phase: contestPhase(contest, Date.now()), allowPrint },
-            preset: presetOf(settings, balloons), presets: presetIds.map((id) => ({ id, name: presets[id].name })),
+            preset: presetOf(settings, balloons), presets: presetIds.map((id) => ({ id, name: presets[id].name, changes: presetChanges(id, settings, balloons) })),
             board: {
-                tieBreak: settings.tieBreak, ccpcBoard: settings.ccpcBoard, ignoreAfterAccept: settings.ignoreAfterAccept, autoUnfreezeMinutes: settings.autoUnfreezeMinutes,
+                tieBreak: settings.tieBreak, ccpcBoard: settings.ccpcBoard, ignoreAfterAccept: settings.ignoreAfterAccept, autoUnfreezeMinutes: settings.autoUnfreezeMinutes, unfreezePolicy: settings.unfreezePolicy,
                 medalCounts: controlMedalCounts(settings, demo()), podiumCounts: settings.podiumCounts,
                 medals: settings.medals, medalBasis: settings.medalBasis, medalBase: settings.medalBase, medalRounding: settings.medalRounding, medalFixed: settings.medalFixed, honors: settings.honors,
                 medalRanking: settings.medalRanking, medalSameScore: settings.medalSameScore, unofficialMedals: settings.unofficialMedals,
@@ -81,9 +89,20 @@ export function createControlPreview(env: Environment, version: string, demo: ()
             return true;
         }
         if (url.pathname === `${base}/control/data`) return json(response, state(phase));
+        if (url.pathname === base + '/control/history') return json(response, { entries });
+        if (url.pathname === base + '/control/checks') return json(response, {
+            checkedAt: Date.now(), roster: { count: demo().teams.length, missing: 1 },
+            judges: { total: 2, online: 1 }, printers: 1, capture: { total: 3, online: 2 }, screens: { total: 2, online: 2 },
+            capacity: { planned: 7000000000, free: 48000000000, low: false },
+            recording: { missing: 0, gaps: 0 }, storage: 'untested', review: { pending: phase === 'sealed' ? 1 : 0, holds: 0 },
+            snapshots: { total: 1, afterEnd: ['ended', 'sealed'].includes(phase) ? 1 : 0 },
+        });
         if (request.method !== 'POST' || url.pathname !== `${base}/control`) return false;
         try {
-            const { operation, payload } = await operate(request);
+            const { operation, payload: { _reason, _versions, ...payload } } = await operate(request);
+            const before = structuredClone(values());
+            const modulesChanged = (operation === 'preset' ? ['board', 'balloons'] : [operation]) as (keyof typeof before)[];
+            for (const key of modulesChanged) if (before[key]) checkRevision(before[key], (_versions as Record<string, unknown>)?.[key]);
             if (operation === 'board') await board.set(patchBoard(board.get(), payload));
             else if (operation === 'balloons') modules.balloons.save(payload);
             else if (operation === 'reactions') reactions?.setPublic(payload.enabled===true);
@@ -94,11 +113,16 @@ export function createControlPreview(env: Environment, version: string, demo: ()
                 const id = payload.id as PresetId;
                 if (!presetIds.includes(id)) throw new Error('未知的赛制');
                 await board.set(patchBoard(board.get(), presets[id].board as Record<string, unknown>));
-                modules.balloons.save(presets[id].balloons);
+                try { modules.balloons.save(presets[id].balloons); }
+                catch (error) { await board.set(before.board); throw error; }
             } else throw new Error('未知操作');
+            const after = values();
+            const changes = modulesChanged.flatMap(key => changesBetween(before[key], after[key]));
+            if (changes.length) entries.unshift({ at: new Date(), action: '工作台设置', uid: 1, reason: editReason(_reason, '工作台快捷设置'), changes });
+            entries.length = Math.min(entries.length, 100);
             return json(response, { ok: true });
         } catch (error) {
-            return json(response, { error: error instanceof Error ? error.message : '请求无效' }, 400);
+            return json(response, { error: error instanceof Error ? error.message : '请求无效' }, (error as { status?: number }).status || 400);
         }
     };
 }

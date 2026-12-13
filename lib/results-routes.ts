@@ -3,6 +3,7 @@ import {
     ContestModel, type Context, DocumentModel, Handler, NotFoundError, ObjectId, param, PERM, PRIV,
     StorageService, type Tdoc, Types, ValidationError,
 } from 'hydrooj';
+import { contestPackage } from './cdp';
 import type { BoardData } from './board';
 import { resolverCodeBase } from './resolver-data';
 import { resultsPage, snapshotOption, type ResultOption } from './results-page';
@@ -23,18 +24,27 @@ const unlockKey = (tdoc: Tdoc) => resultKey(scopeFor(tdoc), `unlock-${tdoc.lockA
 const warning = (error: unknown) => console.warn('[xcpcio] 成绩快照保存失败', error);
 
 export function applyResults(ctx: Context, dependencies: {
-    loadData: (tdoc: Tdoc, realtime: boolean, identity: boolean, staffResults: boolean) => Promise<BoardData>;
+    loadData: (tdoc: Tdoc, realtime: boolean, identity: boolean, staffResults: boolean, saved?: BoardSettings) => Promise<BoardData>;
+    loadProblems?: (tdoc: Tdoc) => Promise<ResultsData['problems']>;
     loadSettings: (tdoc: Tdoc) => Promise<BoardSettings>;
 }) {
     const store = new ResultsStore(ctx.db);
     const contests = ctx.db.collection('document');
 
     async function load(tdoc: Tdoc): Promise<ResultsData> {
-        const [data, settings] = await Promise.all([dependencies.loadData(tdoc, true, true, true), dependencies.loadSettings(tdoc)]);
+        const settings = await dependencies.loadSettings(tdoc);
+        const [data, problems] = await Promise.all([
+            dependencies.loadData(tdoc, true, true, true, settings),
+            dependencies.loadProblems?.(tdoc).catch(error => {
+                // Problem metadata is optional for replay. Keep results available on a deleted reference.
+                console.warn('[xcpcio] 题目信息不可用，滚榜将使用题号', error);
+                return undefined;
+            }),
+        ]);
         if (data.contest.problem_quantity !== tdoc.pids.length) throw new Error('比赛题目数据不完整，无法读取成绩');
         const at = Date.now();
         return {
-            data, settings, at, problemIds: [...tdoc.pids], beginAt: tdoc.beginAt.getTime(), endAt: tdoc.endAt.getTime(),
+            data, settings, at, problems, problemIds: [...tdoc.pids], beginAt: tdoc.beginAt.getTime(), endAt: tdoc.endAt.getTime(),
             lockAt: tdoc.lockAt?.getTime() ?? null, unlocked: !!tdoc.unlocked, coaches: await loadCoaches(ctx.db, data.teams.map((team) => Number(team.team_id))),
         };
     }
@@ -103,7 +113,7 @@ export function applyResults(ctx: Context, dependencies: {
     async function readSource(tdoc: Tdoc, source: string, current = () => load(tdoc)) {
         if (source === 'current') return current();
         const result = await store.read(scopeFor(tdoc), source);
-        if (!result) throw new NotFoundError('本场比赛没有这个成绩快照');
+        if (!result) throw new NotFoundError(source.includes('/view-') ? '成绩页面已过期，请刷新后再下载' : '本场比赛没有这个成绩快照');
         return result;
     }
     async function sources(tdoc: Tdoc): Promise<ResultOption[]> {
@@ -143,6 +153,7 @@ export function applyResults(ctx: Context, dependencies: {
             this.response.template = 'xcpcio_results.html';
             this.response.body = resultsPage({
                 tdoc, codeBase: resolverCodeBase(pkg.version), contestUrl: baseFor(tdoc), submissionsUrl: `/d/${encodeURIComponent(tdoc.domainId)}/record/`,
+                exportSource: after === 'current' ? await store.pin(scopeFor(tdoc), later) : after,
                 selectedBoard: board, beforeId: before, afterId: after, options, before: earlier, after: later, allRows: filter === 'all', saved: saved === '1',
             });
         }
@@ -163,15 +174,22 @@ export function applyResults(ctx: Context, dependencies: {
         @param('board', Types.String, true)
         @param('source', Types.String, true)
         async get(_domainId: string, format = '', board = 'all', source = 'current') {
-            if (format !== 'standings' && format !== 'awards') throw new NotFoundError('未知的成绩导出格式');
+            if (format !== 'standings' && format !== 'awards' && format !== 'cdp') throw new NotFoundError('未知的成绩导出格式');
             await this.limitRate('xcpcio_results_export', 60, 20);
             const payload = await this.readSource(source);
             const group = boardOptions(payload).find((option) => option.id === board);
             if (!group) throw new NotFoundError('这个成绩版本没有所选分榜');
             const result = resultBoard(payload, board);
-            const csv = format === 'standings' ? standingsCsv(result) : awardsCsv(result);
             const state = settled(payload) ? '最终' : '暂定';
             const label = [...`${this.tdoc.title}-${group.name}`.replace(/[\\/:*?"<>|\x00-\x1f]/gu, '-')].slice(0, 140).join('');
+            if (format === 'cdp') {
+                const zipName = `${label}-${state}-CDP.zip`;
+                this.binary(contestPackage(String(this.tdoc.docId), payload, result));
+                this.response.type = 'application/zip';
+                this.response.disposition = `attachment; filename="cdp.zip"; filename*=UTF-8''${StorageService.encodeRFC5987ValueChars(zipName)}`;
+                return;
+            }
+            const csv = format === 'standings' ? standingsCsv(result) : awardsCsv(result);
             const name = `${label}-${state}${format === 'awards' ? '获奖名单' : '成绩'}.csv`;
             this.binary(Buffer.from(csv));
             this.response.type = 'text/csv; charset=utf-8';
@@ -188,5 +206,5 @@ export function applyResults(ctx: Context, dependencies: {
         await capture(tdoc, id, 'manual', { label, operator });
         return id;
     }
-    return { snapshot: snapshotNow };
+    return { snapshot: snapshotNow, list: (tdoc: Tdoc) => store.list(scopeFor(tdoc)) };
 }

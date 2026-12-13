@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { schoolLogoUrl } from './school-logo-url';
 import type { SpecialResult } from './special-awards';
 import type { BoardData } from './board';
@@ -16,6 +17,13 @@ const exemptStatuses = new Set(['CORRECT', 'COMPILATION_ERROR', 'PRESENTATION_ER
 
 export class ResolverError extends Error {
     constructor(message: string, public status = 400) { super(message); }
+}
+
+// Capture time and playback ids change on each request. Only compare what the operator approved.
+export function verifyPreview(payload: ReturnType<typeof prepareResolver>, version: unknown) {
+    if (!payload.config.rehearsal && payload.version !== version) {
+        throw new ResolverError('比赛数据或配置已变化，请刷新预览并确认后再正式滚榜。', 409);
+    }
 }
 
 export function resolverBoards(data: BoardData, settings: BoardSettings, identity: boolean): ResolverBoard[] {
@@ -103,7 +111,7 @@ export function parseResolverConfig(raw: unknown, defaults: ResolverConfig): Res
 export function prepareResolver(
     data: BoardData, boards: ResolverBoard[], config: ResolverConfig,
     context: { contestId: string; ended: boolean; capturedAt: Date; logoNames: Record<string, string>; photos?: Record<string, string>; opening?: string; special?: SpecialResult[] },
-): ResolverPayload {
+): ResolverPayload & { version: string } {
     const board = boards.find((item) => item.id === config.boardId);
     if (!board) throw new ResolverError('所选分榜已不存在，请刷新配置页');
     // Shared rules are authoritative, including for stale pages and direct API callers. A ratio counts the
@@ -160,8 +168,14 @@ export function prepareResolver(
     };
     const effectiveConfig = { ...config, rehearsal };
     const game = buildResolverGame(snapshot, effectiveConfig);
+    // Two different judged errors can yield the very same playback. Check their original verdicts too.
+    const hash = createHash('sha256').update(JSON.stringify([snapshot, effectiveConfig]));
+    for (const run of submissions) {
+        const raw = journal.get(run.id)!;
+        hash.update(JSON.stringify([raw.status, raw.score, raw.language]));
+    }
     return {
-        snapshot, config: effectiveConfig, game,
+        snapshot, config: effectiveConfig, game, version: hash.digest('hex'),
         overview: {
             title: snapshot.name, teamCount: teams.length, officialCount: teams.filter((team) => !team.unrank).length,
             problemCount: problems.length, pendingCount: game.meta.pendingCount, unjudgedCount,

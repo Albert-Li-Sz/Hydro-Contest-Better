@@ -21,10 +21,10 @@ async function setup(minutes: number | null, initial = fixture()) {
         updatedAt: new Date(), updatedBy: 1, unlockCheckAt: unfreezeAt(initial, minutes) });
     let contest = initial;
     native.get.mockImplementation(async () => contest);
-    function worker() {
+    function worker(inspect?: Parameters<typeof applyAutoUnfreeze>[1]) {
         const hooks = new Map<string, (doc: Tdoc) => Promise<void>>();
         const check = applyAutoUnfreeze({ db, on: (key: string, fn: (doc: Tdoc) => Promise<void>) => hooks.set(key, fn),
-            effect: (setup: () => () => void) => disposers.push(setup()) } as unknown as Context);
+            effect: (setup: () => () => void) => disposers.push(setup()) } as unknown as Context, inspect);
         return { check, edit: async (patch: Partial<Tdoc>) => {
             contest = { ...contest, ...patch };
             await hooks.get('contest/edit')!(contest);
@@ -36,6 +36,61 @@ async function setup(minutes: number | null, initial = fixture()) {
 describe('automatic scoreboard unfreeze', () => {
     beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(at(5)); vi.resetAllMocks(); });
     afterEach(() => { disposers.splice(0).forEach(dispose => dispose()); vi.useRealTimers(); });
+
+    it('waits for pending judgements and holds, rechecks and then unlocks once', async () => {
+        const { settings, worker } = await setup(0);
+        await settings.updateOne({ _id: id }, { $set: { 'settings.unfreezePolicy': 'reviewed' } });
+        const inspect = vi.fn().mockResolvedValueOnce({ pending: 1, holds: 0 }).mockResolvedValueOnce({ pending: 0, holds: 1 })
+            .mockResolvedValue({ pending: 0, holds: 0 });
+        const job = worker(inspect);
+        await job.check();
+        await job.check();
+        expect(inspect).toHaveBeenCalledTimes(1);
+        vi.setSystemTime(at(5.5));
+        await job.check();
+        expect(native.unlockScoreboard).not.toHaveBeenCalled();
+        vi.setSystemTime(at(6));
+        await job.check();
+        expect(native.unlockScoreboard).toHaveBeenCalledTimes(1);
+        expect((await settings.findOne({ _id: id }))?.unlockCheckAt).toBeNull();
+    });
+
+    it('keeps a due check available to the next worker when inspection takes longer than its lease', async () => {
+        const { settings, worker } = await setup(0);
+        await settings.updateOne({ _id: id }, { $set: { 'settings.unfreezePolicy': 'reviewed' } });
+        const inspect = vi.fn().mockImplementationOnce(async () => {
+            vi.setSystemTime(at(6.5));
+            return { pending: 0, holds: 0 };
+        }).mockResolvedValue({ pending: 0, holds: 0 });
+        await worker(inspect).check();
+        expect(native.unlockScoreboard).not.toHaveBeenCalled();
+        expect((await settings.findOne({ _id: id }))?.unlockCheckAt).toEqual(end);
+        await worker(inspect).check();
+        expect(native.unlockScoreboard).toHaveBeenCalledTimes(1);
+    });
+
+    it('checks the latest policy if another manager changes it while inspecting results', async () => {
+        const { settings, worker } = await setup(0);
+        await settings.updateOne({ _id: id }, { $set: { revision: 1, 'settings.unfreezePolicy': 'judged' } });
+        const job = worker(async () => {
+            await settings.updateOne({ _id: id }, { $set: { revision: 2, 'settings.unfreezePolicy': 'reviewed' } });
+            return { pending: 0, holds: 1 };
+        });
+        await job.check();
+        await worker(async () => ({ pending: 0, holds: 1 })).check();
+        expect(native.unlockScoreboard).not.toHaveBeenCalled();
+        expect((await settings.findOne({ _id: id }))?.unlockCheckAt).toEqual(at(5.5));
+    });
+
+    it('retains scheduled behavior for old records and can wait for judging only', async () => {
+        const { settings, worker } = await setup(0);
+        const inspect = vi.fn().mockResolvedValue({ pending: 0, holds: 2 });
+        await settings.updateOne({ _id: id }, { $set: { 'settings.unfreezePolicy': 'judged' } });
+        await worker(inspect).check();
+        expect(native.unlockScoreboard).toHaveBeenCalledTimes(1);
+        expect(() => normalizeSettings({ ...defaultSettings, unfreezePolicy: 'broken' })).toThrow('自动解封条件');
+        expect(normalizeSettings({ ...defaultSettings, unfreezePolicy: undefined }).unfreezePolicy).toBe('scheduled');
+    });
 
     it('only claims the due contest once across two Hydro workers and clears its schedule on native unlock', async () => {
         const { settings, worker } = await setup(5);

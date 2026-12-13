@@ -9,7 +9,7 @@ import { type BoardData, enhanceBoard } from '../lib/board';
 import { specialAwardResults } from '../lib/special-awards';
 import type { BoardSettings } from '../lib/settings';
 import { toScriptJson } from '../lib/settings';
-import { defaultResolverConfig, parseResolverConfig, prepareResolver, ResolverError, resolverBoards, resolverCodeBase } from '../lib/resolver-data';
+import { defaultResolverConfig, parseResolverConfig, prepareResolver, verifyPreview, ResolverError, resolverBoards, resolverCodeBase } from '../lib/resolver-data';
 import { ResolverRecreateRequired, ResolverSessions } from '../lib/resolver-sessions';
 import { previewDatabase } from './resolver-memory-db';
 
@@ -90,8 +90,9 @@ export function createResolverPreview(env: Environment, logoNames: Record<string
                 const payload = prepareResolver(data, boards, config, {
                     contestId: 'demo', opening: await openings.url(key, photoBase), photos: await photos.urls(key, photoBase), ended, capturedAt: new Date(), logoNames, special: specialAwardResults(enhanceBoard(data, settings), settings),
                 });
-                if (url.pathname.endsWith('/preview')) json({ game: payload.game, config: payload.config, overview: payload.overview });
+                if (url.pathname.endsWith('/preview')) json({ version: payload.version, game: payload.game, config: payload.config, overview: payload.overview });
                 else {
+                    verifyPreview(payload, body.version);
                     const session = await sessions.create(scope, payload);
                     json({ id: session._id, url: `${base}/sessions/${session._id}`, overview: session.overview });
                 }

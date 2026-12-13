@@ -1,3 +1,4 @@
+import { contestHistory } from './contest-ops';
 import { beforeContestBoard } from './ccpc-board';
 import { schoolLogos } from './school-logos';
 import fs from 'node:fs';
@@ -57,6 +58,7 @@ export function applyScreens(ctx: Context, dependencies: {
     /** The contest's no-login links, revoked together after the contest (lib/links.ts). */
     links?: ContestLinks<Tdoc>;
 }) {
+    const history = contestHistory(ctx);
     const devices = new ScreenDevices(ctx.db);
     ctx.on('app/started', () => devices.ensureIndexes());
     const collection = ctx.db.collection('xcpcio.screens');
@@ -219,6 +221,16 @@ export function applyScreens(ctx: Context, dependencies: {
             }
             if (Object.hasOwn(input as object, 'locale')) fields['config.locale'] = config.locale;
             await collection.updateOne({ _id: doc._id }, { $set: { ...fields, updatedAt: new Date(), updatedBy: this.user._id } });
+            const changes = (source: ScreenConfig) => {
+                const selected: Record<string, unknown> = {};
+                if ('config.locale' in fields) selected.locale = source.locale;
+                for (const type of screenTypes) {
+                    const changed = Object.entries(source.items[type]).filter(([field]) => ('config.items.' + type + '.' + field) in fields);
+                    if (changed.length) selected[screenLabels[type]] = Object.fromEntries(changed);
+                }
+                return selected;
+            };
+            await history.write(this.tdoc, this.user._id, '大屏管理', '画面与投屏设置', changes(doc.config), changes(config));
             this.response.body = { config: (await loadDoc(this.tdoc))!.config };
         }
 

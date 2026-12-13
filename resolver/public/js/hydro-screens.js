@@ -31,28 +31,73 @@ function select(options, value, onChange) {
 // Settings save themselves a moment after the last change; open screens pick them up on their next poll.
 let saveTimer = null;
 let saving = null;
+// One incomplete screen must not prevent another screen from saving or opening.
+const invalidCards = new Map();
+function validateCards() {
+    invalidCards.clear();
+    for (const section of $('screen-panel').children) {
+        const field = section.querySelector('input:invalid, textarea:invalid, select:invalid');
+        if (field) invalidCards.set(section.dataset.type, field);
+    }
+    const current = $('screen-type').value;
+    const key = invalidCards.has(current) ? current : invalidCards.keys().next().value;
+    const fix = $('fix-screen');
+    fix.hidden = !key;
+    fix.textContent = key ? '请修正' + runtime.labels[key] + '的' + invalidCards.get(key).labels[0].textContent : '';
+    fix.dataset.type = key || '';
+}
+function focusInvalid(key) {
+    const field = invalidCards.get(key);
+    if (!field) return;
+    if ($('screen-type').value !== key) {
+        location.hash = 'screen-' + key;
+        choose(key);
+    }
+    field.focus();
+    field.reportValidity();
+}
+$('fix-screen').addEventListener('click', () => focusInvalid($('fix-screen').dataset.type));
+
 function changed() {
     dirty = true;
-    $('save-status').textContent = '';
+    validateCards();
+    $('save-status').removeAttribute('data-state');
+    $('save-status').textContent = '有未保存的更改';
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(save, 700);
+    saveTimer = setTimeout(() => save(), 700);
 }
 
-async function save() {
-    if (saving) return (await saving) && (!dirty || await save());
-    if (!dirty) return true;
-    const invalid = [...document.querySelectorAll('#screen-panel input, #screen-panel textarea')].find((field) => !field.checkValidity());
-    if (invalid) { $('save-status').textContent = invalid.validationMessage; return false; }
+$('retry-screen').onclick = () => save();
+$('reload-screen').onclick = () => {
+    if (saving || !confirm('重新加载会放弃全部未保存的画面设置，确认继续？')) return;
+    clearTimeout(saveTimer);
+    dirty = false;
+    invalidCards.clear();
+    location.reload();
+};
+
+async function save(target) {
+    while (saving) if (!await saving) return false;
+    if (!dirty && !invalidCards.size) return true;
+    validateCards();
+    if (invalidCards.has(target)) { focusInvalid(target); return false; }
     const sent = structuredClone(config);
     const items = {};
     for (const type of runtime.types) {
+        if (invalidCards.has(type)) continue;
         const changes = Object.entries(sent.items[type]).filter(([field, value]) => field !== 'images' && savedConfig.items[type][field] !== value);
         if (changes.length) items[type] = Object.fromEntries(changes);
     }
     const patch = { items, ...sent.locale !== savedConfig.locale ? { locale: sent.locale } : {} };
-    message.hidden = true;
+    $('retry-screen').hidden = $('reload-screen').hidden = true;
+    const status = $('save-status');
+    status.removeAttribute('data-state');
     dirty = false;
-    $('save-status').textContent = '正在保存…';
+    if (!Object.keys(items).length && !('locale' in patch)) {
+        status.textContent = invalidCards.size ? '部分画面未保存' : '已保存';
+        return true;
+    }
+    status.textContent = '正在保存…';
     saving = request({ config: JSON.stringify(patch) }).then(({ config: saved }) => {
         for (const [type, fields] of Object.entries(items)) {
             for (const field of Object.keys(fields)) {
@@ -61,12 +106,16 @@ async function save() {
             }
         }
         if ('locale' in patch) savedConfig.locale = saved.locale;
-        $('save-status').textContent = dirty ? '' : '已保存';
+        status.textContent = dirty ? '有未保存的更改' : invalidCards.size ? '其他画面已保存' : '已保存';
         return true;
     }).catch((error) => {
-        dirty = true; $('save-status').textContent = ''; showError(error); return false;
+        dirty = true;
+        status.dataset.state = 'error';
+        status.textContent = '保存失败，输入已保留。' + error.message;
+        $('retry-screen').hidden = $('reload-screen').hidden = false;
+        return false;
     }).finally(() => { saving = null; });
-    return (await saving) && (!dirty || await save());
+    return (await saving) && (!dirty || await save(target));
 }
 
 const toLocalInput = (iso) => {
@@ -195,24 +244,28 @@ function card(type) {
     link.dataset.type = type;
     const copy = el('button', { class: 'button', type: 'button', text: '复制链接' });
     copy.addEventListener('click', async () => {
-        if ((dirty || saving) && !await save()) return;
+        if (!await save(type)) return;
         try { await navigator.clipboard.writeText(link.value); copy.textContent = '已复制'; } catch { link.select(); copy.textContent = '请手动复制'; }
         setTimeout(() => { copy.textContent = '复制链接'; }, 2000);
     });
     const open = el('a', { class: 'button', target: '_blank', rel: 'noopener', text: '新窗口打开', href: link.value });
     open.dataset.type = type;
     open.addEventListener('click', async (event) => {
+        if (invalidCards.has(type)) { event.preventDefault(); focusInvalid(type); return; }
         if (!dirty && !saving) return;
         event.preventDefault();
         const tab = window.open('about:blank', '_blank');
         if (tab) tab.opener = null;
-        if (await save()) { if (tab) tab.location.replace(linkFor(type)); }
+        if (await save(type)) {
+            if (tab) tab.location.replace(linkFor(type));
+            else $('save-status').textContent = '浏览器已阻止新窗口，请允许弹出窗口后重试';
+        }
         else tab?.close();
     });
     const preview = el('button', { class: 'button', type: 'button', text: '预览' });
     preview.addEventListener('click', async () => {
         clearTimeout(saveTimer);
-        if (!await save()) return;
+        if (!await save(type)) return;
         $('preview-title').textContent = runtime.labels[type];
         $('screen-preview-frame').src = linkFor(type);
         $('screen-preview').showModal();
@@ -268,6 +321,8 @@ function choose(type, focus = false) {
         if (key === type) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
     }
     $('screen-type').value = type;
+    $('screen-card-' + type).querySelector('footer').append($('screen-feedback'));
+    if (invalidCards.size) validateCards();
     if (type === 'resolver') refreshSessions();
     if (location.hash !== `#screen-${type}`) history.replaceState(null, '', `#screen-${type}`);
     if (focus && matchMedia('(max-width: 1024px)').matches) $('screen-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -280,12 +335,31 @@ function choose(type, focus = false) {
     }
 }
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-choose(location.hash.replace(/^#screen-/, ''));
-addEventListener('hashchange', () => choose(location.hash.replace(/^#screen-/, ''), true));
+function followScreenLink(focus = false) {
+    if (location.hash === '#screen-devices') {
+        if (![...menuLinks.values()].some(node => node.hasAttribute('aria-current'))) {
+            choose(runtime.types[0]);
+            history.replaceState(null, '', '#screen-devices');
+        }
+        $('screen-devices').scrollIntoView({ block: 'start' });
+        return;
+    }
+    choose(location.hash.replace(/^#screen-/, ''), focus);
+}
+followScreenLink();
+addEventListener('hashchange', () => followScreenLink(true));
 $('screen-type').addEventListener('change', () => { location.hash = 'screen-' + $('screen-type').value; });
-$('reset-token').addEventListener('click', () => $('reset-confirm').showModal());
+$('reset-token').addEventListener('click', () => {
+    $('reset-confirm').returnValue = '';
+    $('reset-confirm').showModal();
+});
 $('reset-confirm').addEventListener('close', async () => {
-    if ($('reset-confirm').returnValue !== 'confirm') return;
+    const reset = $('reset-token');
+    if ($('reset-confirm').returnValue !== 'confirm' || reset.disabled) return;
+    const result = $('reset-status');
+    reset.disabled = true;
+    result.textContent = '正在重新生成…';
+    result.removeAttribute('data-state');
     try {
         links = (await request({ operation: 'reset_token' })).links;
         for (const node of document.querySelectorAll('#screen-panel input[data-type], #screen-panel a[data-type]')) {
@@ -293,11 +367,14 @@ $('reset-confirm').addEventListener('close', async () => {
             else node.href = linkFor(node.dataset.type);
         }
         refreshPosters();
-        $('save-status').textContent = '已生成新链接，旧链接已失效';
-    } catch (error) { showError(error); }
+        result.textContent = '已生成新链接，旧链接已失效';
+    } catch (error) {
+        result.dataset.state = 'error';
+        result.textContent = '重新生成失败，' + error.message;
+    } finally { reset.disabled = false; }
 });
 $('screen-preview').addEventListener('close', () => $('screen-preview-frame').removeAttribute('src'));
-addEventListener('beforeunload', (event) => { if (dirty || saving) event.preventDefault(); });
+addEventListener('beforeunload', (event) => { if (dirty || saving || invalidCards.size) event.preventDefault(); });
 
 import { deviceAdmin } from './screen-device-admin.js';
 deviceAdmin(runtime, el, showError);

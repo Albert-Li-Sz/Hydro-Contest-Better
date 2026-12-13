@@ -15,6 +15,11 @@ let position = 0;
 let requestNumber = 0;
 let previewController;
 let debounceTimer;
+let previewConfig;
+let previewVersion;
+let creating = false;
+const fixButton = document.getElementById('preview-fix');
+const previewFrame = document.getElementById('preview-frame');
 let lastFrame = performance.now();
 
 function showError(error) {
@@ -44,6 +49,7 @@ function readConfig() {
         }
         const field = form.elements.namedItem(key);
         if (!field) continue;
+        if (field.disabled && key === 'autoplaySpeed') { result[key] = initial; continue; }
         if (field.type === 'checkbox') result[key] = field.checked;
         else if (field.type === 'number') result[key] = field.value === '' ? null : Number(field.value);
         else result[key] = field.value ?? initial;
@@ -68,7 +74,14 @@ function updateFreeze() {
     // Speed and the medal stop only matter while playing by itself.
     document.getElementById('autoplay-fields').hidden = !form.elements.autoplay.checked;
     form.elements.autoplaySpeed.disabled = !form.elements.autoplay.checked;
-    document.getElementById('rehearsal-note').hidden = runtime.ended && !form.elements.rehearsal.checked;
+    document.getElementById('resolver-opening').hidden = form.elements.startScreen.value !== 'splash';
+    const rehearsal = !runtime.ended || form.elements.rehearsal.checked;
+    document.getElementById('rehearsal-note').hidden = !rehearsal;
+    if (!creating) startButton.textContent = rehearsal ? '开始彩排' : '开始正式滚榜';
+    document.getElementById('preview-summary').textContent = [
+        form.elements.boardId.selectedOptions[0]?.text, form.elements.renderer.selectedOptions[0]?.text,
+        form.elements.autoplay.checked ? '自动播放' : '手动主持',
+    ].filter(Boolean).join(' · ');
 }
 
 function clock(seconds) {
@@ -158,16 +171,38 @@ function missingFreeze() {
     if (form.elements.freezeMode.value !== 'custom') {
         return runtime.contestFreezeAtSeconds === null ? '比赛尚未设置封榜时间，请在“封榜时间来源”中选择“本场滚榜自定义”并填写封榜时长' : null;
     }
-    const minutes = form.elements.freezeMinutes.value;
-    return minutes !== '' && Number(minutes) > 0 && Number(minutes) <= total ? null : `请填写封榜时长（1 至 ${total} 分钟）后生成预览`;
+    const minutes = form.elements.freezeMinutes;
+    return minutes.validity.valid ? null : '请填写 1 至 ' + total + ' 的整数作为封榜分钟数';
 }
 
+function invalidField() {
+    return form.querySelector('input:invalid, select:invalid');
+}
+fixButton.addEventListener('click', () => {
+    const field = invalidField() || form.elements.freezeMode;
+    const section = field.closest('[data-section-view]');
+    const reveal = () => { field.focus(); field.reportValidity(); };
+    if (section.hidden) {
+        window.addEventListener('hashchange', reveal, { once: true });
+        location.hash = section.id;
+    } else reveal();
+});
+
 async function refreshPreview() {
+    if (creating) return;
+    clearTimeout(debounceTimer);
+    updateFreeze();
+    previewVersion = null;
+    previewConfig = JSON.stringify(readConfig());
     const number = ++requestNumber;
     previewController?.abort();
     previewController = new AbortController();
     startButton.disabled = true;
-    const missing = missingFreeze();
+    const invalid = invalidField();
+    const missing = missingFreeze() || (invalid && (invalid.labels?.[0]?.textContent || '配置') + ' · ' + invalid.validationMessage);
+    fixButton.hidden = !missing;
+    previewFrame.hidden = !!missing;
+    document.getElementById('preview-reset').parentElement.hidden = !!missing;
     if (missing) {
         // Nothing to preview yet: say what is needed instead of asking the server for an error.
         message.hidden = true;
@@ -182,12 +217,13 @@ async function refreshPreview() {
     try {
         const data = await request(`${runtime.base}/preview`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ config: JSON.stringify(readConfig()) }), signal: previewController.signal,
+            body: JSON.stringify({ config: previewConfig }), signal: previewController.signal,
         });
         if (number !== requestNumber) return;
         updateOverview(data.overview);
         if (data.config) updateAwards(selectedBoard(), data.config);
         clearPreview();
+        previewVersion = data.version;
         game = data.game;
         actions = actionIndicesFor(game.steps);
         position = 0;
@@ -210,6 +246,8 @@ async function refreshPreview() {
         if (error.name === 'AbortError' || number !== requestNumber) return;
         previewStatus.textContent = error.message;
         previewStatus.dataset.state = 'error';
+        previewFrame.hidden = true;
+        document.getElementById('preview-reset').parentElement.hidden = true;
         clearPreview();
     }
 }
@@ -234,12 +272,12 @@ async function loadSessions() {
             row.insertCell().textContent = String(session.overview.teamCount);
             row.insertCell().textContent = session.config.mode === 'official' ? '分榜正式，其余非正式' : '仅滚所选榜单';
             const link = document.createElement('a');
-            link.className = 'button';
+            link.className = 'button primary';
             link.href = `${runtime.base}/sessions/${session.id}`;
             link.textContent = '继续滚榜';
             const remove = document.createElement('button');
             remove.type = 'button';
-            remove.className = 'button';
+            remove.className = 'button xc-danger';
             remove.textContent = '删除';
             remove.setAttribute('aria-label', `删除 ${title.textContent}`);
             remove.addEventListener('click', async () => {
@@ -290,13 +328,21 @@ form.addEventListener('input', (event) => {
     if (event.target.id === 'opening-file') return;
     if (event.target.name === 'boardId') updateSelectedAwards();
     updateFreeze();
+    previewStatus.textContent = '设置已修改，正在更新预览…';
+    previewStatus.dataset.state = 'loading';
     clearTimeout(debounceTimer);
+    ++requestNumber;
+    previewController?.abort();
     startButton.disabled = true;
     debounceTimer = setTimeout(refreshPreview, 300);
 });
-form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    if (!form.reportValidity()) return;
+// Editing numeric fields must never implicitly create a session.
+form.addEventListener('submit', event => event.preventDefault());
+startButton.addEventListener('click', async () => {
+    if (creating || previewPanel.hidden || !form.reportValidity()) return;
+    if (!previewVersion || previewConfig !== JSON.stringify(readConfig())) { await refreshPreview(); return; }
+    creating = true;
+    form.inert = true;
     clearTimeout(debounceTimer);
     previewController?.abort();
     ++requestNumber;
@@ -306,15 +352,19 @@ form.addEventListener('submit', async (event) => {
     try {
         const data = await request(`${runtime.base}/sessions`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ config: JSON.stringify(readConfig()) }),
+            body: JSON.stringify({ config: JSON.stringify(readConfig()), version: previewVersion }),
         });
         updateOverview(data.overview);
         if (data.config) updateAwards(selectedBoard(), data.config);
         location.assign(data.url);
     } catch (error) {
-        showError(error);
+        previewStatus.textContent = error.message;
+        previewStatus.dataset.state = 'error';
+        previewVersion = null;
+        creating = false;
+        form.inert = false;
         startButton.disabled = false;
-        startButton.textContent = '开始滚榜';
+        updateFreeze();
     }
 });
 document.getElementById('refresh-preview').addEventListener('click', refreshPreview);
@@ -341,7 +391,25 @@ function frame(now) {
     lastFrame = now;
     requestAnimationFrame(frame);
 }
-window.addEventListener('pagehide', () => { previewController?.abort(); previewStage?.dispose(); });
+window.addEventListener('pagehide', () => {
+    ++requestNumber;
+    clearTimeout(debounceTimer);
+    previewController?.abort();
+    clearPreview();
+});
+// History traversal restores form controls after pageshow. Resync only once that has happened.
+window.addEventListener('pageshow', event => {
+    setTimeout(() => {
+        creating = false;
+        form.inert = false;
+        updateFreeze();
+        if (event.persisted || previewConfig !== JSON.stringify(readConfig())) {
+            updateSelectedAwards();
+            refreshPreview();
+        }
+        if (event.persisted) loadSessions();
+    }, 0);
+});
 showPreviewPosition();
 refreshPreview();
 loadSessions();
@@ -393,7 +461,16 @@ async function savePhoto(uid, file, focus = 'auto') {
 }
 function renderPhotos() {
     photoTeams.replaceChildren();
-    for (const team of runtime.teams || []) {
+    const query = document.getElementById('photo-search').value.trim().toLowerCase();
+    const missing = document.getElementById('photo-missing').checked;
+    const teams = runtime.teams || [];
+    const matches = teams.filter(team => (!missing || !photos[team.uid])
+        && (!query || team.name.toLowerCase().includes(query) || String(team.uid).includes(query)));
+    document.getElementById('photo-count').textContent = '显示 ' + matches.length + ' / ' + teams.length + ' 支';
+    const empty = document.getElementById('photo-empty');
+    empty.hidden = matches.length !== 0;
+    empty.textContent = !teams.length ? '暂无参赛队伍' : query ? '没有匹配的队伍，请更换队名或 UID。' : '所有队伍都已有照片。';
+    for (const team of matches) {
         const row = photoTeams.insertRow();
         const name = document.createElement('th'); name.scope = 'row';
         name.textContent = team.name;
@@ -420,7 +497,7 @@ function renderPhotos() {
         upload.append(input); actions.append(upload);
         if (photos[team.uid]) {
             const remove = document.createElement('button');
-            remove.className = 'button'; remove.textContent = '删除照片';
+            remove.className = 'button xc-danger'; remove.textContent = '删除照片';
             remove.onclick = () => savePhoto(team.uid, null).then(refreshPreview).catch(showError);
             actions.append(remove);
         }
@@ -472,6 +549,8 @@ async function framePhoto(team, file) {
     } finally { bitmap.close(); }
 }
 renderPhotos();
+document.getElementById('photo-search').addEventListener('input', renderPhotos);
+document.getElementById('photo-missing').addEventListener('change', renderPhotos);
 document.getElementById('photo-files').addEventListener('change', async ({ target }) => {
     const files = Array.from(target.files);
     target.disabled = true;

@@ -16,11 +16,13 @@ export interface SnapshotMeta {
     operator?: number;
 }
 interface SnapshotDoc extends SnapshotMeta, SnapshotScope {
+    expiresAt?: Date;
     data?: string;
     dataKey?: string;
     blocks?: number;
 }
 interface SnapshotBlock extends SnapshotScope {
+    expiresAt?: Date;
     _id: string;
     dataKey: string;
     sequence: number;
@@ -58,11 +60,13 @@ export class ResultsStore {
             this.chunks.createIndex({ dataKey: 1, sequence: 1 }, { unique: true }),
             this.chunks.createIndex({ domainId: 1, contestId: 1 }),
             this.chunks.createIndex({ createdAt: 1 }),
+            this.snapshots.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+            this.chunks.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
         ]);
     }
 
     async list(scope: SnapshotScope): Promise<SnapshotMeta[]> {
-        return this.snapshots.find(scope, { projection: { data: 0, dataKey: 0, blocks: 0 } }).sort({ createdAt: -1 }).toArray();
+        return this.snapshots.find({ ...scope, expiresAt: { $exists: false } }, { projection: { data: 0, dataKey: 0, blocks: 0 } }).sort({ createdAt: -1 }).toArray();
     }
 
     async existing(ids: string[]) {
@@ -73,7 +77,7 @@ export class ResultsStore {
 
     async read(scope: SnapshotScope, id: string) {
         const doc = await this.snapshots.findOne({ ...scope, _id: id });
-        if (!doc) return null;
+        if (!doc || (doc.expiresAt && doc.expiresAt.getTime() <= Date.now())) return null;
         let encoded: Buffer;
         if (doc.data) encoded = Buffer.from(doc.data, 'base64');
         else {
@@ -84,12 +88,20 @@ export class ResultsStore {
         return JSON.parse((await decompress(encoded)).toString()) as ResultsData;
     }
 
+    /** Pin the displayed results so every format reads the same data, even across workers. */
+    async pin(scope: SnapshotScope, data: ResultsData) {
+        const id = resultKey(scope, 'view-' + randomUUID());
+        await this.save(scope, { _id: id, reason: 'manual', eventAt: new Date(data.at) }, async () => data, new Date(Date.now() + 30 * 60_000));
+        return id;
+    }
+
     /** Upload overflow blocks first. The metadata insert publishes one immutable generation. */
-    async save(scope: SnapshotScope, meta: Omit<SnapshotMeta, 'createdAt' | 'final'>, read: () => Promise<ResultsData>) {
+    async save(scope: SnapshotScope, meta: Omit<SnapshotMeta, 'createdAt' | 'final'>, read: () => Promise<ResultsData>, expiresAt?: Date) {
         if ((await this.existing([meta._id])).size) return;
         const source = await read();
         const createdAt = new Date(source.at);
-        const doc: SnapshotDoc = { ...scope, ...meta, createdAt, final: settled(source) };
+        const lifetime = expiresAt ? { expiresAt } : {};
+        const doc: SnapshotDoc = { ...scope, ...meta, ...lifetime, createdAt, final: settled(source) };
         const encoded = await compress(JSON.stringify(source));
         if (encoded.length <= inlineBytes) doc.data = encoded.toString('base64');
         else {
@@ -100,7 +112,7 @@ export class ResultsStore {
             if (doc.dataKey) {
                 for (let sequence = 0; sequence < doc.blocks!; sequence++) {
                     const data = encoded.subarray(sequence * blockBytes, (sequence + 1) * blockBytes).toString('base64');
-                    await this.chunks.insertOne({ ...scope, _id: `${doc.dataKey}/${sequence}`, dataKey: doc.dataKey, sequence, data, createdAt });
+                    await this.chunks.insertOne({ ...scope, ...lifetime, _id: `${doc.dataKey}/${sequence}`, dataKey: doc.dataKey, sequence, data, createdAt });
                 }
             }
             await this.snapshots.insertOne(doc);

@@ -9,7 +9,7 @@
     margin: 0;
 }
 
-.results-form > button { margin-top: .75rem; }
+.results .results-form > button { margin-top: .85rem; }
 .results-form label {
     flex: 1 1 10rem;
     min-width: min(100%, 8rem);
@@ -44,3 +44,6 @@
     margin: 0;
     opacity: .75;
 }
+
+.results #results-export-source { flex-basis: 100%; line-height: 1.5; overflow-wrap: anywhere; }
+.results .results-actions:has([aria-disabled="true"]) #results-export-source { font-weight: bold; }

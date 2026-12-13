@@ -325,17 +325,30 @@ function intro() {
 function renderSettings() {
     if (!data || view.tab !== 'settings') return;
     if (!draft) draft = structuredClone(data.settings);
-    const markDirty = () => { dirty = true; saveButton.disabled = false; discard.hidden = false; };
+    const saveHint = el('span', { class: 'supplementary', role: 'status', text: dirty ? '有未保存的更改' : '' });
+    const markDirty = () => { dirty = true; saveButton.disabled = false; discard.hidden = false; saveHint.textContent = '有未保存的更改'; };
     const saveButton = el('button', { class: 'button primary', type: 'button', text: '保存设置', disabled: !dirty, onclick: async () => {
         try {
+            root.inert = true;
+            saveHint.textContent = '保存中…';
             await post('settings', { settings: draft });
             dirty = false;
             draft = null;
             notify(status, '设置已保存');
             await refresh(true);
-        } catch (error) { notify(status, error.message, true); }
+        } catch (error) {
+            saveHint.textContent = '保存失败，输入已保留。' + error.message;
+            saveButton.textContent = '重试保存';
+            discard.textContent = '重新加载';
+        } finally { root.inert = false; }
     } });
-    const discard = el('button', { class: 'button', type: 'button', text: '放弃修改', hidden: !dirty, onclick: () => { dirty = false; draft = null; renderSettings(); } });
+    const discard = el('button', { class: 'button', type: 'button', text: '放弃修改', hidden: !dirty, onclick: async () => {
+        if (!confirm('放弃未保存的气球设置并重新加载？')) return;
+        dirty = false;
+        draft = null;
+        await refresh(true);
+        renderSettings();
+    } });
 
     // Basics
     const afterFreeze = el('select', { class: 'select' },
@@ -500,9 +513,8 @@ function renderSettings() {
                 onclick: () => openDialog({ title: '补打小票', confirm: '补打', body: [el('p', { text: '为所有还没有小票或打印失败、且尚未送达的气球打印小票。' })],
                     submit: async () => { const result = await post('reprint', { all: true }); notify(status, `已加入打印队列 ${result.updated} 张小票`); await refresh(true); } }) })));
 
-    tickets.append(el('footer', { class: 'section__footer' }, saveButton, discard,
-        el('span', { class: 'supplementary', text: dirty ? '有未保存的更改' : '' })));
-    root.replaceChildren(status, basics, colors, tickets);
+    root.replaceChildren(status, basics, colors, tickets, el('div', { class: 'section visible xc-savebar' },
+        el('div', { class: 'section__body resolver-actions' }, saveButton, discard, saveHint)));
 }
 
 // ---------------------------------------------------------------- Page

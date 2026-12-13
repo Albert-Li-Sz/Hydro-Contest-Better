@@ -81,6 +81,13 @@ const currentOwner: Promise<Owner | null> = process.platform === 'linux' ? Promi
     readFile('/proc/sys/kernel/random/boot_id', 'utf8'), readlink('/proc/self/ns/pid'), processStart(process.pid),
 ]).then(([boot, namespace, started]) => started ? { scope: `${boot.trim()}/${namespace}`, pid: process.pid, started } : null).catch(() => null) : Promise.resolve(null);
 
+export async function recordingFreeBytes(ctx: Context): Promise<number | null> {
+    const info = await ctx.storage.status();
+    if (!('dir' in info) || typeof info.dir !== 'string') return null;
+    const space = await statfs(info.dir);
+    return space.bsize * space.bavail;
+}
+
 export class RecordingStore {
     readonly segments;
     readonly clips;
@@ -112,12 +119,7 @@ export class RecordingStore {
             this.allocations.createIndex({ held: 1 }, { partialFilterExpression: { held: { $gt: 0 } } }),
         ]);
     }
-    async freeBytes(): Promise<number | null> {
-        const info = await this.ctx.storage.status();
-        if (!('dir' in info) || typeof info.dir !== 'string') return null;
-        const space = await statfs(info.dir);
-        return space.bsize * space.bavail;
-    }
+    freeBytes() { return recordingFreeBytes(this.ctx); }
     // Read the revision before measuring capacity. A concurrent reservation or release invalidates
     // the measurement. A released writer has already registered its segment in Mongo.
     private async reserve(key: string, bytes: number, available: () => Promise<number>, full: RecordingError) {

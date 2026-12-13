@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Environment } from 'nunjucks';
+import { contestPackage } from '../lib/cdp';
 import type { BoardData } from '../lib/board';
 import { resolverCodeBase } from '../lib/resolver-data';
 import { resultsPage, snapshotOption } from '../lib/results-page';
@@ -64,6 +65,11 @@ export function createResultsPreview(env: Environment, version: string, db = pre
             const source = await read(url.searchParams.get('source') || 'current');
             if (!boardOptions(source).some((option) => option.id === selectedBoard)) throw new Error('快照没有所选分榜');
             const projected = resultBoard(source, selectedBoard);
+            if (format === 'cdp') {
+                response.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="cdp.zip"', 'Cache-Control': 'no-store' })
+                    .end(contestPackage(scope.contestId, source, projected));
+                return true;
+            }
             const csv = format === 'awards' ? awardsCsv(projected) : standingsCsv(projected);
             response.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${format}.csv"`, 'Cache-Control': 'no-store' }).end(csv);
             return true;
@@ -74,6 +80,7 @@ export function createResultsPreview(env: Environment, version: string, db = pre
         const model = resultsPage({
             tdoc: { title: data.contest.contest_name }, codeBase: resolverCodeBase(version), contestUrl, submissionsUrl: '/record/',
             selectedBoard, options: [{ id: 'current', name: '当前成绩' }, ...(await store.list(scope)).map(snapshotOption)],
+            exportSource: afterId === 'current' ? await store.pin(scope, now) : afterId,
             beforeId, afterId, before: beforeId ? await read(beforeId) : undefined, after: await read(afterId),
             allRows: url.searchParams.get('filter') === 'all', saved: url.searchParams.get('saved') === '1',
         });

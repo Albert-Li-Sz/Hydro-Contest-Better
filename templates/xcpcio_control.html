@@ -9,11 +9,20 @@
     <section class="section visible">
       <div class="section__header"><h1 class="section__title">比赛配置与工作台</h1></div>
       <div class="section__body">
-        <p>{{ tdoc.title }} <span id="control-status" role="status">加载中…</span></p>
+        <div class="control-row"><strong>{{ tdoc.title }}</strong><a class="button" id="control-back">返回比赛</a></div>
         <div id="control-phase"></div>
       </div>
     </section>
     <div id="manage-root"></div>
+    <section class="section visible" id="control-savebar">
+      <div class="section__body control-row">
+        <label id="control-reason-field" hidden>修改原因<input class="textbox" id="control-reason" placeholder="选填，随下一次修改保存" maxlength="160" autocomplete="off"></label>
+        <span id="control-save-hint" class="help-text" hidden>修改后自动保存</span>
+        <span id="control-status" role="status">加载中…</span>
+        <button hidden class="button primary" type="button" id="control-retry">重试保存</button>
+        <button hidden class="button" type="button" id="control-reload">重新加载</button>
+      </div>
+    </section>
     <section class="section visible" id="control-recording" hidden><div class="section__body"></div></section>
   </div>
   <aside class="medium-3 columns">

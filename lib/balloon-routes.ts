@@ -1,3 +1,4 @@
+import { checkRevision, contestHistory } from './contest-ops';
 import { timeZone } from './time-zone';
 /**
  * 气球配送 in Hydro: the contest's balloons (lib/balloons.ts) kept in MongoDB and in step with the
@@ -131,6 +132,7 @@ export function applyBalloons(ctx: Context, dependencies: {
     const root = path.join(__dirname, '..');
     const codeBase = resolverCodeBase(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version);
     const raw = (name: string): any => ctx.db.collection(name as never);
+    const history = contestHistory(ctx);
     const settingsColl = raw('xcpcio.balloon.settings');
     const balloons = raw('xcpcio.balloons');
     const printServers = raw('xcpcio.print.servers');
@@ -493,21 +495,27 @@ export function applyBalloons(ctx: Context, dependencies: {
     };
 
     /** Saves a contest's balloon settings (the balloon page and 赛事中控), retrying on concurrent revision updates. */
-    async function saveSettings(tdoc: Tdoc, input: unknown) {
+    async function saveSettings(tdoc: Tdoc, input: unknown, uid: number, base?: unknown, reason = '气球配送设置') {
         const key = contestKey(tdoc);
         for (let attempt = 0; attempt < 6; attempt++) {
             const doc = await loadDoc(key);
             const before = settingsOf(doc, tdoc);
+            checkRevision(before, base);
             const settings = normalizeBalloonSettings(input, tdoc.pids, before);
             const result = await settingsColl.updateOne(
                 { _id: key, revision: doc.revision },
                 { $set: { settings, updatedAt: new Date() }, $inc: { revision: 1 }, $unset: { syncedAt: '' } },
             );
             if (!result.matchedCount) continue;
+            await history.write(tdoc, uid, '气球配送', reason, before, settings);
             // Tickets switched off: those still waiting are not printed later by surprise.
             if (before.tickets.enabled && !settings.tickets.enabled) await balloons.updateMany({ contest: key, 'ticket.status': 'pending' }, { $set: { 'ticket.status': 'none' } });
             enabled.at = 0;
-            if (settings.enabled) await sync(key);
+            // Settings have committed. The regular synchronizer retries a transient delivery failure.
+            if (settings.enabled) await sync(key).catch(async error => {
+                console.warn('[xcpcio] 气球同步延迟', error);
+                await history.write(tdoc, uid, '气球同步延迟', '配置已保存，等待再次同步', {}, {}, true);
+            });
             return settings;
         }
         throw new BalloonError('其他管理员正在修改气球设置，请重试', 409);
@@ -647,13 +655,13 @@ export function applyBalloons(ctx: Context, dependencies: {
 
         @param('payload', Types.String)
         async postEnable(_domainId: string, input: string) {
-            await saveSettings(this.tdoc, { enabled: this.payload(input).enabled === true });
+            await saveSettings(this.tdoc, { enabled: this.payload(input).enabled === true }, this.user._id);
             this.response.body = { ok: true };
         }
 
         @param('payload', Types.String)
         async postSettings(_domainId: string, input: string) {
-            this.response.body = { settings: await saveSettings(this.tdoc, this.payload(input).settings) };
+            this.response.body = { settings: await saveSettings(this.tdoc, this.payload(input).settings, this.user._id) };
         }
 
         @param('payload', Types.String)

@@ -123,7 +123,7 @@ export function applyJuryRoutes(ctx: Context, dependencies: {
             const canVerdict = this.user.hasPerm(PERM.PERM_REJUDGE);
             this.response.template = 'xcpcio_jury.html';
             this.response.body = {
-                tdoc: this.tdoc, codeBase: resolverCodeBase(pkg.version), canVerdict,
+                tdoc: this.tdoc, contestUrl: baseFor(this.tdoc), codeBase: resolverCodeBase(pkg.version), canVerdict,
                 runtimeJson: toScriptJson({ base, dataUrl: `${base}/data`, recordBase: `/d/${encodeURIComponent(this.tdoc.domainId)}/record/`,
                     verdicts: verdictChoices, canVerdict }),
             };

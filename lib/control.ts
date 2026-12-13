@@ -64,6 +64,37 @@ export function patchBoard(settings: BoardSettings, patch: Record<string, unknow
     return normalizeSettings(merged);
 }
 
+/** Use the same merge as the save path so normalized tiers and unchanged settings are shown accurately. */
+export function presetChanges(id: PresetId, board: BoardSettings, balloons: BalloonSettings) {
+    const preset = presets[id];
+    const next = patchBoard(board, preset.board as Record<string, unknown>);
+    const changes: { label: string; before: string; after: string }[] = [];
+    const add = (label: string, before: string | boolean, after: string | boolean) => {
+        const display = (value: string | boolean) => typeof value === 'boolean' ? (value ? '开启' : '关闭') : value;
+        if (before !== after) changes.push({ label, before: display(before), after: display(after) });
+    };
+    const ranking = { team: '队伍名次', school: '学校名次' };
+    const tie = { shared: '并列同奖', lastAccept: '最后通过较早者优先' };
+    const style = { uniform: '统一气球', problem: '题目颜色', sequence: '按顺序编号' };
+    const freeze = { hold: '解封后发放', continue: '继续发放', encourage: '鼓励发放' };
+    const rule = { hydro: 'Hydro', icpc: 'ICPC', ccpc: 'CCPC' };
+    add('同分规则', rule[board.tieBreak], rule[next.tieBreak]);
+    add('封榜前隐藏题号', board.ccpcBoard.enabled, next.ccpcBoard.enabled);
+    add('过题后忽略再次提交', board.ignoreAfterAccept, next.ignoreAfterAccept);
+    add('冠亚季军奖杯', board.podiumEnabled, next.podiumEnabled);
+    add('奖杯排名', ranking[board.podiumBasis], ranking[next.podiumBasis]);
+    add('奖杯并列规则', tie[board.podiumTie], tie[next.podiumTie]);
+    add('奖杯名称', board.podiumNames.join('、'), next.podiumNames.join('、'));
+    add('奖杯数量', board.podiumCounts.join('、'), next.podiumCounts.join('、'));
+    add('奖牌排名', ranking[board.medalRanking], ranking[next.medalRanking]);
+    add('一血奖', board.firstSolve, next.firstSolve);
+    add('打星参与一血奖', board.unofficialFirstSolve, next.unofficialFirstSolve);
+    add('一血气球', style[balloons.first.style], style[preset.balloons.first?.style ?? balloons.first.style]);
+    add('每队各自配色', balloons.teamColors, preset.balloons.teamColors ?? balloons.teamColors);
+    add('封榜后的气球', freeze[balloons.afterFreeze], freeze[preset.balloons.afterFreeze ?? balloons.afterFreeze]);
+    return changes;
+}
+
 /** The board's state in plain words: before, running, frozen, ended but still frozen (until 解除封榜), ended. */
 export function contestPhase(contest: { beginAt: Date; endAt: Date; lockAt?: Date | null; unlocked?: boolean }, now: number) {
     const frozen = !!contest.lockAt && contest.lockAt.getTime() < now && !contest.unlocked;

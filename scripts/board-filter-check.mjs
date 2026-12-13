@@ -95,7 +95,7 @@ export async function boardFilterCheck(browser, base) {
         await rows.filter({ hasText: '星火队' }).waitFor();
         assert.equal(await rows.count(), all);
         const control = await context.newPage();
-        await control.goto(base + '/contest/demo/control?phase=sealed');
+        await control.goto(base + '/contest/demo/control?phase=sealed#rules');
         const minutes = control.getByLabel('结束后自动解封（分钟）');
         await minutes.waitFor();
         for (const value of ['30', '0', '']) {
@@ -106,7 +106,7 @@ export async function boardFilterCheck(browser, base) {
             await control.reload();
             await minutes.waitFor();
             assert.equal(await minutes.inputValue(), value);
-            assert.equal(await control.getByText(/将于 .* 自动解封/).count(), value === '' ? 0 : 1);
+            assert.equal(await control.getByText(/定时解封 /).count(), value === '' ? 0 : 1);
         }
         await boardResultColors(await context.newPage(), base);
     } finally {

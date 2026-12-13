@@ -28,6 +28,7 @@ export function resultsPage(params: {
     options: ResultOption[];
     beforeId: string;
     afterId: string;
+    exportSource?: string;
     before?: ResultsData;
     after: ResultsData;
     allRows: boolean;
@@ -41,7 +42,7 @@ export function resultsPage(params: {
     const result = resultBoard(after, selectedBoard);
     const comparison = before && compareResults(resultBoard(before, selectedBoard), result);
     const changes = comparison && (allRows ? comparison.rows : comparison.rows.filter((row) => row.changed));
-    const exportQuery = resultsExportQuery(selectedBoard, afterId);
+    const exportQuery = resultsExportQuery(selectedBoard, params.exportSource || afterId);
     return {
         ...params,
         selectedBoard, boards: [...boardMap.values()], result, comparison, changes,

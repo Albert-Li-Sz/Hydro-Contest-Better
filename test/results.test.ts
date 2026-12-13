@@ -1,3 +1,5 @@
+import { contestPackage } from '../lib/cdp';
+import { readZip } from '../lib/ccs/zip';
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { previewDatabase } from '../preview/resolver-memory-db';
@@ -6,6 +8,8 @@ import { ResultsStore, resultKey } from '../lib/results-store';
 import { awardsCsv, compareResults, resultBoard, settled, standingsCsv, type ResultsData } from '../lib/results';
 import { defaultSettings, type SpecialAward } from '../lib/settings';
 import { demoData } from './fixture';
+
+const unzipPackage = (file: Buffer) => new Map(readZip(file, { maxFiles: 24, maxBytes: 5_000_000 }).map(entry => [entry.name, entry.data.toString()]));
 
 function fixture(): ResultsData {
     const data = demoData();
@@ -124,5 +128,71 @@ describe('results snapshot storage', () => {
         expect(chunks.length).toBeGreaterThan(1);
         expect(chunks.every((chunk) => chunk.data.length <= 4 * 1024 * 1024)).toBe(true);
         expect((await store.read(scope, _id))?.data.teams[0].random === source.data.teams[0].random).toBe(true);
+    });
+});
+
+describe('pinned results and offline CDP', () => {
+    const scope = { domainId: 'demo', contestId: 'contest' };
+    it('pins a displayed generation across workers, expires without fallback and stays out of snapshot history', async () => {
+        const { db, tables } = previewDatabase();
+        const store = new ResultsStore(db);
+        const current = fixture();
+        const version = await store.pin(scope, current);
+        const first = resultBoard(current, 'all').rows;
+        current.data.submissions = [];
+        const original = await new ResultsStore(db).read(scope, version);
+        expect(resultBoard(original!, 'all').rows).toEqual(first);
+        expect(await store.list(scope)).toEqual([]);
+        expect(await store.read({ ...scope, domainId: 'other' }, version)).toBeNull();
+        const row = tables.get('xcpcio.results.snapshots')!.get(version)!;
+        expect(row.expiresAt.getTime() - Date.now()).toBeGreaterThan(29 * 60_000);
+        row.expiresAt = new Date(0);
+        expect(await store.read(scope, version)).toBeNull();
+    });
+    it('produces a readable event feed for frozen, unofficial and pending runs without leaking private fields', async () => {
+        const source = fixture();
+        source.lockAt = source.beginAt + 3600000;
+        source.unlocked = false;
+        source.data.teams[0].credentials = 'sensitive-value';
+        source.data.submissions[0].language = 'cc.cc17';
+        source.data.submissions.push({ submission_id: 'pending', team_id: '1', timestamp: 8300400, problem_id: 1, status: 'PENDING', code: 'sensitive-value' });
+        const selected = resultBoard(source, 'all');
+        const files = unzipPackage(contestPackage('contest', source, selected));
+        const get = (type: string) => JSON.parse(files.get(type + '.json')!);
+        expect(get('contest')).toMatchObject({ id: 'contest', scoreboard_freeze_duration: '4:00:00.000', duration: '5:00:00.000' });
+        expect(get('state').frozen).toBeTruthy();
+        expect(get('state').finalized).toBeNull();
+        expect(get('problems')[0]).toMatchObject({ id: '101', label: 'A', test_data_count: 0 });
+        expect(get('submissions')).toHaveLength(selected.runs.length);
+        expect(get('judgements')).toHaveLength(selected.runs.length - 1);
+        expect(get('judgements').find((j: any) => j.submission_id === 'pending')).toBeUndefined();
+        expect(get('judgements').find((j: any) => j.submission_id === 's-2')).toMatchObject({ judgement_type_id: 'AC' });
+        expect(get('languages').some((l: any) => l.id === 'cc.cc17')).toBe(true);
+        expect(get('awards').some((a: any) => /medal/.test(a.id))).toBe(true);
+        expect(get('teams').find((t: any) => t.id === '4').group_ids).toEqual(['unofficial']);
+        expect([...files.values()].join('')).not.toContain('sensitive-value');
+        const feed = files.get('event-feed.ndjson')!;
+        const lines = feed.trim().split('\n').map(row => JSON.parse(row));
+        expect(new Set(lines.map(e => e.token)).size).toBe(lines.length);
+        expect(lines.at(-1)).toMatchObject({ type: 'state', data: get('state') });
+        const engine = await import('../resolver/server/lib/engine.js') as unknown as { parseEventFeed(text: string): any };
+        const contest = engine.parseEventFeed(feed);
+        expect(contest.teams).toHaveLength(source.data.teams.length);
+        expect(contest.submissions).toHaveLength(selected.runs.length);
+        expect(contest.freezeDurationMs).toBe(4 * 3600_000);
+    });
+    it('limits submissions, awards and schools to the chosen board and preserves virtual-team references', () => {
+        const source = fixture();
+        source.data.teams[0].team_id = '-100';
+        source.data.submissions.forEach(run => { if (run.team_id === '1') run.team_id = '-100'; });
+        const files = unzipPackage(contestPackage('contest', source, resultBoard(source, 'official')));
+        const get = (type: string) => JSON.parse(files.get(type + '.json')!);
+        const teams = new Set(get('teams').map((row: any) => row.id));
+        expect(teams.has('t100')).toBe(true);
+        expect(teams.has('4')).toBe(false);
+        expect(teams.has('6')).toBe(false);
+        for (const row of [...get('submissions'), ...get('awards')]) {
+            for (const id of row.team_ids || [row.team_id]) expect(teams.has(id)).toBe(true);
+        }
     });
 });

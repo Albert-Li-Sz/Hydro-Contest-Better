@@ -26,7 +26,13 @@
       <footer class="section__footer">
         <button type="button" class="button" id="copy-overlay">复制链接</button>
         <a class="button" id="open-overlay" target="_blank" rel="noopener" aria-label="打开直播画面">打开画面</a>
-        <button type="button" class="button" id="reset-token">作废并重新生成链接</button>
+      </footer>
+    </section>
+    <section class="section visible xc-danger-zone" data-section-view="obs">
+      <div class="section__header"><h2 class="section__title">直播链接管理</h2></div>
+      <footer class="section__footer">
+        <p>重新生成后需更换 OBS 浏览器源地址。</p>
+        <button type="button" class="button xc-danger" id="reset-token">作废并重新生成链接</button>
         <span class="resolver-muted" id="save-status" role="status"></span>
       </footer>
     </section>
@@ -67,7 +73,7 @@
       <nav class="section side visible" aria-label="比赛导航">
         <div class="section__header"><h2 class="section__title">比赛导航</h2></div>
         <ul class="menu">
-          <li class="menu__item"><a class="menu__link" href="control#media">比赛配置</a></li>
+          <li class="menu__item"><a class="menu__link" href="control#media">返回工作台</a></li>
           <li class="menu__item"><a class="menu__link" id="back-link">返回比赛</a></li>
         </ul>
       </nav>

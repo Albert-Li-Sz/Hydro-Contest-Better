@@ -77,7 +77,8 @@ function setup(saved = new Map<string, any>(), config: Record<string, unknown> =
     const ctx: any = {
         db: { collection: (name: string) => (name === 'status' ? { find: () => ({ toArray: async () => state.judges }) }
             : name.startsWith('xcpcio.resolver.') || name.startsWith('xcpcio.ccs.') || name.startsWith('xcpcio.screens') || name.startsWith('xcpcio.live')
-            || name.startsWith('xcpcio.reactions.') || name === 'xcpcio.presence' || name === 'iplogin' || name === 'user' || name === 'vuser' ? resolverDb.db.collection(name as any) : collection) },
+            || name.startsWith('xcpcio.reactions.') || name.startsWith('xcpcio.results.') || name.startsWith('xcpcio.balloon.')
+            || name === 'xcpcio.control.history' || name === 'xcpcio.presence' || name === 'iplogin' || name === 'user' || name === 'vuser' ? resolverDb.db.collection(name as any) : collection) },
         Route: (name: string, _path: string, handler: any) => { routes.set(name, handler); },
         Connection: (name: string, _path: string, handler: any) => { routes.set(name, handler); },
         withHandlerClass: vi.fn(),
@@ -763,9 +764,27 @@ describe('Hydro Resolver routes', () => {
         expect([...app.resolverTables.values()].every((table) => table.size === 0)).toBe(true);
         expect((await loadContestData(state.contest, false)).submissions[0].status).toBe('FROZEN');
     });
+    it('blocks starting a formal session from an absent or stale preview', async () => {
+        const app = setup(); await app.init();
+        const preview = app.resolver('_preview'); preview.user.own = () => true;
+        const start = app.resolver('_sessions'); start.user.own = () => true;
+        await preview.prepare('system', tid()); await start.prepare('system', tid());
+        await preview.post('system', config);
+        const { version } = preview.response.body;
+        expect(version).toMatch(/^[a-f0-9]{64}$/);
+        await expect(start.post('system', config)).rejects.toMatchObject({ status: 409 });
+        state.entries[0].journal = [record(state.contest.beginAt.getTime() / 1000 + 30, STATUS.STATUS_WRONG_ANSWER)];
+        await expect(start.post('system', config, version)).rejects.toMatchObject({ status: 409 });
+        expect(app.resolverTables.get('xcpcio.resolver.sessions')?.size || 0).toBe(0);
+        await preview.post('system', config);
+        await start.post('system', config, preview.response.body.version);
+        expect(start.response.body.id).toBeTruthy();
+    });
     it('checks ownership, domain, revoked permissions and control token on every session request', async () => {
         const app = setup(); await app.init(); const creator = app.resolver('_sessions'); creator.user.own = () => true;
-        await creator.prepare('system', tid()); await creator.post('system', config);
+        const preview = app.resolver('_preview'); preview.user = creator.user;
+        await preview.prepare('system', tid()); await preview.post('system', config);
+        await creator.prepare('system', tid()); await creator.post('system', config, preview.response.body.version);
         const sid = creator.response.body.id;
         const play = app.resolver('_play'); play.user.own = () => true;
         await play.prepare('system', tid(), sid); await play.get();
@@ -1086,7 +1105,9 @@ describe('Hydro Resolver routes', () => {
         const app = setup(); await app.init();
         const creator = app.resolver('_sessions'); creator.user.own = () => true;
         creator.user.hasPerm = (perm: bigint) => perm === 4n; // sees private identity
-        await creator.prepare('system', tid()); await creator.post('system', config);
+        const preview = app.resolver('_preview'); preview.user = creator.user;
+        await preview.prepare('system', tid()); await preview.post('system', config);
+        await creator.prepare('system', tid()); await creator.post('system', config, preview.response.body.version);
         const sid = creator.response.body.id;
         expect(JSON.stringify((await creator.payload(config)).snapshot.teams)).toContain('南京晓庄学院');
         const admin = app.screens(); admin.user.own = () => true; admin.user._id = 99;
@@ -1212,7 +1233,7 @@ describe('Hydro Resolver routes', () => {
         await app.view().display.call(live, { tdoc: state.contest, realtime: true, json: true });
         expect(live.response.body.contest.medal['manual-one'].hydroAwards).toEqual(rules);
         const creator = app.resolver('_sessions'); creator.user.own = () => true;
-        await creator.prepare('system', tid()); await creator.post('system', chosen);
+        await creator.prepare('system', tid()); await creator.post('system', chosen, preview.response.body.version);
         const sid = creator.response.body.id;
         const metadata = app.resolverTables.get('xcpcio.resolver.sessions')!.get(sid)!;
         metadata.updatedAt = new Date(0);
@@ -1477,4 +1498,76 @@ it('R06 rejects stale settings without reverting a new workbench setting', async
     await form.get();
     await edit(JSON.parse(form.response.body.settingsJson));
     expect(app.saved.get(key).settings).toMatchObject({ autoUnfreezeMinutes: 30, medals: { gold: 2 } });
+});
+
+describe('contest workbench changes', () => {
+    it('compensates a failed preset and preserves a concurrent edit during rollback', async () => {
+        for (const conflict of [false, true]) {
+            const memory = previewDatabase();
+            const collection = memory.db.collection.bind(memory.db);
+            const saved = new Map<string, any>();
+            const key = 'system/' + state.contest.docId;
+            const original = collection('xcpcio.balloon.settings' as never) as any;
+            memory.db.collection = ((name: never) => name === 'xcpcio.balloon.settings' ? {
+                ...original,
+                updateOne: async (filter: any, patch: any, options: any) => {
+                    if (!patch.$set?.settings) return original.updateOne(filter, patch, options);
+                    if (conflict) {
+                        const latest = saved.get(key);
+                        latest.settings.showIdentity = true;
+                        latest.revision++;
+                    }
+                    throw new Error('storage unavailable');
+                },
+            } : collection(name)) as typeof memory.db.collection;
+            const app = setup(saved, {}, memory);
+            await app.init();
+            const panel = app.route('contest_xcpcio_control');
+            panel.user.own = () => true;
+            await panel.prepare('system', state.contest.docId);
+            const name = JSON.stringify({ id: 'ccpc', _reason: '演练切换' });
+            await expect(panel.postPreset('system', name)).rejects.toThrow(conflict ? '未覆盖新修改' : '已回滚');
+            const final = saved.get(key).settings;
+            expect(final.tieBreak).toBe(conflict ? 'ccpc' : 'hydro');
+            expect(final.showIdentity).toBe(conflict);
+            const log = await collection('xcpcio.control.history').find({ contestId: String(state.contest.docId) }).toArray();
+            expect(log.some(row => row.failed && row.reason.includes('演练切换'))).toBe(true);
+            expect(log[0]).toMatchObject({ uid: 10, domainId: 'system' });
+        }
+    });
+
+    it('returns changed field names and rejects replaying a stale administrator edit', async () => {
+        const app = setup(); await app.init();
+        const panel = app.route('contest_xcpcio_control');
+        const read = app.route('contest_xcpcio_control_data');
+        for (const page of [panel, read]) {
+            page.user.own = () => true; page.user.hasPriv = () => false;
+            await page.prepare('system', state.contest.docId);
+        }
+        await read.get();
+        const { versions: _versions, links, canVerdict } = read.response.body;
+        expect(links).toMatchObject({ printers: null, judges: null, seats: null });
+        expect(canVerdict).toBe(false);
+        await panel.postBoard('system', JSON.stringify({ _versions, _reason: '赛前复核', unfreezePolicy: 'reviewed' }));
+        await expect(panel.postBoard('system', JSON.stringify({ _versions, unfreezePolicy: 'judged' }))).rejects.toThrow('自动解封条件');
+        await read.get();
+        expect(read.response.body.board.unfreezePolicy).toBe('reviewed');
+        const history = app.route('contest_xcpcio_control_history');
+        history.user.own = () => true;
+        await history.prepare('system', state.contest.docId);
+        await history.get();
+        expect(history.response.body.entries).toHaveLength(1);
+        expect(history.response.body.entries[0]).toMatchObject({ uid: 10, reason: '赛前复核',
+            changes: [{ label: '自动解封条件', before: '到时直接解封', after: '等待评测完成并解除所有暂缓公布' }] });
+    });
+
+    it('keeps results downloads, checks and operation history exclusive to contest managers', async () => {
+        const app = setup(); await app.init();
+        for (const id of ['results_export', 'control_checks', 'control_history']) {
+            const page = app.route('contest_xcpcio_' + id);
+            await expect(page.prepare('system', state.contest.docId)).rejects.toThrow('Forbidden');
+            page.user._id = 0;
+            await expect(page.prepare('system', state.contest.docId)).rejects.toThrow(/登录|login/);
+        }
+    });
 });
