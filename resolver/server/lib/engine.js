@@ -710,7 +710,8 @@ function teamMembers(value) {
 
 function groupIdsOf(team) {
   const ids = team.groupIds ?? team.group_ids;
-  return Array.isArray(ids) ? ids.slice(0, 20).map((id) => String(id).slice(0, 100)) : [];
+  // Hydro allows 50 manual boards per contest, in addition to automatic groups.
+  return Array.isArray(ids) ? ids.slice(0, 64).map((id) => String(id).slice(0, 100)) : [];
 }
 
 function normalizeLogo(value) {

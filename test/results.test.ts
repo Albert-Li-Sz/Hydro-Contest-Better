@@ -4,6 +4,7 @@ import { readZip } from '../lib/ccs/zip';
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { previewDatabase } from '../preview/resolver-memory-db';
+import { parseEventFeed } from '../resolver/server/lib/engine.js';
 import { resultsPage } from '../lib/results-page';
 import { ResultsStore, resultKey } from '../lib/results-store';
 import { awardsCsv, compareResults, resultBoard, settled, standingsCsv, type ResultsData } from '../lib/results';
@@ -202,7 +203,18 @@ describe('pinned results and offline CDP', () => {
             expect.objectContaining({ id: '4', group_ids: ['unofficial', stableId(board)] }),
         ]);
     });
-    it('produces a readable event feed for frozen, unofficial and pending runs without leaking private fields', async () => {
+    it('round-trips a team in all 50 manual boards through the Resolver event feed reader', () => {
+        const source = fixture();
+        source.settings.manualBoards = Array.from({ length: 50 }, (_, i) => ({
+            id: String(i), name: `分榜 ${i + 1}`, teamIds: ['4'],
+        }));
+        const files = unzipPackage(contestPackage('contest', source, resultBoard(source, 'all')));
+        const expected = ['unofficial', ...source.settings.manualBoards.map(b => `manual-${b.id}`)];
+        expect(JSON.parse(files.get('teams.json')!)).toContainEqual(expect.objectContaining({ id: '4', group_ids: expected }));
+        const replay = parseEventFeed(files.get('event-feed.ndjson')!);
+        expect(replay.teams).toContainEqual(expect.objectContaining({ id: '4', groupIds: expected }));
+    });
+    it('produces a readable event feed for frozen, unofficial and pending runs without leaking private fields', () => {
         const source = fixture();
         source.lockAt = source.beginAt + 3600000;
         source.unlocked = false;
@@ -228,8 +240,7 @@ describe('pinned results and offline CDP', () => {
         const lines = feed.trim().split('\n').map(row => JSON.parse(row));
         expect(new Set(lines.map(e => e.token)).size).toBe(lines.length);
         expect(lines.at(-1)).toMatchObject({ type: 'state', data: get('state') });
-        const engine = await import('../resolver/server/lib/engine.js') as unknown as { parseEventFeed(text: string): any };
-        const contest = engine.parseEventFeed(feed);
+        const contest = parseEventFeed(feed);
         expect(contest.teams).toHaveLength(source.data.teams.length);
         expect(contest.submissions).toHaveLength(selected.runs.length);
         expect(contest.freezeDurationMs).toBe(4 * 3600_000);
